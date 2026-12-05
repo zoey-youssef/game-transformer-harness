@@ -295,7 +295,9 @@ workflow or its setup actions, and on manual dispatch:
    `scripts/check-glibc.sh`, which fails when it needs a glibc newer than the floor (below).
    A separate `android` job builds every core with the NDK on ubuntu-latest ("Android
    builds"); nothing needs it, so a failing android build doesn't hold back `check`, `stage`
-   or `publish`, which take the desktop targets only.
+   or `publish`, which take the desktop targets only. It runs until every core has its
+   android release (on main too, unlike `build`), and its artifacts are those releases'
+   candidates.
 3. `check`: per platform, `gth cores check` loads each build without a game and checks its
    `library_version`.
 4. `stage`: `gth cores release` lays out the builds under their asset names with
@@ -307,14 +309,113 @@ workflow or its setup actions, and on manual dispatch:
 
 On other branches the workflow stops after `stage`, so a branch never publishes anything. A
 tag's release is built once: when it already exists, main runs `fetch` on each platform
-instead, which checks the hashes committed in `cores.lock` against the release.
+instead, which checks the hashes committed in `cores.lock` against the release (and
+`fetch-android`, hashes only, once any android release exists). The android releases have
+jobs of their own, run only by a dispatch (next section).
 
 After a release, check its `cores.lock` asset's hashes against `SHA256SUMS` in the `stage`
 and `publish` logs of the run that built it (an asset can be replaced after publication; the
-log can't), then commit it to main, replacing the repo's (only the `artifacts` tables
-change): the lock then pins those builds, and `fetch` works. The hashes are trusted on first
+log can't), then commit its desktop hashes to main: the `aarch64-apple-darwin`,
+`x86_64-pc-windows-msvc` and `x86_64-unknown-linux-gnu` lines of each `artifacts` table,
+nothing else. Don't replace the repo's lock with it: it is a copy of main's lock at the
+commit that built it, so an `aarch64-linux-android` pin committed since ("The android
+releases") would silently go, and the phone would lose that core. Check that the commit's
+diff touches only desktop lines. The lock then pins those builds, and `fetch` works. The hashes are trusted on first
 use, from that run. The repository's immutable releases setting stops assets from changing
 after publication.
+
+## The android releases
+
+Each core's phone build is a GitHub release of its own, `cores-android-<16 hex digits>-<name>`
+(`CoresLock::release_tag_for`), holding `<name>_libretro.aarch64-linux-android.so`,
+`SHA256SUMS` and `cores.lock` (the lock with that one hash written in). The digits are of a
+SHA-256 over `android_build` (the NDK and minimum API level, `ndk-<version>/api-<level>`,
+which the `android` job checks against `.github/actions/android-ndk`) and that core's name,
+repository and commit, nothing else: bumping one core, or the Linux `build`, leaves every
+other core's android release and pin as they are, and a new NDK or API level moves them
+all. Separate releases
+leave the desktop one as it is: adding a target to a published release would mean deleting
+and rebuilding it, and its hashes, which recordings' `[core.lock]` and the ROM tests rely
+on, could move. One per core lets each core be published and pinned once it passes on the
+phone, without waiting for the others, and keeps one that fails out: releases are immutable,
+so nothing can be added to one later. `gth cores release` lays out one release at a time:
+every core for the desktop targets, or one core (`--core NAME`) for
+`aarch64-linux-android`. A bumped core has a new android release, published as below.
+
+Core builds aren't known to be reproducible (ALE's carries its build paths, for one), so a
+release holds the very file that was tested on the phone, never a rebuild:
+
+```mermaid
+flowchart LR
+  A["cores run (branch or main):<br/>android job uploads<br/>core-aarch64-linux-android-*"] --> B["tested on the phone,<br/>core by core<br/>(Cross-platform replay)"]
+  B --> C["dispatch cores.yml on main<br/>android_run = that run's id<br/>android_sha256 = core=hash of each that passed"]
+  C --> D["stage-android: checks the run,<br/>lays out each core's files"]
+  D --> E["publish-android:<br/>gh release create<br/>cores-android-…-name, per core"]
+  E --> F["commit each core's<br/>aarch64-linux-android line<br/>to cores.lock"]
+```
+
+1. A cores run's `android` job uploads `core-aarch64-linux-android-<name>` and prints each
+   build's SHA-256. Those builds are tested on the phone (Cross-platform replay, below), with
+   the run id and every hash recorded. Artifacts expire after the repository's retention
+   (90 days), so publish before then or test a new run.
+2. Dispatch the cores workflow on main with `android_run` set to that run's id and
+   `android_sha256` to `<core>=<SHA-256>` for each core that passed, with the hash the phone
+   test recorded, separated by spaces (`gh workflow run cores.yml --ref main -f
+   android_run=<id> -f android_sha256="fbneo=<sha256>"`). The run builds nothing for android,
+   and:
+   - `stage-android` (read-only, plus `actions: read` for the other run's artifacts) checks
+     the input (well-formed, no core twice), that the run is a cores run of this repository,
+     that its `.github/actions/android-ndk` pins the NDK and API level of main's
+     `android_build`, and that its `cores.lock` pins each named core's repository and commit
+     as main's does: the same android tag, even when other cores moved since. Then, per
+     core, it downloads that core's artifact (failing if the run has none, or it expired),
+     lays out its release in `release/<tag>/` with `gth cores release --target
+     aarch64-linux-android --core <name>`, prints its `SHA256SUMS` and fails unless the
+     build has the hash the dispatch gave;
+   - `publish-android`, on main unless every core has its android release, is the only job
+     that can write, as `publish` is: it creates each staged core's release, and leaves one
+     that already exists as it is.
+   Dispatching on a branch runs `stage-android` alone, a dry run. A dispatch on main that
+   was still waiting for a running cores run when another run was queued is cancelled
+   (`concurrency` keeps one waiting run per branch): dispatch it again.
+3. For each published core, check its release's `cores.lock` against `SHA256SUMS` in the
+   `stage-android` log and against the tested run's `android` job log for that core
+   (`stage-android` already compared it with the hash the phone test recorded), then commit
+   to main that core's
+   `"aarch64-linux-android" = "<sha256>"` line in its `[cores.<name>.artifacts]` table,
+   nothing else. Each release's lock has only its own core's android hash, so pin the cores
+   one at a time, as they pass, by hand or by copying that line; `tests/test_cores.py` checks
+   that `gth cores release` changes nothing else.
+
+A push to main never publishes an android release, even when one doesn't exist: it would
+publish untested builds. A core the lock pins no android build of is skipped by `gth cores
+fetch --target aarch64-linux-android` and left out of the APK (`checkCores` wants exactly the
+pinned cores), and the app's recordings with it carry no `[core.lock]` (docs/android.md). So
+FBNeo can be pinned and bundled alone while the other cores wait for their phone tests.
+`fetch-android` checks the pinned android builds on main once any android release exists
+and the lock pins at least one, so a release whose pin isn't committed yet doesn't fail it.
+
+## Cross-platform replay
+
+A recording made on one platform must replay with no desync on the others, with each
+platform's pinned build of the core (docs/recording-format.md, "Recording and replaying").
+The pins don't promise it by themselves: the builds come from different compilers (Apple
+clang arm64, MinGW gcc x86_64, the NDK's clang aarch64), so each pairing is tested on real
+recordings before it is relied on. Every check below replays each frame and compares its
+RAM, RAM hash and frame hash (`checks_every = 1`).
+
+| From → to | Builds | Recordings | Result |
+|---|---|---|---|
+| macOS arm64 → Windows x86_64 | the pinned desktop builds | P1's scripted captures: fbneo (6 games × 2 seeds, 36,000 frames each), ale (12 games), fceumm (Zanac), mednafen_pce_fast (Gunhed), genesis_plus_gx (Lightening Force, Thunder Force III), 18,000 frames each | pass (S0) |
+| Windows x86_64 → macOS arm64 | the same | the 12 fbneo captures re-recorded on Windows | pass (S0) |
+| macOS arm64 ↔ Android aarch64 | the android builds of cores run 47466204189 | P1's captures and human recordings, both directions (S1) | pending |
+
+Gradius (NES) and Truxton (Mega Drive) weren't checked on Windows: their ROMs weren't on the
+machine. A pass covers those cores and builds, on those games, for the frames recorded: no
+desync in what the recordings exercised. It doesn't cover other games on the same core,
+code paths the recordings never reached (other mappers, sound chips or modes), builds made
+any other way (a new pin, NDK or compiler), or other CPUs of the same triple. A failing
+core gets no android release until it is fixed and retested; the others go ahead.
 
 ## Linux builds
 
@@ -384,19 +485,29 @@ build number, so only its last two words (`GIT_DATE` and the commit) are checked
 
 They run on ubuntu-latest, unlike the unix builds: the NDK is pinned and has its own sysroot,
 so the image's glibc doesn't reach the cores. The android builds are uploaded as
-`core-aarch64-linux-android-<name>` but are not released or pinned in `cores.lock` yet, and
-the release tag doesn't cover them.
+`core-aarch64-linux-android-<name>`, and those of a run that passed on the phone become the
+android releases, core by core ("The android releases"). The NDK and API level are pinned
+twice, in the action and as cores.lock's `android_build` (which the `android` job checks
+against the action), so bump them together. They are in every android tag, so a bump
+needs new android releases: clear every core's `aarch64-linux-android` hash in the same
+change, then test and publish each core again. They aren't in the desktop tag.
 
 ## Bumping a pin
 
 1. Pick the commit by the rule above (for a forked core, the head of a new fork branch from it:
    Forks, above) and change its `commit` in `cores.lock`. Clear the
-   core's `[cores.<name>.artifacts]` hashes, which are for the old build.
+   core's `[cores.<name>.artifacts]` hashes (its `aarch64-linux-android` one too), which are
+   for the old build. The other cores keep theirs: their tags don't cover this core.
 2. Set `library_version` to what the new build reports: build it locally and run `gth cores
    check` (above), or push and read the `check` job's output, which fails and prints the
    reported version until the lock matches.
 3. Update the table above, with the reason for the commit.
-4. Merge; the workflow on main publishes the new tag's release. Commit its `cores.lock`.
+4. Merge; the workflow on main publishes the new tag's release. Commit its desktop hashes
+   (as above), keeping main's `aarch64-linux-android` lines.
+5. Test the bumped core's android build on the phone (from that run on main, which builds it
+   since its new android release doesn't exist), publish it by dispatch if it passes and
+   commit its android line ("The android releases"). Until then the lock pins no android
+   build of it, so the APK leaves it out; the other cores' android pins stay.
 
 A bump invalidates every savestate and recording made with the old build: a core's savestate
 format and its emulation can change between commits, so reset states (`reset.state` in
@@ -408,7 +519,7 @@ driver tables with the `games/` content tables (docs/roms.md, "Content tables").
 Changing how a core is built (the script, or the runner images) without changing a pin keeps
 the tag, so main won't rebuild it. To publish new builds anyway, delete the tag's release
 (`gh release delete <tag> --cleanup-tag`), dispatch the workflow on main and commit the new
-release's `cores.lock`. That also invalidates savestates and recordings when the builds
+release's desktop hashes (as above). That also invalidates savestates and recordings when the builds
 differ.
 
 ## Adding a core

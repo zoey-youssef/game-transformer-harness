@@ -183,6 +183,11 @@ rather than misreading it.
   `run_until_terminated(config, cap)`, which with `cap` at most the frames replayed returns the
   RAM without replaying.
 
+A recording is meant to replay on every platform, each running its own pinned build of the
+core (`cores.lock` pins one per target): one made on the phone is verified on the Mac, and
+the reverse. Which pairings have been tested, on which recordings, and what that does and
+doesn't cover is in docs/cores.md, "Cross-platform replay".
+
 A 60 fps minute of random actions at frameskip 4 is about 5.5 KB on the test core (1.8 KB of
 inputs, 2 KB of checks, the rest `meta.toml` and `game.toml`). A real core's start state
 comes on top: zstd shrinks most consoles' states to tens of kilobytes.

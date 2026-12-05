@@ -2,7 +2,10 @@ name: Cores
 
 # Builds every core in cores.lock at its pinned commit for each platform and loads each build
 # without a game (docs/cores.md). Only main publishes: a GitHub release named after the lock's
-# sources (`gth cores plan`), once per tag. Branches upload workflow artifacts only.
+# sources (`gth cores plan`), once per tag. Branches upload workflow artifacts only. Each core's
+# android build is a release of its own, published only by a dispatch naming the run whose
+# builds passed on the phone and the hashes of those that did (docs/cores.md, "The android
+# releases").
 on:
   push:
     # Every branch (paths alone would also skip tags); main publishes, others stop at stage.
@@ -16,6 +19,24 @@ on:
       - .github/actions/harness/**
       - .github/actions/android-ndk/**
   workflow_dispatch:
+    inputs:
+      android_run:
+        description: >-
+          The id of the cores run whose android builds were tested on the phone: stage the
+          builds android_sha256 names (and on main publish them), instead of building. Empty
+          builds as usual.
+        required: false
+        default: ''
+        type: string
+      android_sha256:
+        description: >-
+          With android_run, each core whose android build passed on the phone as
+          <core>=<SHA-256 the phone test recorded>, separated by spaces (e.g.
+          "fbneo=96c1...df73"); each gets its own release, and the run's build must have that
+          hash. Required with android_run.
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -26,6 +47,8 @@ env:
   GLIBC_FLOOR: '2.39'
   GLIBCXX_FLOOR: '3.4.33'
 
+# On main nothing is cancelled once it runs, but a run still waiting here is replaced by a
+# newer one: re-dispatch an android publish that shows as cancelled (docs/cores.md).
 concurrency:
   group: cores-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -38,6 +61,10 @@ jobs:
       build: ${{ steps.plan.outputs.build }}
       cores: ${{ steps.plan.outputs.cores }}
       released: ${{ steps.plan.outputs.released }}
+      android_tags: ${{ steps.plan.outputs.android_tags }}
+      android_released: ${{ steps.plan.outputs.android_released }}
+      android_pinned: ${{ steps.plan.outputs.android_pinned }}
+      android_build: ${{ steps.plan.outputs.android_build }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/harness
@@ -49,7 +76,11 @@ jobs:
           tag=$(jq -r .tag <<<"$plan")
           {
             echo "tag=$tag"
+            echo "android_tags=$(jq -c .android_tags <<<"$plan")"
             echo "build=$(jq -r .build <<<"$plan")"
+            echo "android_build=$(jq -r .android_build <<<"$plan")"
+            # Whether the lock pins any core's android build, which fetch-android checks.
+            echo "android_pinned=$(jq '.android_pinned | length > 0' <<<"$plan")"
             echo "cores=$(jq -c '[.cores[] | {name, repo, commit, library_version}]' <<<"$plan")"
           } >> "$GITHUB_OUTPUT"
           # A tag's release is built once (docs/cores.md): on main, an existing one is checked
@@ -59,6 +90,16 @@ jobs:
           else
             echo "released=false" >> "$GITHUB_OUTPUT"
           fi
+          # Each core's android build is a release of its own: none, some or all exist.
+          released=0 total=0
+          for android_tag in $(jq -r '.android_tags[]' <<<"$plan"); do
+            total=$((total + 1))
+            if [ "$GITHUB_REF" = refs/heads/main ] && gh release view "$android_tag" >/dev/null 2>&1; then
+              released=$((released + 1))
+            fi
+          done
+          if [ "$released" = 0 ]; then state=none; elif [ "$released" = "$total" ]; then state=all; else state=some; fi
+          echo "android_released=$state" >> "$GITHUB_OUTPUT"
           echo "$plan" | jq .
 
   build:
@@ -125,11 +166,13 @@ jobs:
 
   # Cross-builds every core for aarch64-linux-android with the NDK (docs/cores.md, "Android
   # builds"), apart from `build`, so a broken android build never holds back the desktop
-  # release: nothing needs this job, and it stops at the artifacts. build-core.sh checks
-  # each library itself, since no runner can load it.
+  # release: nothing needs this job, and it stops at the artifacts, which are the candidates
+  # for the android releases once they pass on the phone (`stage-android`). It runs until every
+  # core has its android release, on main too. build-core.sh checks each library itself, since
+  # no runner can load it.
   android:
     needs: plan
-    if: needs.plan.outputs.released == 'false'
+    if: needs.plan.outputs.android_released != 'all' && inputs.android_run == ''
     name: build ${{ matrix.core.name }} (aarch64-linux-android)
     strategy:
       fail-fast: false
@@ -139,6 +182,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/android-ndk
+      - name: The NDK and API level are the ones cores.lock pins (android_build)
+        env:
+          WANT: ${{ needs.plan.outputs.android_build }}
+        run: |
+          got="ndk-$(basename "$ANDROID_NDK_HOME")/api-$ANDROID_API_LEVEL"
+          [ "$got" = "$WANT" ] \
+            || { echo "the android-ndk action gives $got, cores.lock's android_build is $WANT" >&2; exit 1; }
       - shell: bash
         env:
           NAME: ${{ matrix.core.name }}
@@ -249,6 +299,118 @@ jobs:
             --title "$TAG" \
             --notes "Core builds for cores.lock at $GITHUB_SHA. Compare this release's cores.lock with SHA256SUMS in the run log, then commit it to main (docs/cores.md)."
 
+  # The android releases (docs/cores.md, "The android releases"), one per core, only on a
+  # dispatch naming a run and the hash of each core whose build from it passed on the phone:
+  # builds aren't known to be reproducible, so each release has the very file that was
+  # tested, never a fresh one, and a core that hasn't passed stays unreleased. Read-only,
+  # like `stage`.
+  stage-android:
+    needs: plan
+    if: inputs.android_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read  # the other run's artifacts
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ inputs.android_run }}
+      SHA256: ${{ inputs.android_sha256 }}
+      TAGS: ${{ needs.plan.outputs.android_tags }}
+      CORES: ${{ needs.plan.outputs.cores }}
+      ANDROID_BUILD: ${{ needs.plan.outputs.android_build }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/harness
+      - name: The run is a cores run of this repository that built these cores' pinned sources
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "android_run must be a run id, not '$RUN'" >&2; exit 1; }
+          [ -n "$SHA256" ] || { echo "android_sha256 names no core" >&2; exit 1; }
+          for pair in $SHA256; do
+            [[ "$pair" =~ ^[a-z0-9_]+=[0-9a-f]{64}$ ]] \
+              || { echo "android_sha256: '$pair' isn't <core>=<SHA-256>" >&2; exit 1; }
+          done
+          dup=$(tr ' ' '\n' <<<"$SHA256" | grep . | cut -d= -f1 | sort | uniq -d)
+          [ -z "$dup" ] || { echo "android_sha256 names $dup twice" >&2; exit 1; }
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")
+          jq '{path, event, head_branch, head_sha, conclusion, repo: .head_repository.full_name}' <<<"$run"
+          [ "$(jq -r .path <<<"$run")" = .github/workflows/cores.yml ] \
+            || { echo "run $RUN isn't a run of the cores workflow" >&2; exit 1; }
+          [ "$(jq -r .head_repository.full_name <<<"$run")" = "$GITHUB_REPOSITORY" ] \
+            || { echo "run $RUN built another repository's commit" >&2; exit 1; }
+          sha=$(jq -r .head_sha <<<"$run")
+          raw() { gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$1?ref=$sha"; }
+          # The run's NDK and API level, from its android-ndk action (its lock may predate
+          # android_build), and each core's source, from its lock.
+          raw .github/actions/android-ndk/action.yml > "$RUNNER_TEMP/run-ndk.yml"
+          raw cores.lock > "$RUNNER_TEMP/run.lock"
+          ndk=$(sed -nE "s/^ *NDK_VERSION: *'?([0-9.]+)'?.*/\1/p" "$RUNNER_TEMP/run-ndk.yml")
+          api=$(sed -nE "s/^ *API_LEVEL: *'?([0-9]+)'?.*/\1/p" "$RUNNER_TEMP/run-ndk.yml")
+          [ "ndk-$ndk/api-$api" = "$ANDROID_BUILD" ] \
+            || { echo "run $RUN built with ndk-$ndk/api-$api, cores.lock pins $ANDROID_BUILD" >&2; exit 1; }
+          for pair in $SHA256; do
+            core=${pair%%=*}
+            want=$(jq -r --arg c "$core" '.[] | select(.name == $c) | "\(.repo) \(.commit)"' <<<"$CORES")
+            [ -n "$want" ] || { echo "cores.lock has no core '$core'" >&2; exit 1; }
+            got=$(uv run --locked python -I -c 'import sys, tomllib
+          core = tomllib.load(open(sys.argv[1], "rb")).get("cores", {}).get(sys.argv[2], {})
+          print(core.get("repo"), core.get("commit"))' "$RUNNER_TEMP/run.lock" "$core")
+            [ "$got" = "$want" ] \
+              || { echo "run $RUN built $core from $got, cores.lock pins $want" >&2; exit 1; }
+          done
+      # Each core's release on its own, in release/<tag>/. Fails if the run has no build of a
+      # core (its android job failed), the artifact has expired, or the build isn't the one
+      # the phone test recorded.
+      - name: Stage ${{ inputs.android_sha256 }}
+        run: |
+          for pair in $SHA256; do
+            core=${pair%%=*} want=${pair#*=}
+            gh run download "$RUN" --repo "$GITHUB_REPOSITORY" \
+              --name "core-aarch64-linux-android-$core" --dir builds/aarch64-linux-android
+            tag=$(jq -r --arg c "$core" '.[$c]' <<<"$TAGS")
+            uv run --locked gth cores release builds --out "release/$tag" \
+              --target aarch64-linux-android --core "$core"
+            echo "$tag, the android build of $core from cores run $RUN:"
+            cat "release/$tag/SHA256SUMS"
+            got=$(cut -d' ' -f1 "release/$tag/SHA256SUMS")
+            [ "$got" = "$want" ] \
+              || { echo "run $RUN's $core build is $got, the phone test recorded $want" >&2; exit 1; }
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-android
+          path: release/
+          if-no-files-found: error
+
+  # Like `publish`: the only write, with nothing but the staged files and `gh release create`,
+  # once per staged core. A core whose release exists is left alone (releases are immutable).
+  publish-android:
+    needs: [plan, stage-android]
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.android_released != 'all'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release-android
+          path: release
+      - name: Publish ${{ inputs.android_sha256 }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.android_run }}
+        run: |
+          for dir in release/*/; do
+            tag=$(basename "$dir")
+            cat "$dir/SHA256SUMS"
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "$tag is already published: left as it is"
+              continue
+            fi
+            gh release create "$tag" "$dir"* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "$tag" \
+              --notes "An android (aarch64-linux-android) core build for cores.lock at $GITHUB_SHA: the file cores run $RUN built, which passed on the phone. Compare this release's cores.lock with SHA256SUMS in this run's log and in run $RUN's android job, then commit its android line to main (docs/cores.md)."
+          done
+
   # On main, once a tag's release exists: fetch it on each platform, which checks the hashes
   # committed in cores.lock and the version each build reports.
   fetch:
@@ -267,3 +429,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/harness
       - run: uv run --locked gth cores fetch "$RUNNER_TEMP/gth-data"
+
+  # On main, once a core's android release exists: fetch the android builds cores.lock pins
+  # (hashes only: no runner can load them), which checks the hashes committed in it. Cores
+  # with no android pin yet are skipped, and until the lock pins one (after a release, before
+  # its pin is committed) there is nothing to check.
+  fetch-android:
+    needs: plan
+    if: needs.plan.outputs.android_released != 'none' && needs.plan.outputs.android_pinned == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/harness
+      - run: uv run --locked gth cores fetch "$RUNNER_TEMP/gth-data" --target aarch64-linux-android
