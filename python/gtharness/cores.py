@@ -2,9 +2,9 @@
 
 ``fetch`` downloads this platform's builds from the lock's GitHub release (or copies them from
 a directory), checks each one's SHA-256 against the lock, loads it without a game and checks
-the ``library_version`` it reports. ``plan``, ``check`` and ``release`` are the cores
-workflow's steps. The hashing, naming and loading are Rust (``_native``); this module moves
-files.
+the ``library_version`` it reports; for another target (the phone's) it only checks the
+hashes. ``plan``, ``check`` and ``release`` are the cores workflow's steps. The hashing, naming
+and loading are Rust (``_native``); this module moves files.
 """
 
 from __future__ import annotations
@@ -29,51 +29,79 @@ RELEASES = "https://github.com/zoey-youssef/game-transformer-harness/releases/do
 TARGET = _native.build_info()["target"]
 """This platform's target triple, the key of its builds in ``cores.lock``."""
 
+ANDROID_TARGET = _native.ANDROID_TARGET
+"""The phone's target, whose builds are a release per core (docs/cores.md, "The android
+releases")."""
+
 Report = Callable[[str], None]
 
 
 def plan(lock: _native.CoresLock) -> dict[str, Any]:
-    """What the cores workflow builds: the release tag, the Linux build environment the lock
-    pins (``build``) and each core's source."""
+    """What the cores workflow builds: the desktop release's tag, each core's android release
+    tag (``android_tags``) and the cores the lock pins an android build of
+    (``android_pinned``), the Linux and android build environments the lock pins (``build``,
+    ``android_build``) and each core's source."""
     cores = [{"name": name, **lock.core(name)} for name in lock.names]
-    return {"tag": lock.release_tag, "build": lock.build, "cores": cores}
+    return {
+        "tag": lock.release_tag,
+        "android_tags": {name: lock.release_tag_for(ANDROID_TARGET, name) for name in lock.names},
+        "android_pinned": [name for name in lock.names if ANDROID_TARGET in lock.artifacts(name)],
+        "build": lock.build,
+        "android_build": lock.android_build,
+        "cores": cores,
+    }
 
 
-def fetch(lock: _native.CoresLock, data_dir: Path, source: str | None, report: Report) -> list[str]:
-    """Puts this platform's build of every core in ``data_dir/cores`` and checks it: its
-    SHA-256 against the lock, then the ``library_version`` it reports when loaded without a
-    game. ``source`` is a directory or URL holding the release assets; None is the lock's
-    GitHub release. A file already there with the pinned hash isn't fetched again. Returns the
-    cores that failed a check, after reporting why; a build that fails its hash is never put
-    in place. Raises ConfigError if the lock has no build of a core for this platform."""
-    if source is None:
-        source = f"{RELEASES}/{lock.release_tag}"
-    unpinned = [name for name in lock.names if TARGET not in lock.artifacts(name)]
-    if unpinned:
+def fetch(
+    lock: _native.CoresLock,
+    data_dir: Path,
+    source: str | None,
+    report: Report,
+    target: str = TARGET,
+) -> list[str]:
+    """Puts ``target``'s build of every core in a directory and checks its SHA-256 against
+    the lock. For this platform the directory is ``data_dir/cores``, every core must be
+    pinned, and each build is also loaded without a game to check the ``library_version`` it
+    reports. Another target's builds (the phone's, for the APK) go in
+    ``data_dir/cores/<target>``, where only their hashes are checked, since this machine can't
+    load them; there a core the lock doesn't pin for ``target`` (one not yet released for the
+    phone) is skipped, after reporting it. ``source`` is a directory or URL holding the release
+    assets; None is the GitHub release that holds each build. A file already there with the
+    pinned hash isn't fetched again. Returns the cores that failed a check, after reporting
+    why; a build that fails its hash is never put in place. Raises ConfigError if the lock has
+    no build for ``target`` of a core it must have: any, for this platform; all, for another."""
+    native = target == TARGET
+    unpinned = [name for name in lock.names if target not in lock.artifacts(name)]
+    if unpinned and (native or len(unpinned) == len(lock.names)):
         raise ConfigError(
-            f"cores.lock has no {TARGET} build of {', '.join(unpinned)}: the cores release for"
+            f"cores.lock has no {target} build of {', '.join(unpinned)}: the cores release for"
             " this lock may not have been written into it yet (docs/cores.md)"
         )
-    cores_dir = data_dir / "cores"
+    cores_dir = data_dir / "cores" if native else data_dir / "cores" / target
     cores_dir.mkdir(parents=True, exist_ok=True)
     failed = []
     for name in lock.names:
-        path = cores_dir / _native.library_file(name, TARGET)
+        if name in unpinned:
+            report(f"{name}: skipped: cores.lock pins no {target} build of it")
+            continue
+        path = cores_dir / _native.library_file(name, target)
         try:
-            if lock.pins(name, TARGET, path):
+            if lock.pins(name, target, path):
                 report(f"{name}: {path} has the pinned hash")
             else:
-                asset = _native.asset_name(name, TARGET)
+                asset = _native.asset_name(name, target)
                 partial = path.with_name(path.name + ".part")
+                origin = source or f"{RELEASES}/{lock.release_tag_for(target, name)}"
                 try:
-                    _copy(source, asset, partial)
-                    lock.check_artifact(name, TARGET, partial)
+                    _copy(origin, asset, partial)
+                    lock.check_artifact(name, target, partial)
                     os.replace(partial, path)
                 finally:
                     partial.unlink(missing_ok=True)
                 report(f"{name}: fetched {asset} into {path}")
-            version = _probe(lock, name, path, data_dir / "system")
-            report(f"{name}: loads and reports {version!r}")
+            if native:
+                version = _probe(lock, name, path, data_dir / "system")
+                report(f"{name}: loads and reports {version!r}")
         except (HarnessError, OSError) as error:
             report(f"{name}: FAILED: {error}")
             failed.append(name)
@@ -109,22 +137,45 @@ def _check(lock: _native.CoresLock, cores_dir: Path, system_dir: Path, report: R
 
 
 def release(
-    lock: _native.CoresLock, builds: Path, out: Path, targets: Sequence[str]
-) -> _native.CoresLock:
-    """Lays out a release in ``out`` from the cores workflow's builds in
-    ``builds/<target>/<library file>``: each build under its asset name, the lock with their
-    hashes written in (``cores.lock``) and ``SHA256SUMS``. Returns that lock."""
-    filled = lock.with_builds(builds, list(targets))
+    lock: _native.CoresLock,
+    builds: Path,
+    out: Path,
+    targets: Sequence[str],
+    names: Sequence[str] | None = None,
+) -> tuple[_native.CoresLock, str]:
+    """Lays out one release in ``out`` from the cores workflow's builds in
+    ``builds/<target>/<library file>``: the builds of the cores in ``names`` (None: every
+    core) for ``targets`` under their asset names, the lock with their hashes written in
+    (``cores.lock``; other cores' and targets' hashes as they were) and ``SHA256SUMS``. Returns
+    that lock and the release's tag. The builds must make up exactly one release
+    (``CoresLock.release_tag_for``): the desktop one, which holds every core, or one core's
+    android release; raises ConfigError otherwise."""
+    names = list(lock.names if names is None else names)
+    for name in names:
+        lock.core(name)
+    if len(set(names)) != len(names):
+        raise ConfigError(f"a core is named twice: {', '.join(names)}")
+    tags = {lock.release_tag_for(target, name) for target in targets for name in names}
+    if len(tags) != 1:
+        raise ConfigError(
+            f"the builds of {', '.join(names)} for {', '.join(targets)} belong to {len(tags)}"
+            " releases: lay out each release on its own, the desktop targets together and"
+            f" {ANDROID_TARGET} one core at a time (docs/cores.md)"
+        )
+    tag = tags.pop()
+    if tag == lock.release_tag and sorted(names) != sorted(lock.names):
+        raise ConfigError(f"the desktop release {tag} holds every core: {', '.join(lock.names)}")
+    filled = lock.with_builds(builds, list(targets), names)
     out.mkdir(parents=True, exist_ok=True)
     sums = []
-    for name in filled.names:
+    for name in names:
         for target in targets:
             asset = _native.asset_name(name, target)
             shutil.copyfile(builds / target / _native.library_file(name, target), out / asset)
             sums.append(f"{filled.artifacts(name)[target]}  {asset}\n")
     (out / "cores.lock").write_text(filled.to_toml(), encoding="utf-8")
     (out / "SHA256SUMS").write_text("".join(sums), encoding="utf-8")
-    return filled
+    return filled, tag
 
 
 def pinned_lock(lock_path: Path, name: str, core_path: Path) -> _native.CoresLock | None:

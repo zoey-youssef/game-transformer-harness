@@ -270,7 +270,8 @@ class Setup:
 def pinned_lock(name: str, sha256: str | None) -> _native.CoresLock:
     artifacts = f'"{cores.TARGET}" = "{sha256}"\n' if sha256 else ""
     text = (
-        'build = "test/glibc-0"\n\n'
+        'build = "test/glibc-0"\n'
+        'android_build = "ndk-0/api-0"\n\n'
         f"[cores.{name}]\n"
         'repo = "https://example.invalid/core"\n'
         'commit = "0123456789abcdef0123456789abcdef01234567"\n'

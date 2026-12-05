@@ -183,13 +183,21 @@ def _add_cores_parser(commands: Any) -> None:
         help="fetch this platform's builds into DATA_DIR/cores and check them",
         description="Fetches this platform's build of every core into DATA_DIR/cores, checks "
         "its SHA-256 against the lock, then loads it without a game and checks the "
-        "library_version it reports.",
+        "library_version it reports. With --target another platform's (the phone's: "
+        f"{cores.ANDROID_TARGET}), the builds the lock pins go in DATA_DIR/cores/TARGET and "
+        "only their hashes are checked.",
     )
     fetch.add_argument("data_dir", type=Path, help="data directory (cores go in cores/)")
     fetch.add_argument(
         "--from",
         dest="source",
-        help="a directory or URL with the release assets (default: the lock's GitHub release)",
+        help="a directory or URL with the release assets (default: the GitHub releases that "
+        "hold the target's builds)",
+    )
+    fetch.add_argument(
+        "--target",
+        default=cores.TARGET,
+        help=f"the target triple whose builds to fetch (default: this platform's, {cores.TARGET})",
     )
     check = actions.add_parser(
         "check",
@@ -199,18 +207,29 @@ def _add_cores_parser(commands: Any) -> None:
         "fresh builds. Hashes are reported, not required.",
     )
     check.add_argument("cores_dir", type=Path)
-    actions.add_parser("plan", help="print the release tag and each core's source as JSON")
+    actions.add_parser(
+        "plan",
+        help="print the release tags (desktop, and android per core) and each core's "
+        "source as JSON",
+    )
     release = actions.add_parser(
         "release",
         help="lay out a release from the cores workflow's builds",
         description="Copies BUILDS/<target>/<name>_libretro.<ext> for every core and target "
         "into OUT under its asset name, with SHA256SUMS and cores.lock with the hashes "
-        "written in.",
+        "written in. The builds must make up one release: every core for the desktop "
+        f"targets, or one core (--core) for {cores.ANDROID_TARGET}.",
     )
     release.add_argument("builds", type=Path)
     release.add_argument("--out", type=Path, required=True)
     release.add_argument(
         "--target", action="append", dest="targets", required=True, help="repeatable"
+    )
+    release.add_argument(
+        "--core",
+        action="append",
+        dest="names",
+        help=f"repeatable; default: every core. An {cores.ANDROID_TARGET} release has one",
     )
 
 
@@ -224,11 +243,11 @@ def _cores_main(args: argparse.Namespace) -> int:
             print(json.dumps(cores.plan(lock)))
             return 0
         if args.action == "release":
-            filled = cores.release(lock, args.builds, args.out, args.targets)
-            print(f"{filled.release_tag}: {args.out}")
+            _, tag = cores.release(lock, args.builds, args.out, args.targets, args.names)
+            print(f"{tag}: {args.out}")
             return 0
         if args.action == "fetch":
-            failed = cores.fetch(lock, args.data_dir, args.source, report)
+            failed = cores.fetch(lock, args.data_dir, args.source, report, args.target)
         else:
             failed = cores.check(lock, args.cores_dir, report)
     except (ConfigError, OSError) as error:

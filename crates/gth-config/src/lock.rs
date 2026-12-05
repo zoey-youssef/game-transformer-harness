@@ -14,6 +14,10 @@ use crate::{Result, invalid};
 /// The comment `to_toml` puts first, since serializing drops the file's own comments.
 const HEADER: &str = "# Pinned libretro core builds. docs/cores.md says how to bump a pin.\n\n";
 
+/// The phone's target (arm64-v8a). Each core's build for it has a release of its own
+/// ([`CoresLock::release_tag_for`]; docs/cores.md, "The android releases").
+pub const ANDROID_TARGET: &str = "aarch64-linux-android";
+
 /// The whole lock file: one `[cores.<name>]` table per core.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +27,11 @@ pub struct CoresLock {
     /// tag, so changing the image publishes a fresh release. The cores workflow fails when the
     /// image or glibc floor it uses differs from this.
     pub build: String,
+    /// The android build environment, `ndk-<NDK version>/api-<minimum API level>` (e.g.
+    /// `ndk-27.3.13750724/api-26`; docs/cores.md, "Android builds"). It is part of each
+    /// core's android release tag, so changing the NDK or API level publishes fresh android
+    /// releases. The cores workflow fails when the NDK or API level it uses differs from this.
+    pub android_build: String,
     #[serde(default)]
     pub cores: BTreeMap<String, CoreLock>,
 }
@@ -47,6 +56,9 @@ impl CoresLock {
             toml::from_str(text).map_err(|error| invalid(what, error.to_string()))?;
         if lock.build.trim().is_empty() {
             return Err(invalid(what, "build is empty".to_owned()));
+        }
+        if lock.android_build.trim().is_empty() {
+            return Err(invalid(what, "android_build is empty".to_owned()));
         }
         for (name, core) in &lock.cores {
             let is_hex = |s: &str, n: usize| {
@@ -107,12 +119,40 @@ impl CoresLock {
         format!("cores-{}", &hex(&hasher.finalize())[..16])
     }
 
-    /// This lock with each core's `artifacts` for `targets` set to the SHA-256 of
-    /// `<dir>/<target>/<library file>` ([`library_file`]), as the cores workflow lays out its
-    /// builds; other targets keep theirs. Fails if a build is missing.
-    pub fn with_builds(&self, dir: &Path, targets: &[&str]) -> Result<CoresLock> {
+    /// The tag of the release that holds core `name`'s build for `target`:
+    /// [`release_tag`](Self::release_tag) for the desktop targets (one release with every
+    /// core), and for [`ANDROID_TARGET`] `cores-android-<16 hex digits>-<name>`, one release
+    /// per core, the digits from a SHA-256 over `android_build` and that core's name,
+    /// repository and commit only. So the phone's builds never rebuild (and move the hashes
+    /// of) a published desktop release; each core is published once it passes on the phone,
+    /// without waiting for the others (releases are immutable, so none can be added later);
+    /// and bumping one core, or the Linux `build`, leaves the others' android releases and
+    /// pins as they are. A core the lock doesn't have gets the tag of its name alone.
+    pub fn release_tag_for(&self, target: &str, name: &str) -> String {
+        if target != ANDROID_TARGET {
+            return self.release_tag();
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(format!("android_build\n{}\n{name}\n", self.android_build));
+        if let Some(core) = self.cores.get(name) {
+            hasher.update(format!("{}\n{}\n", core.repo, core.commit));
+        }
+        format!("cores-android-{}-{name}", &hex(&hasher.finalize())[..16])
+    }
+
+    /// This lock with the `artifacts` of each core in `names` for `targets` set to the
+    /// SHA-256 of `<dir>/<target>/<library file>` ([`library_file`]), as the cores workflow
+    /// lays out its builds; other cores and targets keep theirs. Fails if a build is missing or
+    /// the lock has no core of a name.
+    pub fn with_builds(&self, dir: &Path, targets: &[&str], names: &[&str]) -> Result<CoresLock> {
         let mut lock = self.clone();
+        for name in names {
+            self.core(name)?;
+        }
         for (name, core) in &mut lock.cores {
+            if !names.contains(&name.as_str()) {
+                continue;
+            }
             for target in targets {
                 let path = dir.join(target).join(library_file(name, target));
                 core.artifacts
@@ -189,6 +229,7 @@ mod tests {
 
     const LOCK: &str = r#"
 build = "ubuntu-24.04/glibc-2.39"
+android_build = "ndk-27.3.13750724/api-26"
 
 [cores.fbneo]
 repo = "https://github.com/libretro/FBNeo"
@@ -267,6 +308,78 @@ x86_64-pc-windows-msvc = "111111111111111111111111111111111111111111111111111111
     }
 
     #[test]
+    fn each_core_s_android_build_has_a_release_of_its_own() {
+        const FCEUMM: &str = r#"
+[cores.fceumm]
+repo = "https://github.com/libretro/libretro-fceumm"
+commit = "fedcba9876543210fedcba9876543210fedcba98"
+library_version = "(SVN) fedcba9"
+
+[cores.fceumm.artifacts]
+"#;
+        let lock = CoresLock::parse(&format!("{LOCK}{FCEUMM}"), "cores.lock").unwrap();
+        let tag = lock.release_tag();
+        assert_eq!(lock.release_tag_for("aarch64-apple-darwin", "fbneo"), tag);
+        assert_eq!(lock.release_tag_for("x86_64-pc-windows-msvc", "fbneo"), tag);
+        let fbneo = lock.release_tag_for(ANDROID_TARGET, "fbneo");
+        assert!(
+            fbneo.starts_with("cores-android-") && fbneo.ends_with("-fbneo"),
+            "{fbneo}"
+        );
+        assert_eq!(fbneo.len(), "cores-android-".len() + 16 + "-fbneo".len());
+        let fceumm = lock.release_tag_for(ANDROID_TARGET, "fceumm");
+        assert_ne!(fbneo[..30], fceumm[..30], "each core has its own digits");
+
+        let with = |from: &str, to: &str| {
+            let text = format!("{LOCK}{FCEUMM}").replacen(from, to, 1);
+            CoresLock::parse(&text, "x").unwrap()
+        };
+        // Bumping fceumm, or the Linux build, moves the desktop tag but not fbneo's android one.
+        let bumped = with("fedcba9876543210", "0000000000000000");
+        assert_ne!(bumped.release_tag(), tag);
+        assert_eq!(bumped.release_tag_for(ANDROID_TARGET, "fbneo"), fbneo);
+        assert_ne!(bumped.release_tag_for(ANDROID_TARGET, "fceumm"), fceumm);
+        let linux = with("ubuntu-24.04", "ubuntu-22.04");
+        assert_ne!(linux.release_tag(), tag);
+        assert_eq!(linux.release_tag_for(ANDROID_TARGET, "fbneo"), fbneo);
+        // Its own source, and the NDK or API level, move it.
+        let fbneo_bumped = with("0123456789abcdef", "1123456789abcdef");
+        assert_ne!(fbneo_bumped.release_tag_for(ANDROID_TARGET, "fbneo"), fbneo);
+        assert_eq!(
+            fbneo_bumped.release_tag_for(ANDROID_TARGET, "fceumm"),
+            fceumm
+        );
+        let fork = with("libretro/FBNeo", "zoey-youssef/FBNeo");
+        assert_ne!(fork.release_tag_for(ANDROID_TARGET, "fbneo"), fbneo);
+        for android_build in ["ndk-27.3.13750724/api-28", "ndk-28.0.0/api-26"] {
+            let ndk = with("ndk-27.3.13750724/api-26", android_build);
+            assert_eq!(
+                ndk.release_tag(),
+                tag,
+                "the desktop release doesn't cover the NDK"
+            );
+            assert_ne!(ndk.release_tag_for(ANDROID_TARGET, "fbneo"), fbneo);
+            assert_ne!(ndk.release_tag_for(ANDROID_TARGET, "fceumm"), fceumm);
+        }
+        // Versions and hashes don't.
+        let mut filled = lock.clone();
+        let core = filled.cores.get_mut("fbneo").unwrap();
+        core.library_version = "other".into();
+        core.artifacts.insert(ANDROID_TARGET.into(), "2".repeat(64));
+        assert_eq!(filled.release_tag_for(ANDROID_TARGET, "fbneo"), fbneo);
+
+        let error = CoresLock::parse(&LOCK.replace("ndk-27.3.13750724/api-26", " "), "x");
+        assert!(
+            error
+                .unwrap_err()
+                .to_string()
+                .contains("android_build is empty")
+        );
+        let error = CoresLock::parse(&LOCK.replace("android_build", "# android_build"), "x");
+        assert!(error.unwrap_err().to_string().contains("android_build"));
+    }
+
+    #[test]
     fn checks_artifacts_and_versions() {
         let dir = std::env::temp_dir().join(format!("gth-lock-{}", std::process::id()));
         let target = "aarch64-apple-darwin";
@@ -275,7 +388,14 @@ x86_64-pc-windows-msvc = "111111111111111111111111111111111111111111111111111111
         std::fs::write(&build, b"a core").unwrap();
         let lock = CoresLock::parse(LOCK, "cores.lock").unwrap();
 
-        let filled = lock.with_builds(&dir, &[target]).unwrap();
+        let filled = lock.with_builds(&dir, &[target], &["fbneo"]).unwrap();
+        assert_eq!(
+            lock.with_builds(&dir, &[target], &[]).unwrap(),
+            lock,
+            "other cores keep their hashes"
+        );
+        let error = lock.with_builds(&dir, &[target], &["fbn"]).unwrap_err();
+        assert!(error.to_string().contains("no core fbn"), "{error}");
         let fbneo = filled.core("fbneo").unwrap();
         fbneo.check_artifact("fbneo", target, &build).unwrap();
         assert_eq!(
@@ -306,7 +426,7 @@ x86_64-pc-windows-msvc = "111111111111111111111111111111111111111111111111111111
             "no build pinned"
         );
         assert_eq!(filled.pinned("fbneo", target, &dir.join("none")), None);
-        let missing = lock.with_builds(&dir, &["x86_64-unknown-linux-gnu"]);
+        let missing = lock.with_builds(&dir, &["x86_64-unknown-linux-gnu"], &["fbneo"]);
         assert!(
             missing
                 .unwrap_err()

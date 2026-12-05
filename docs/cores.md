@@ -62,6 +62,7 @@ lists (docs/roms.md, "Content tables") are taken from FBNeo at
 ```
 gth cores fetch data                 # the lock's GitHub release
 gth cores fetch data --from DIR|URL  # a directory or URL with the release assets
+gth cores fetch data --target aarch64-linux-android   # the phone's builds, for the APK
 ```
 
 For each core, `fetch` copies `<name>_libretro.<target>.<ext>` from the source into
@@ -74,12 +75,21 @@ or config error, including a lock without this platform's hashes (before its rel
 `--lock PATH` (before `fetch`) uses another lock; the default is the checkout's, so outside a
 checkout or editable install pass one. It never fetches ROMs or BIOS files.
 
+`--target TRIPLE` fetches another platform's builds, from the releases that hold them (one
+per core for `aarch64-linux-android`: "The android releases", below), into
+`<data_dir>/cores/<target>/` as `<name>_libretro.<ext>`. Only their hashes are checked, since
+this machine can't load them. Only the cores the lock pins for that target are fetched; the
+others are skipped with a line saying so (a core not yet released for the phone), and it is a
+config error when the lock pins none. That directory is what a core-bundled APK is built from
+(`-Pgth.coresDir=data/cores/aarch64-linux-android`, docs/android.md, "Cores and licences"),
+which then bundles exactly the pinned cores.
+
 Builds are for `aarch64-apple-darwin` (macOS arm64), `x86_64-pc-windows-msvc` (Windows x64:
 the cores are MinGW builds, but a DLL's C ABI is the same, and the key is the harness's own
 target) and `x86_64-unknown-linux-gnu`. `gth cores` takes this platform's triple from
 `_native.build_info()`. The cores workflow also builds `aarch64-linux-android` (arm64-v8a,
-asset `<name>_libretro.aarch64-linux-android.so`; "Android builds" below), which no release
-holds yet.
+asset `<name>_libretro.aarch64-linux-android.so`; "Android builds" below), with a release
+per core ("The android releases").
 
 Loading a game checks nothing about the core: a core built some other way loads and runs if
 its file is in `cores/` or passed as `core_path`, but its savestates and recordings won't
@@ -273,9 +283,13 @@ didn't), which is why the protocol states one. The Atari presets chain, as ALE v
 `.github/workflows/cores.yml` runs on a push that changes `cores.lock`, the build script, the
 workflow or its setup actions, and on manual dispatch:
 
-1. `plan`: `gth cores plan` prints the release tag, the `build` environment and each core's
-   source. The tag is `cores-` and 16 hex digits of a SHA-256 over `build` and every core's
-   name, repository and commit, so writing the hashes into the lock keeps it.
+1. `plan`: `gth cores plan` prints the release tag, each core's android release tag
+   (`android_tags`), the cores the lock pins an android build of (`android_pinned`), the
+   `build` and `android_build` environments and each core's source. The tag is `cores-` and
+   16 hex digits of a SHA-256 over `build` and every core's name, repository and commit, so
+   writing the hashes into the lock keeps it; a core's android tag is in "The android
+   releases". On main it also says whether none, some or all of the android releases exist
+   (`android_released`).
 2. `build`: every core on macos-latest (arm64), ubuntu-24.04 and windows-latest, each
    uploaded as the workflow artifact `core-<target>-<name>`. Each Linux build also runs
    `scripts/check-glibc.sh`, which fails when it needs a glibc newer than the floor (below).

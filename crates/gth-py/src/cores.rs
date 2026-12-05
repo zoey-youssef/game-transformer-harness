@@ -40,6 +40,12 @@ impl CoresLock {
         self.lock.build.clone()
     }
 
+    /// The android build environment the lock pins (`android_build`).
+    #[getter]
+    fn android_build(&self) -> String {
+        self.lock.android_build.clone()
+    }
+
     /// The core names, sorted.
     #[getter]
     fn names(&self) -> Vec<String> {
@@ -67,16 +73,24 @@ impl CoresLock {
         self.lock.release_tag()
     }
 
-    /// This lock with the artifact hashes for `targets` taken from
+    /// The tag of the GitHub release with core `name`'s build for `target`: `release_tag`
+    /// for the desktop targets, one release per core for `aarch64-linux-android`.
+    fn release_tag_for(&self, target: &str, name: &str) -> String {
+        self.lock.release_tag_for(target, name)
+    }
+
+    /// This lock with the artifact hashes of the cores in `names` for `targets` taken from
     /// `<dir>/<target>/<library file>`.
     fn with_builds(
         &self,
         py: Python<'_>,
         dir: PathBuf,
         targets: Vec<String>,
+        names: Vec<String>,
     ) -> errors::Result<Self> {
         let targets: Vec<&str> = targets.iter().map(String::as_str).collect();
-        let lock = py.detach(|| self.lock.with_builds(&dir, &targets))?;
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let lock = py.detach(|| self.lock.with_builds(&dir, &targets, &names))?;
         Ok(CoresLock { lock })
     }
 
@@ -138,6 +152,7 @@ fn probe_core(
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CoresLock>()?;
+    module.add("ANDROID_TARGET", gth_config::ANDROID_TARGET)?;
     module.add_function(wrap_pyfunction!(library_file, module)?)?;
     module.add_function(wrap_pyfunction!(asset_name, module)?)?;
     module.add_function(wrap_pyfunction!(probe_core, module)?)?;

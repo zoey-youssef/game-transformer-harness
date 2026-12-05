@@ -414,7 +414,10 @@ while recordings wait for upload. Keep Gradle under the Mac's 6 GB cap
 No core binary is in git or in any CI artifact. `-Pgth.coresDir=DIR` names a directory of
 the android core builds, named as the release assets
 (`<name>_libretro.aarch64-linux-android.so`, docs/cores.md) or as in a data directory
-(`<name>_libretro.so`). `checkCores` refuses it unless it holds exactly one file for each
+(`<name>_libretro.so`): `gth cores fetch data --target aarch64-linux-android` lays out the
+android builds the lock pins in `data/cores/aarch64-linux-android/` (docs/cores.md,
+"Fetching"), so a core not yet pinned for the phone is left out of the APK.
+`checkCores` refuses it unless it holds exactly one file for each
 core `cores.lock` pins for `aarch64-linux-android`, each with the pinned SHA-256, and
 nothing else; `bundleCores` then packages them as `lib<name>_libretro.so`. The installer
 extracts them, and `Storage.linkCores` links them to where the Rust side looks

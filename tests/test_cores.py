@@ -2,6 +2,7 @@
 fabricated around its build, a release laid out from it, and fetches from that directory."""
 
 import json
+import re
 import shutil
 import tomllib
 from pathlib import Path
@@ -21,6 +22,7 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 def lock_text(version: str, artifacts: dict[str, str] | None = None) -> str:
     lines = [
         'build = "test/glibc-0"',
+        'android_build = "ndk-0/api-0"',
         "",
         f"[cores.{NAME}]",
         'repo = "https://example.invalid/gth-testcore"',
@@ -71,6 +73,12 @@ def test_the_checkout_lock_pins_every_game_core():
     assert "fbneo" in lock.names
     plan = cores.plan(lock)
     assert plan["tag"] == lock.release_tag
+    assert plan["android_tags"] == {
+        name: lock.release_tag_for(cores.ANDROID_TARGET, name) for name in lock.names
+    }
+    assert plan["android_build"] == lock.android_build
+    for name, tag in plan["android_tags"].items():
+        assert re.fullmatch(f"cores-android-[0-9a-f]{{16}}-{name}", tag), tag
     assert [core["name"] for core in plan["cores"]] == lock.names
 
 
@@ -173,7 +181,10 @@ def test_plan_prints_json(tmp_path: Path, version: str, capsys: pytest.CaptureFi
         }
     ]
     assert plan["tag"].startswith("cores-")
+    assert re.fullmatch(f"cores-android-[0-9a-f]{{16}}-{NAME}", plan["android_tags"][NAME])
     assert plan["build"] == "test/glibc-0"
+    assert plan["android_build"] == "ndk-0/api-0"
+    assert plan["android_pinned"] == []
 
 
 def test_a_broken_lock_is_a_config_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
@@ -270,3 +281,197 @@ def test_recordings_keep_the_lock_entry_of_a_pinned_build(
             )
     finally:
         core.close()
+
+
+ANDROID = cores.ANDROID_TARGET
+OTHER = """
+[cores.other]
+repo = "https://example.invalid/other"
+commit = "89abcdef0123456789abcdef0123456789abcdef"
+library_version = "1"
+
+[cores.other.artifacts]
+"""
+"""A second core for a lock, with no builds."""
+
+
+@pytest.fixture
+def android_builds(tmp_path: Path, testcore_path: Path) -> Path:
+    """A builds directory with the test core's bytes standing in for its android build
+    (nothing loads them)."""
+    target_dir = tmp_path / "android-builds" / ANDROID
+    target_dir.mkdir(parents=True)
+    shutil.copyfile(testcore_path, target_dir / _native.library_file(NAME, ANDROID))
+    return target_dir.parent
+
+
+@pytest.fixture
+def android_released(
+    released: tuple[Path, Path], tmp_path: Path, android_builds: Path
+) -> tuple[Path, Path, Path]:
+    """The test core's android release laid out over the desktop release's lock: its
+    directory, its lock and the desktop lock it started from."""
+    _, desktop_lock = released
+    out = tmp_path / "android-release"
+    args = ["cores", "--lock", str(desktop_lock), "release", str(android_builds)]
+    assert main([*args, "--out", str(out), "--target", ANDROID, "--core", NAME]) == 0
+    return out, out / "cores.lock", desktop_lock
+
+
+def test_an_android_release_adds_only_its_core_s_android_hash(
+    android_released: tuple[Path, Path, Path],
+    android_builds: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    out, lock_path, desktop_lock = android_released
+    asset = _native.asset_name(NAME, ANDROID)
+    assert asset == f"{NAME}_libretro.{ANDROID}.so"
+    assert sorted(path.name for path in out.iterdir()) == sorted(
+        [asset, "SHA256SUMS", "cores.lock"]
+    )
+    desktop = tomllib.loads(desktop_lock.read_text(encoding="utf-8"))
+    android = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    sha = android["cores"][NAME]["artifacts"].pop(ANDROID)
+    assert cores.plan(_native.CoresLock.load(lock_path))["android_pinned"] == [NAME]
+    assert android == desktop, "the lock gains the android hash and changes nothing else"
+    assert (out / "SHA256SUMS").read_text(encoding="utf-8") == f"{sha}  {asset}\n"
+
+    # With another core in the lock, which has no android build: it is left as it was.
+    two = tmp_path / "two.lock"
+    two.write_text(desktop_lock.read_text(encoding="utf-8") + OTHER, encoding="utf-8")
+    again = tmp_path / "again"
+    code, text = run(
+        capsys,
+        two,
+        *("release", str(android_builds), "--out", str(again)),
+        *("--target", ANDROID, "--core", NAME),
+    )
+    assert code == 0, text
+    # The other core moves the desktop tag, but not this core's android one.
+    one, both = _native.CoresLock.load(desktop_lock), _native.CoresLock.load(two)
+    assert one.release_tag != both.release_tag
+    tag = one.release_tag_for(ANDROID, NAME)
+    assert both.release_tag_for(ANDROID, NAME) == tag
+    assert text == f"{tag}: {again}\n"
+    before = tomllib.loads(two.read_text(encoding="utf-8"))
+    after = tomllib.loads((again / "cores.lock").read_text(encoding="utf-8"))
+    assert after["cores"][NAME]["artifacts"].pop(ANDROID) == sha
+    assert after == before
+
+
+@pytest.mark.parametrize(
+    ("targets", "names", "error"),
+    [
+        ([cores.TARGET, ANDROID], [NAME], "belong to 2 releases"),
+        ([ANDROID], [], "belong to 2 releases"),  # an android release per core
+        ([cores.TARGET], [NAME], "holds every core"),
+        ([ANDROID], ["nope"], "no core nope"),
+        ([ANDROID], [NAME, NAME], "named twice"),
+    ],
+)
+def test_a_release_is_one_tag(
+    builds: Path,
+    tmp_path: Path,
+    version: str,
+    capsys: pytest.CaptureFixture[str],
+    targets: list[str],
+    names: list[str],
+    error: str,
+):
+    lock = tmp_path / "two.lock"
+    lock.write_text(lock_text(version) + OTHER, encoding="utf-8")
+    args = ["release", str(builds), "--out", str(tmp_path / "out")]
+    args += [arg for target in targets for arg in ("--target", target)]
+    args += [arg for name in names for arg in ("--core", name)]
+    code, text = run(capsys, lock, *args)
+    assert code == 2, text
+    assert error in text
+    assert not (tmp_path / "out").exists()
+
+
+def test_fetch_lays_out_the_android_builds_without_loading_them(
+    android_released: tuple[Path, Path, Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    out, lock_path, _ = android_released
+    data = tmp_path / "data"
+    code, text = run(capsys, lock_path, "fetch", str(data), "--from", str(out), "--target", ANDROID)
+    assert code == 0, text
+    assert f"{NAME}: fetched" in text
+    assert "loads and reports" not in text
+    android_dir = data / "cores" / ANDROID
+    assert [p.name for p in android_dir.iterdir()] == [f"{NAME}_libretro.so"]
+    assert [p.name for p in (data / "cores").iterdir()] == [ANDROID], "no desktop build"
+
+    asset = out / _native.asset_name(NAME, ANDROID)
+    asset.write_bytes(asset.read_bytes() + b"\0")
+    (android_dir / f"{NAME}_libretro.so").unlink()
+    code, text = run(capsys, lock_path, "fetch", str(data), "--from", str(out), "--target", ANDROID)
+    assert code == 1, text
+    assert "but cores.lock pins" in text
+    assert list(android_dir.iterdir()) == []
+
+
+def test_fetch_of_android_builds_skips_cores_not_yet_pinned_for_android(
+    android_released: tuple[Path, Path, Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    out, lock_path, _ = android_released
+    two = tmp_path / "two.lock"
+    two.write_text(lock_path.read_text(encoding="utf-8") + OTHER, encoding="utf-8")
+    data = tmp_path / "data"
+    code, text = run(capsys, two, "fetch", str(data), "--from", str(out), "--target", ANDROID)
+    assert code == 0, text
+    assert f"other: skipped: cores.lock pins no {ANDROID} build of it" in text
+    assert [p.name for p in (data / "cores" / ANDROID).iterdir()] == [f"{NAME}_libretro.so"]
+    # This platform's fetch still needs every core.
+    code, text = run(capsys, two, "fetch", str(data), "--from", str(out))
+    assert code == 2, text
+    assert f"no {cores.TARGET} build of other" in text
+
+
+def test_fetch_of_the_android_builds_defaults_to_each_core_s_release(
+    android_released: tuple[Path, Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _, lock_path, _ = android_released
+    lock = _native.CoresLock.load(lock_path)
+    sources = []
+
+    def fake_copy(source: str, asset: str, dest: Path) -> None:
+        sources.append(source)
+        raise OSError("offline")
+
+    monkeypatch.setattr(cores, "_copy", fake_copy)
+    assert cores.fetch(lock, tmp_path, None, lambda _: None, ANDROID) == [NAME]
+    assert sources == [f"{cores.RELEASES}/{lock.release_tag_for(ANDROID, NAME)}"]
+    assert sources[0].removeprefix(f"{cores.RELEASES}/").startswith("cores-android-")
+    assert cores.fetch(lock, tmp_path, None, lambda _: None) == [NAME]
+    assert sources[1] == f"{cores.RELEASES}/{lock.release_tag}"
+
+
+def test_desktop_fetch_ignores_the_android_hashes(
+    released: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    out, lock_path = released
+    text = lock_path.read_text(encoding="utf-8")
+    with_android = tmp_path / "with-android.lock"
+    with_android.write_text(text + f'"{ANDROID}" = "{"0" * 64}"\n', encoding="utf-8")
+    assert ANDROID in _native.CoresLock.load(with_android).artifacts(NAME)
+    data = tmp_path / "data"
+    code, text = run(capsys, with_android, "fetch", str(data), "--from", str(out))
+    assert code == 0, text
+    assert [p.name for p in (data / "cores").iterdir()] == [
+        _native.library_file(NAME, cores.TARGET)
+    ]
+
+
+def test_fetch_needs_an_android_hash_for_the_android_target(
+    released: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    _, lock_path = released
+    code, text = run(capsys, lock_path, "fetch", str(tmp_path / "data"), "--target", ANDROID)
+    assert code == 2, text
+    assert f"no {ANDROID} build of {NAME}" in text

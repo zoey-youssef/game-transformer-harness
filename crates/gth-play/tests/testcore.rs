@@ -385,6 +385,7 @@ fn session_hotkeys_keep_recordings_whole() {
 fn write_lock(dir: &Path, core: &Path) -> PathBuf {
     let unfilled = CoresLock::parse(
         "build = \"test\"\n\
+         android_build = \"test\"\n\
          [cores.gth_testcore]\n\
          repo = \"https://example.invalid/gth-testcore\"\n\
          commit = \"0123456789abcdef0123456789abcdef01234567\"\n\
@@ -398,7 +399,9 @@ fn write_lock(dir: &Path, core: &Path) -> PathBuf {
     std::fs::create_dir_all(builds.join(target)).unwrap();
     let name = gth_config::library_file("gth_testcore", target);
     std::fs::copy(core, builds.join(target).join(name)).unwrap();
-    let lock = unfilled.with_builds(&builds, &[target]).unwrap();
+    let lock = unfilled
+        .with_builds(&builds, &[target], &["gth_testcore"])
+        .unwrap();
     let path = dir.join("cores.lock");
     std::fs::write(&path, lock.to_toml()).unwrap();
     path

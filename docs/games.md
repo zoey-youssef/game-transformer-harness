@@ -534,6 +534,7 @@ and releases it, and `gth cores fetch` checks this platform's build against it (
 
 ```toml
 build = "ubuntu-24.04/glibc-2.39"   # required: the Linux build environment (docs/cores.md)
+android_build = "ndk-27.3.13750724/api-26"   # required: the NDK and minimum API level
 
 [cores.fbneo]
 repo = "https://github.com/libretro/FBNeo"
