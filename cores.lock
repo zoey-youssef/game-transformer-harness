@@ -10,6 +10,7 @@ library_version = "0.12.1 ef6d7ff"
 
 [cores.ale.artifacts]
 aarch64-apple-darwin = "6162f3faaf0bdd1e1b26cbb18231d2aa904d8c4fa220c881fcb8a91672863e53"
+aarch64-linux-android = "ed5cb9a44542457826690854eb674be8a78dd83ebca8f61f845d4d33a1f4eabb"
 x86_64-pc-windows-msvc = "1bfebc811831fad4af3d8eec24eff0e2836fc1ca4d712220739d8cc906343033"
 x86_64-unknown-linux-gnu = "7f599e8cae2127ef67ed59a355eb65472dfd7658af29925f07b076aac6fe26c7"
 
@@ -20,6 +21,7 @@ library_version = "v1.0.0.03 261128 GIT59f8620"
 
 [cores.fbneo.artifacts]
 aarch64-apple-darwin = "96c12480f645d44f2ab712d514490eb16b8729a7634b3da0445d3772119cdf73"
+aarch64-linux-android = "e6ac0ce1a2954dc8b91147b27dd521a97ccdd33042d4661d8686e839289be231"
 x86_64-pc-windows-msvc = "504ab6f3339e72f18ee5701933e810ce587789a0ae30cfc8449767f6e8b5331c"
 x86_64-unknown-linux-gnu = "ce4c05996db109d88a0652de11414f848d314848e2b419f39ba2b2e2a30b0ad1"
 
@@ -30,6 +32,7 @@ library_version = "(SVN) e0f3086"
 
 [cores.fceumm.artifacts]
 aarch64-apple-darwin = "ba23d4c3ca9e4127f88de83012e80728dad712463961c54f6f538c3dcdb7cab5"
+aarch64-linux-android = "8a028952cd51b361e355b857d38029e6c14e893ca616be3dbcef43fcdc3794e5"
 x86_64-pc-windows-msvc = "0083136579eecf474ed70516278b8769103a04bed4769fa13bbbd5e88c65fda3"
 x86_64-unknown-linux-gnu = "3f350aad3cf20257c5667c8485b7e3fcc22ab047893e5d763de15520f293b7f0"
 
@@ -40,6 +43,7 @@ library_version = "v1.7.4 b2b490f"
 
 [cores.genesis_plus_gx.artifacts]
 aarch64-apple-darwin = "42141cffea0314743fa4d20021bb57ed16978e76da1c5bbb415b8f7aa2dabf0f"
+aarch64-linux-android = "ebcd0f89a6f0f8a7a4bc7c21b2d3e42509398047f980775e0024c1573a2dd37f"
 x86_64-pc-windows-msvc = "48b82f590bde5a1841aebe859d98a89da4fec09907141aa6ebe84c71f6d97977"
 x86_64-unknown-linux-gnu = "c1a0e04277e8f75139b0878d56e953a16315a13d5d4b163a5ff5ab2c64179cb5"
 
@@ -50,5 +54,6 @@ library_version = "v1.31.0.0 2696b35"
 
 [cores.mednafen_pce_fast.artifacts]
 aarch64-apple-darwin = "6be4b0cd6a6d6fd2b122b93746b317a4211074f77d1d50bee5688dd51d65f1f6"
+aarch64-linux-android = "0211fc4dff7e3f559f8a6246c47ddfad354a119a20d71cdee466660ad17665e7"
 x86_64-pc-windows-msvc = "ffaf2babb66157e19c2f15ec24748a7fe64a08f64c0ffeb77940a6b981598629"
 x86_64-unknown-linux-gnu = "d2febc3656df95678f694996a53318ba65404733229339fb0e6359c40d1a80b8"
