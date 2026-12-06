@@ -314,12 +314,7 @@ fn version_1_recordings_replay_with_no_settle_frames() {
     assert_ne!(v1_toml, toml);
     std::fs::write(path.join("game.toml"), &v1_toml).unwrap();
     let meta = std::fs::read_to_string(path.join("meta.toml")).unwrap();
-    let sha1 = |text: &str| {
-        use sha1::Digest;
-        (sha1::Sha1::digest(text.as_bytes()).iter())
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    };
+    let sha1 = |text: &str| gth_config::sha1_hex(text.as_bytes());
     let meta = meta
         .replacen("format_version = 2", "format_version = 1", 1)
         .replacen(&sha1(&toml), &sha1(&v1_toml), 1);

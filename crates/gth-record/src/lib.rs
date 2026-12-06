@@ -97,15 +97,6 @@ fn content_identity(game: &gth_config::GameConfig, content: &Path) -> PathBuf {
     }
 }
 
-/// SHA-1 as 40 lowercase hex digits.
-fn sha1_hex(data: &[u8]) -> String {
-    use sha1::{Digest, Sha1};
-    Sha1::digest(data)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,7 +116,6 @@ mod tests {
             desync(31).to_string(),
             "replay desynced between frames 31 and 42: RAM hash differs"
         );
-        assert_eq!(sha1_hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
     }
 
     #[test]

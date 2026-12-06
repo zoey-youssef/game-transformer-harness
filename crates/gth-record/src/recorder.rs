@@ -14,7 +14,7 @@ use crate::format::{Check, INPUTS_MAGIC, Input, MAX_STATE_BYTES, over_limit};
 use crate::meta::{
     BranchMeta, ContentMeta, CoreMeta, FORMAT_VERSION, Meta, RecorderKind, RewindMeta, StartMeta,
 };
-use crate::{Error, Result, content_identity, io_error, sha1_hex};
+use crate::{Error, Result, content_identity, io_error};
 
 /// zstd level for every file: small enough output for tiny inputs, fast enough to compress a
 /// megabyte start state at each episode start (docs/recording-format.md, "Compression").
@@ -176,7 +176,7 @@ impl Recorder {
         let meta = Meta {
             format_version: FORMAT_VERSION,
             game_id: info.game_id,
-            game_config_sha1: sha1_hex(game_toml.as_bytes()),
+            game_config_sha1: gth_config::sha1_hex(game_toml.as_bytes()),
             recorder: info.recorder,
             player: info.player,
             license: info.license,
@@ -197,7 +197,7 @@ impl Recorder {
             },
             content,
             start: StartMeta {
-                sha1: sha1_hex(&state),
+                sha1: gth_config::sha1_hex(&state),
                 size: state.len() as u64,
             },
             harness: info.harness,

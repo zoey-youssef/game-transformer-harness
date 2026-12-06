@@ -10,7 +10,7 @@ use gth_core::Core;
 
 use crate::format::{Check, Input, MAX_LOG_BYTES, MAX_STATE_BYTES, checks_len, inputs_len};
 use crate::meta::Meta;
-use crate::{Error, Result, content_identity, format_error, io_error, sha1_hex};
+use crate::{Error, Result, content_identity, format_error, io_error};
 
 /// A complete recording, read into memory and checked for consistency: format version,
 /// file hashes and sizes, and that its inputs and checks agree with `meta.toml`.
@@ -123,7 +123,7 @@ impl Recording {
 
         let game_toml = String::from_utf8(read(&dir.join("game.toml"))?)
             .map_err(|_| bad("game.toml isn't UTF-8".into()))?;
-        if sha1_hex(game_toml.as_bytes()) != meta.game_config_sha1 {
+        if gth_config::sha1_hex(game_toml.as_bytes()) != meta.game_config_sha1 {
             return Err(bad("game.toml doesn't have the SHA-1 in meta.toml".into()));
         }
         let game = GameConfig::parse(
@@ -135,7 +135,8 @@ impl Recording {
             &dir.join("start.state"),
             meta.start.size.min(MAX_STATE_BYTES),
         )?;
-        if start_state.len() as u64 != meta.start.size || sha1_hex(&start_state) != meta.start.sha1
+        if start_state.len() as u64 != meta.start.size
+            || gth_config::sha1_hex(&start_state) != meta.start.sha1
         {
             return Err(bad(
                 "start.state doesn't have the size and SHA-1 in meta.toml".into(),

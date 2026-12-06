@@ -483,6 +483,7 @@ mod tests {
     use std::io::Write;
 
     use super::*;
+    use crate::roms::sha1_hex;
     use gth_test_support::TempDir;
 
     /// `len` pseudo-random bytes (xorshift64): stand-ins for ROM data.
@@ -502,7 +503,7 @@ mod tests {
         Found {
             size: data.len() as u64,
             crc32: format!("{:08x}", crc32fast::hash(data)),
-            sha1: hex(&Sha1::digest(data)),
+            sha1: sha1_hex(data),
         }
     }
 

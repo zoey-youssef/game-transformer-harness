@@ -69,6 +69,11 @@ pub(crate) fn hex(digest: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// The SHA-1 of `data`, as 40 lowercase hex digits.
+pub fn sha1_hex(data: &[u8]) -> String {
+    hex(&Sha1::digest(data))
+}
+
 /// The SHA-1 of a file, as 40 lowercase hex digits.
 pub fn sha1_file(path: &Path) -> Result<String> {
     digest_file::<Sha1>(path)
@@ -197,7 +202,7 @@ impl GameConfig {
 impl StateFile {
     /// Checks that `state` (the savestate file's bytes) has the config's SHA-1.
     pub fn check(&self, state: &[u8]) -> Result<()> {
-        let sha1 = hex(&Sha1::digest(state));
+        let sha1 = sha1_hex(state);
         if sha1 == self.sha1 {
             Ok(())
         } else {
@@ -252,6 +257,11 @@ mod tests {
             parents: Vec::new(),
             in_parent: false,
         }
+    }
+
+    #[test]
+    fn sha1_hex_is_lowercase_hex() {
+        assert_eq!(sha1_hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
     }
 
     #[test]

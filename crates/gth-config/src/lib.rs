@@ -23,7 +23,9 @@ pub use game::{
 pub use lock::{ANDROID_TARGET, CoreLock, CoresLock, asset_name, library_file};
 pub use ram::{Encoding, Location, MemoryId, RamVar};
 pub use ramsearch::{Relation, SearchScript, SearchStep, Space, View};
-pub use roms::{check_file, find_file, rom_dir, sha1_file, sha256_file, user_config_path};
+pub use roms::{
+    check_file, find_file, rom_dir, sha1_file, sha1_hex, sha256_file, user_config_path,
+};
 
 /// Everything that can go wrong reading a config. Not `#[non_exhaustive]`: `gth-py` maps every
 /// variant to a Python exception.
