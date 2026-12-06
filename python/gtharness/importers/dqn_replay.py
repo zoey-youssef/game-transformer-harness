@@ -29,6 +29,7 @@ import numpy as np
 import numpy.typing as npt
 
 from gtharness import _native
+from gtharness._args import add_games_dir
 from gtharness.env import GAMES_DIR
 from gtharness.errors import ConfigError, HarnessError
 from gtharness.rewards import dataset_reward
@@ -419,7 +420,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     parser.add_argument("--out", type=Path, required=True, help="directory for the shards")
     parser.add_argument("--chunk-samples", type=int, required=True, help="samples per frame chunk")
     parser.add_argument("--verify", action="store_true", help="read the shards back and compare")
-    parser.add_argument("--games-dir", type=Path, default=GAMES_DIR)
+    add_games_dir(parser)
 
 
 def main(args: argparse.Namespace) -> int:

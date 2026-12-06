@@ -46,6 +46,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from gtharness import _native, cores
+from gtharness._args import add_rom_dir
 from gtharness.env import GAMES_DIR, find_content
 from gtharness.errors import ConfigError, DesyncError, HarnessError
 from gtharness.record import check_recording
@@ -1257,9 +1258,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     serving.add_argument(
         "--data-dir", type=Path, required=True, help="data directory with the pinned cores"
     )
-    serving.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
+    add_rom_dir(serving)
     serving.add_argument("--port", type=int, default=DEFAULT_PORT)
     serving.add_argument("--bind", help="address to bind (default: the LAN interface's)")
 

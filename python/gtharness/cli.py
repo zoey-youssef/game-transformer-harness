@@ -31,7 +31,7 @@ from gtharness import (
     reference,
     shards,
 )
-from gtharness.env import GAMES_DIR
+from gtharness._args import add_data_dir, add_games_dir, add_rom_dir
 from gtharness.errors import ConfigError
 from gtharness.importers import dqn_replay, rl_unplugged
 
@@ -106,11 +106,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "Exit status: 0 when every audited game is ok, 1 otherwise, 2 on a usage or config "
         "error.",
     )
-    audit_parser.add_argument("data_dir", type=Path, help="data directory (BIOS in system/)")
-    audit_parser.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
-    audit_parser.add_argument("--games-dir", type=Path, default=GAMES_DIR)
+    add_data_dir(audit_parser, "data directory (BIOS in system/)")
+    add_rom_dir(audit_parser)
+    add_games_dir(audit_parser)
     audit_parser.add_argument(
         "--game", action="append", dest="games", help="audit only this game (repeatable)"
     )
@@ -187,7 +185,7 @@ def _add_cores_parser(commands: Any) -> None:
         f"{cores.ANDROID_TARGET}), the builds the lock pins go in DATA_DIR/cores/TARGET and "
         "only their hashes are checked.",
     )
-    fetch.add_argument("data_dir", type=Path, help="data directory (cores go in cores/)")
+    add_data_dir(fetch, "data directory (cores go in cores/)")
     fetch.add_argument(
         "--from",
         dest="source",

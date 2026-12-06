@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from gtharness import _native
-from gtharness.env import GAMES_DIR, RetroEnv
+from gtharness._args import add_core_path, add_data_dir, add_games_dir, add_rom_dir
+from gtharness.env import RetroEnv
 from gtharness.errors import HarnessError
 
 
@@ -80,7 +81,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "candidates are left, 1 when none are, 2 on a usage or config error.",
     )
     parser.add_argument("game", help="the game's directory under --games-dir")
-    parser.add_argument("data_dir", type=Path, help="data directory, as for RetroEnv.from_game")
+    add_data_dir(parser)
     parser.add_argument("script", type=Path, help="the search script (TOML)")
     parser.add_argument(
         "--limit", type=_count, default=20, help="candidates to print (default: 20)"
@@ -92,11 +93,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="then run FRAMES frames with no button held and print the shown candidates' "
         "values after each",
     )
-    parser.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
-    parser.add_argument("--core-path", type=Path, help="default: data_dir/cores/")
-    parser.add_argument("--games-dir", type=Path, default=GAMES_DIR)
+    add_rom_dir(parser)
+    add_core_path(parser)
+    add_games_dir(parser)
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
 
 

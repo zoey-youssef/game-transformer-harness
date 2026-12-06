@@ -26,6 +26,7 @@ import numpy as np
 import numpy.typing as npt
 
 from gtharness import _native, cores
+from gtharness._args import add_core_path, add_data_dir, add_rom_dir
 from gtharness.env import core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 
@@ -527,7 +528,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "mednafen_pce_fast fork. Exit status: 0 when written, 2 on a usage, config or replay "
         "error.",
     )
-    parser.add_argument("data_dir", type=Path, help="data directory (cores/ and system/)")
+    add_data_dir(parser, "data directory (cores/ and system/)")
     parser.add_argument("recording", type=Path, nargs="?", metavar="RECORDING")
     parser.add_argument("--out", type=Path, required=True, help="output directory or CSV file")
     what = parser.add_mutually_exclusive_group(required=True)
@@ -544,10 +545,8 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         metavar="KEY=VALUE",
         help="with --rom: a core option (repeatable)",
     )
-    parser.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
-    parser.add_argument("--core-path", type=Path, help="default: data_dir/cores/")
+    add_rom_dir(parser)
+    add_core_path(parser)
 
 
 def main(args: argparse.Namespace) -> int:

@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from gtharness import _native
+from gtharness._args import add_core_path, add_data_dir, add_games_dir, add_rom_dir
 from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.errors import ConfigError, HarnessError
 from gtharness.record import Record
@@ -200,7 +201,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "'Scripted captures'). Exit status: 0 when the recording is complete, 2 on a usage, "
         "config or core error.",
     )
-    parser.add_argument("data_dir", type=Path, help="data directory, as for RetroEnv.from_game")
+    add_data_dir(parser)
     parser.add_argument("game", help="the game's directory under games/")
     parser.add_argument("--out", type=Path, required=True, help="directory for the recording")
     parser.add_argument("--script", choices=SCRIPTS, required=True)
@@ -213,11 +214,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     parser.add_argument(
         "--checks-every", type=int, required=True, help="frames between desync checks"
     )
-    parser.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
-    parser.add_argument("--core-path", type=Path, help="default: data_dir/cores/")
-    parser.add_argument("--games-dir", type=Path, default=GAMES_DIR)
+    add_rom_dir(parser)
+    add_core_path(parser)
+    add_games_dir(parser)
 
 
 def main(args: argparse.Namespace) -> int:

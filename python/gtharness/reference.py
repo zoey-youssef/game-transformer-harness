@@ -27,7 +27,8 @@ from typing import Any
 
 from gtharness import _native
 from gtharness import protocol as protocol_module
-from gtharness.env import GAMES_DIR, core_library, find_content
+from gtharness._args import add_core_path, add_data_dir, add_games_dir, add_rom_dir
+from gtharness.env import core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 from gtharness.evaluate import check_protocol, protocol_path
 from gtharness.protocol import EvalProtocol
@@ -256,7 +257,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "median to OUT as JSON (docs/evaluation.md, 'Human reference'). Exit status: 0 when "
         "written, 2 when a recording isn't a reference credit or on a usage or config error.",
     )
-    parser.add_argument("data_dir", type=Path, help="data directory, as for RetroEnv.from_game")
+    add_data_dir(parser)
     parser.add_argument("recordings", type=Path, nargs="+", metavar="RECORDING")
     parser.add_argument(
         "--protocol",
@@ -264,11 +265,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="a protocol file, or a preset's name in protocols/ (e.g. ours-v1)",
     )
     parser.add_argument("--out", type=Path, required=True, help="the JSON file to write")
-    parser.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
-    parser.add_argument("--core-path", type=Path, help="default: data_dir/cores/")
-    parser.add_argument("--games-dir", type=Path, default=GAMES_DIR)
+    add_rom_dir(parser)
+    add_core_path(parser)
+    add_games_dir(parser)
 
 
 def main(args: argparse.Namespace) -> int:

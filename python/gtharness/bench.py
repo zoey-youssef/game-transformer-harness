@@ -35,6 +35,7 @@ from typing import Any
 import numpy as np
 
 from gtharness import _native, cores
+from gtharness._args import add_data_dir, add_games_dir, add_rom_dir
 from gtharness.env import GAMES_DIR, RetroEnv, core_library, find_content
 from gtharness.errors import ConfigError, DesyncError
 from gtharness.record import Record
@@ -693,7 +694,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "docs/performance.md. Exit status: 0 when every replay matched, 1 on a desync or a "
         "reloaded state that diverged, 2 on a usage or config error.",
     )
-    parser.add_argument("data_dir", type=Path, help="data directory, as for RetroEnv.from_game")
+    add_data_dir(parser)
     parser.add_argument("--game", action="append", default=[], help="a game in games/ (repeatable)")
     parser.add_argument(
         "--content",
@@ -719,10 +720,8 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     parser.add_argument("--seconds", type=float, default=5.0, help="per parallel run")
     parser.add_argument("--savestate-repeats", type=int, default=100)
     parser.add_argument("--determinism-frames", type=int, default=36000, help="default: 10 minutes")
-    parser.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
-    parser.add_argument("--games-dir", type=Path, default=GAMES_DIR)
+    add_rom_dir(parser)
+    add_games_dir(parser)
     parser.add_argument("--json", type=Path, help="also write the results as JSON here")
 
 

@@ -34,6 +34,7 @@ import numpy as np
 
 from gtharness import _native, bench
 from gtharness import protocol as protocol_module
+from gtharness._args import add_core_path, add_data_dir, add_games_dir, add_rom_dir
 from gtharness.env import GAMES_DIR, RetroEnv, core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 from gtharness.policies import GameInfo, Policy, check_identity
@@ -742,7 +743,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "run.json to OUT (docs/evaluation.md, 'Running an evaluation'). Exit status: 0 when "
         "the run finished, 1 when an episode failed, 2 on a usage or config error.",
     )
-    parser.add_argument("data_dir", type=Path, help="data directory, as for RetroEnv.from_game")
+    add_data_dir(parser)
     parser.add_argument(
         "--protocol",
         required=True,
@@ -770,11 +771,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="pairs of seeds played at once, each in a process that makes its own policy (so"
         " a model policy holds --jobs copies of its weights)",
     )
-    parser.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
-    parser.add_argument("--core-path", type=Path, help="default: data_dir/cores/")
-    parser.add_argument("--games-dir", type=Path, default=GAMES_DIR)
+    add_rom_dir(parser)
+    add_core_path(parser)
+    add_games_dir(parser)
 
 
 def protocol_path(name: str) -> Path:

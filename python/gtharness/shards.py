@@ -30,6 +30,7 @@ import numpy as np
 import numpy.typing as npt
 
 from gtharness import _native
+from gtharness._args import add_core_path, add_data_dir, add_rom_dir
 from gtharness.env import INTERPOLATIONS, ORIENTATIONS, core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 
@@ -603,7 +604,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "when every recording exported, 1 when one failed (it leaves no shard), 2 on a usage "
         "or config error.",
     )
-    parser.add_argument("data_dir", type=Path, help="data directory, as for RetroEnv.from_game")
+    add_data_dir(parser)
     parser.add_argument("recordings", type=Path, nargs="+", help="recording directories")
     parser.add_argument("--out", type=Path, required=True, help="directory for the shards")
     parser.add_argument("--obs-size", type=int, nargs=2, metavar=("HEIGHT", "WIDTH"), required=True)
@@ -648,10 +649,8 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--grayscale", choices=["yes", "no"], required=True, help="one gray channel (BT.601)"
     )
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="default: CPU count")
-    parser.add_argument(
-        "--rom-dir", type=Path, help="default: GTH_ROM_DIR or rom_dir in the user config"
-    )
-    parser.add_argument("--core-path", type=Path, help="default: data_dir/cores/")
+    add_rom_dir(parser)
+    add_core_path(parser)
     parser.add_argument("--json", action="store_true", help="print the results as JSON")
 
 
