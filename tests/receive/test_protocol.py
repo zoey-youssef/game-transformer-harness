@@ -13,23 +13,8 @@ from gtharness import receive
 from gtharness.receive import Manifest, Refused, Status, StatusReport
 from receive_support import _ABC_SHA256
 
-GOOD_DIR_NAMES = [
-    "gunhed-20261204T101500Z-4242-0000.gthrec",
-    "gunhed-20261204T101500Z-4242-0000-rewind-001.gthrec",
-]
-BAD_DIR_NAMES = [
-    "../x.gthrec",
-    "a/b.gthrec",
-    "/abs.gthrec",
-    ".hidden.gthrec",
-    "a..b.gthrec",
-    "name.gthrec.tmp",
-    "name",
-    "",
-    "a" * 122 + ".gthrec",  # 129 bytes
-    "a\n.gthrec",
-    "gunhed.gthrec\n",
-]
+DIR_NAME = "gunhed-20261204T101500Z-4242-0000.gthrec"
+"""A valid name, for the manifest tests: the name rule's cases are the shared vectors."""
 
 
 _EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -68,16 +53,6 @@ def test_the_key_is_the_sha256_of_the_manifest_lines():
         assert (refused.value.status, refused.value.code) == (400, "bad-key")
 
 
-def test_directory_names_are_one_plain_component():
-    for name in GOOD_DIR_NAMES:
-        assert receive.check_dir_name(name) == name
-    for name in BAD_DIR_NAMES:
-        with pytest.raises(Refused) as refused:
-            receive.check_dir_name(name)
-        assert refused.value.code == "bad-dir-name", name
-        assert refused.value.body() == {"error": str(refused.value), "code": "bad-dir-name"}
-
-
 # The vectors Rust (crates/gth-record/tests/vectors.rs) and the app (ProtocolVectorsTest.kt) are
 # tested against too (docs/upload.md, "Test vectors").
 PROTOCOL_VECTORS = (
@@ -97,8 +72,10 @@ def test_the_receiver_agrees_with_the_shared_vectors():
     for name in rule["valid"]:
         assert receive.check_dir_name(name) == name
     for name in rule["invalid"]:
-        with pytest.raises(Refused):
+        with pytest.raises(Refused) as refused:
             receive.check_dir_name(name)
+        assert refused.value.code == "bad-dir-name", name
+        assert refused.value.body() == {"error": str(refused.value), "code": "bad-dir-name"}
 
 
 def test_a_name_json_can_carry_but_rust_cannot_is_refused():
@@ -149,8 +126,8 @@ def test_only_lan_peers_may_connect():
 
 def test_a_manifest_is_checked_field_by_field():
     files = {name: "0" * 64 for name in receive.FILE_NAMES}
-    manifest = Manifest.parse(json.dumps({"dir_name": GOOD_DIR_NAMES[0], "files": files}).encode())
-    assert manifest == Manifest(GOOD_DIR_NAMES[0], files)
+    manifest = Manifest.parse(json.dumps({"dir_name": DIR_NAME, "files": files}).encode())
+    assert manifest == Manifest(DIR_NAME, files)
 
     def refused(body: object) -> str:
         with pytest.raises(Refused) as error:
@@ -159,16 +136,16 @@ def test_a_manifest_is_checked_field_by_field():
 
     assert refused(b"not json") == "bad-manifest"
     assert refused([]) == "bad-manifest"
-    assert refused({"dir_name": GOOD_DIR_NAMES[0]}) == "bad-manifest"
-    assert refused({"dir_name": GOOD_DIR_NAMES[0], "files": files, "core": "x"}) == "bad-manifest"
+    assert refused({"dir_name": DIR_NAME}) == "bad-manifest"
+    assert refused({"dir_name": DIR_NAME, "files": files, "core": "x"}) == "bad-manifest"
     assert refused({"dir_name": "../x.gthrec", "files": files}) == "bad-dir-name"
     assert refused({"dir_name": 3, "files": files}) == "bad-manifest"
     four = {name: files[name] for name in receive.FILE_NAMES[:4]}
-    assert refused({"dir_name": GOOD_DIR_NAMES[0], "files": four}) == "bad-manifest"
+    assert refused({"dir_name": DIR_NAME, "files": four}) == "bad-manifest"
     extra = files | {"../../evil": "0" * 64}
-    assert refused({"dir_name": GOOD_DIR_NAMES[0], "files": extra}) == "bad-manifest"
+    assert refused({"dir_name": DIR_NAME, "files": extra}) == "bad-manifest"
     upper = files | {"meta.toml": "A" * 64}
-    assert refused({"dir_name": GOOD_DIR_NAMES[0], "files": upper}) == "bad-manifest"
+    assert refused({"dir_name": DIR_NAME, "files": upper}) == "bad-manifest"
 
 
 def test_the_commit_cap_leaves_room_for_the_largest_manifest():
