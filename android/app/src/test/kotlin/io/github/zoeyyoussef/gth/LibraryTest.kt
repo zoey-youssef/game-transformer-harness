@@ -1,7 +1,9 @@
 package io.github.zoeyyoussef.gth
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import java.io.File
 
 class LibraryTest {
     private fun game(
@@ -54,5 +56,54 @@ class LibraryTest {
             Library.pushCommands(games, "/ext/roms", "/ext/system"),
         )
         assertEquals(emptyList<String>(), Library.pushCommands(listOf(game("d")), "/r", "/s"))
+    }
+
+    @Test
+    fun groupsByPlatformFromTheCoreKeepingTheListsOrder() {
+        val shown = Library.shown(
+            listOf(
+                game("zanac"),
+                game("gunhed", core = "mednafen_pce_fast"),
+                game("bgaregga", core = "fbneo"),
+                game("gradius-nes", hasContent = false),
+                game("atari-pong", core = "ale"),
+                game("ket", core = "fbneo"),
+                game("truxton-md", core = "genesis_plus_gx"),
+            ),
+            debuggable = false,
+        )
+        assertEquals(
+            listOf(
+                "Arcade" to listOf("bgaregga", "ket"),
+                "Atari 2600" to listOf("atari-pong"),
+                "Mega Drive" to listOf("truxton-md"),
+                // Ready before missing, as in the flat list.
+                "NES" to listOf("zanac", "gradius-nes"),
+                "PC Engine" to listOf("gunhed"),
+            ),
+            Library.categories(shown).map { it.name to it.games.map { game -> game.id } },
+        )
+    }
+
+    @Test
+    fun listsAnUnknownCoreUnderItsNameAndABrokenConfigUnderOther() {
+        val games = listOf(
+            game("new", core = "snes9x"),
+            game("broken", core = "", error = "broken: bad config"),
+        )
+        assertEquals(
+            listOf(Library.OTHER to listOf("broken"), "snes9x" to listOf("new")),
+            Library.categories(games).map { it.name to it.games.map { game -> game.id } },
+        )
+    }
+
+    @Test
+    fun namesThePlatformOfEveryPinnedCore() {
+        // Gradle runs unit tests in the module's directory (android/app).
+        val sources = Licences.sources(File("../../cores.lock").readText())
+        assertNotEquals(0, sources.size)
+        for (source in sources) {
+            assertNotEquals("${source.core} has no platform name", source.core, Library.platform(source.core))
+        }
     }
 }

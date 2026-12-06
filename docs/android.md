@@ -309,8 +309,8 @@ the device behaviour and the items marked `TODO(B3)` are B3's.*
 
 | Screen | Shows | Does |
 |---|---|---|
-| Home (`HomeActivity`) | "Continue <last game>", the upload count, every game with what it lacks (ready games first, each group by id), and one selectable `adb push` line per missing ROM, parent set or BIOS file, with the phone's real paths (`Library`). The test core's game shows only in a debuggable build that bundles it | Starts a game; first sends the player to Settings if player or license is empty, and asks the game's rewind length if it was never chosen |
-| Play (`PlayActivity`) | Full screen (the bars come back for a moment on a swipe from the edge). The game at the top, below the camera cutout; a red "REC" mark while a recording is open; the pause menu (Resume, Rewind, Start over, Quit) at the bottom, above where the navigation bar appears | A tap outside the menu pauses a running game (`hold`) and resumes a paused one (`resume`, as the menu's Resume), but not while a dialog (Start over's confirmation, an error) is open; the menu takes its own touches, so a tap between its buttons does nothing (`Tap`). Passes the surface, keys, axes and lifecycle to `Native`; reacts to events. A controller that changes its name under the same id is removed and added again (its bindings go by name). `stats` events go to logcat (`adb logcat -s gth`). Start over (after the same confirmation as Settings', `StartOver`): `pause` finishes the recording and queues it, `close`, the resume state is deleted on `GthApp.gameWorker`, and a fresh Play screen opens the game at its beginning and records again |
+| Home (`HomeActivity`) | "Continue <last game>", the upload count, every game in a collapsible category per platform (`Library.categories`: the platform comes from the config's core, `Library.platform`, one line per core; a core without one is listed under its own name, a config that didn't load under "Other"; categories by name), each game with its screenshot (a grey box until it has one) and its name or what it lacks (ready games first, each group by id); which categories are collapsed is kept in the settings (`CollapseState`). Then one selectable `adb push` line per missing ROM, parent set or BIOS file, with the phone's real paths (`Library`). The test core's game shows only in a debuggable build that bundles it | Starts a game (a tap on its row); first sends the player to Settings if player or license is empty, and asks the game's rewind length if it was never chosen |
+| Play (`PlayActivity`) | Full screen (the bars come back for a moment on a swipe from the edge). The game at the top, below the camera cutout; a red "REC" mark while a recording is open; the pause menu (Resume, Rewind, Start over, Quit) at the bottom, above where the navigation bar appears | A tap outside the menu pauses a running game (`hold`) and resumes a paused one (`resume`, as the menu's Resume), but not while a dialog (Start over's confirmation, an error) is open; the menu takes its own touches, so a tap between its buttons does nothing (`Tap`). Passes the surface, keys, axes and lifecycle to `Native`; reacts to events. A controller that changes its name under the same id is removed and added again (its bindings go by name). `stats` events go to logcat (`adb logcat -s gth`). Takes the game's screenshot for Home once ("File layout", Screenshots). Start over (after the same confirmation as Settings', `StartOver`): `pause` finishes the recording and queues it, `close`, the resume state is deleted on `GthApp.gameWorker`, and a fresh Play screen opens the game at its beginning and records again |
 | Settings (`SettingsActivity`) | Player, license, scaling, each played game's rewind length, "Start <game> over" for each game with a resume state, the fixed recording constants, the pairing | Saves them; a rewind length change is kept at once and applies from the game's next open; starting over (after a confirmation, `StartOver`) deletes `states/<id>.resume` and its `.resume.toml` on `GthApp.gameWorker`, so never while the game is open |
 | About (`AboutActivity`) | The build, the cores in it, each pinned core's licence and source link (cores.lock's repo at its commit), and the notices: the harness's MIT `LICENSE` and the cores' files in `assets/licences/` | |
 
@@ -342,6 +342,7 @@ time.
   recordings/<name>.gthrec/            until the Mac reports them verified
   states/<id>.resume, <id>.resume.toml
   bindings/gamepad-<name>.toml
+  screenshots/<id>.png                 Home's picture of the game, taken on the phone
   pairing.json                         written by `gth receive pair --adb`
 /sdcard/Android/data/io.github.zoeyyoussef.gth/files/    adb pushes here, no permission needed
   roms/                                the user's ROMs (found by hash, any names)
@@ -350,6 +351,17 @@ time.
 
 ROMs and BIOS files are put there only by the user's hand (`adb push`), never by the app,
 CI or a worker (docs/roms.md).
+
+**Screenshots.** Play takes one per game, the first time 20 seconds of play pass without a
+pause (past the title screens; a pause restarts the wait): `PixelCopy` of the
+`SurfaceView`, so only the game's picture, not the menu or the REC mark, scaled to 480
+pixels wide and written through a `.part` file on a worker; any failure there (out of
+memory too) is logged and skipped, never fatal. Home decodes each one subsampled to its
+box. It is derived from the ROM, so
+like the resume states it never leaves the phone: no game image is ever committed, bundled
+in the APK or downloaded. To retake one, delete it
+(`adb shell run-as io.github.zoeyyoussef.gth rm files/screenshots/<id>.png`, a debug
+build) and play 20 seconds.
 
 ## Building
 

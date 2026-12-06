@@ -35,6 +35,13 @@ class Settings(context: Context) {
         get() = prefs.getString("last_game", null)
         set(value) = prefs.edit().putString("last_game", value).apply()
 
+    /** Home's collapsed categories, by name. */
+    val collapse = CollapseState(
+        load = { prefs.getStringSet("collapsed_categories", null)?.toSet().orEmpty() },
+        // A new set each time: SharedPreferences must not be handed back the one it gave.
+        save = { prefs.edit().putStringSet("collapsed_categories", HashSet(it)).apply() },
+    )
+
     /** Whether a game may start: both recording fields are filled in. */
     val complete: Boolean
         get() = player.isNotBlank() && license.isNotBlank()

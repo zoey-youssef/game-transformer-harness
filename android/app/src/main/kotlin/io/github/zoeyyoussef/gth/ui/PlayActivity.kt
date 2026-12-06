@@ -6,6 +6,7 @@ import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.hardware.input.InputManager
 import android.os.Build
@@ -17,6 +18,7 @@ import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -41,6 +43,7 @@ import io.github.zoeyyoussef.gth.SurfaceSize
 import io.github.zoeyyoussef.gth.Tap
 import io.github.zoeyyoussef.gth.upload.UploadQueue
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * The Play screen (docs/android.md, "Screens" and "Threading"): a `SurfaceView` for the
@@ -82,6 +85,13 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
     private var screenDp = 0 to 0
     /** The last dialog shown (Start over's confirmation, an error): taps are its while up. */
     private var dialog: Dialog? = null
+    /** Home's picture of this game ([Storage.screenshot]); taken once, while playing. */
+    private var screenshot: File? = null
+    /** Whether [screenshot] exists: read on the worker at open, set when one is written. */
+    private var taken = true
+    /** Writes the screenshot, off the UI thread. */
+    private val writer = Executors.newSingleThreadExecutor()
+    private val capture = Runnable { captureScreenshot() }
 
     private val poll = object : Runnable {
         override fun run() {
@@ -108,11 +118,18 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         (getSystemService(Context.INPUT_SERVICE) as InputManager)
             .registerInputDeviceListener(this, ui)
 
-        val config = Storage(this).openConfigJson(gameId, settings, rewindSeconds)
+        val storage = Storage(this)
+        val target = storage.screenshot(gameId)
+        screenshot = target
+        val config = storage.openConfigJson(gameId, settings, rewindSeconds)
         GthApp.gameWorker.execute {
+            val exists = target.exists() // a disk read: off the UI thread
             try {
                 val opened = Native.open(config) // slow: finds the ROM by hash, loads the core
-                ui.post { onOpened(opened, gameId, settings) }
+                ui.post {
+                    taken = exists
+                    onOpened(opened, gameId, settings)
+                }
             } catch (error: NativeException) {
                 ui.post { fail(error.message ?: "the game didn't open") }
             }
@@ -485,6 +502,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
                 is NativeEvent.Paused -> {
                     paused = event.paused
                     updateMenu(event)
+                    scheduleScreenshot()
                 }
                 is NativeEvent.RecordingStarted -> recMark.visibility = View.VISIBLE
                 is NativeEvent.RecordingFinished -> {
@@ -509,6 +527,77 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         }
     }
 
+    // --- Screenshot -----------------------------------------------------------------------
+
+    /**
+     * Home shows each game with a frame of the player's own play (docs/android.md,
+     * "Screens"): taken [SCREENSHOT_AFTER_MS] into uninterrupted play, when the game has
+     * none yet, so it is past the title screens. Any pause restarts the wait.
+     */
+    private fun scheduleScreenshot() {
+        ui.removeCallbacks(capture)
+        if (!paused && !taken) {
+            ui.postDelayed(capture, SCREENSHOT_AFTER_MS)
+        }
+    }
+
+    /**
+     * Copies what the surface shows (the game's picture only: the menu and the REC mark
+     * are other views) and writes it scaled down to [SCREENSHOT_WIDTH] on [writer], through
+     * a temporary file so Home never reads half a picture.
+     */
+    private fun captureScreenshot() {
+        val target = screenshot ?: return
+        val width = surface.width
+        val height = surface.height
+        if (handle == 0L || paused || width <= 1 || height <= 1 ||
+            surface.holder.surface?.isValid != true
+        ) {
+            return
+        }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        PixelCopy.request(surface, bitmap, { result ->
+            if (result != PixelCopy.SUCCESS || writer.isShutdown) {
+                // A copy that finishes after onDestroy has nowhere to go: the next session
+                // takes the screenshot instead.
+                if (result != PixelCopy.SUCCESS) {
+                    Log.w(LOG_TAG, "screenshot failed: PixelCopy result $result")
+                }
+                bitmap.recycle()
+                return@request
+            }
+            writer.execute {
+                if (writeScreenshot(bitmap, target)) ui.post { taken = true }
+            }
+        }, ui)
+    }
+
+    /**
+     * Whether [target] was written. Any failure, out of memory included, is logged and
+     * dropped: on this executor's thread an uncaught one would end the app mid-game, and a
+     * missing screenshot only means a grey box on Home until the next session takes one.
+     */
+    private fun writeScreenshot(bitmap: Bitmap, target: File): Boolean {
+        var scaled: Bitmap = bitmap
+        val partial = File(target.path + ".part")
+        return try {
+            if (bitmap.width > SCREENSHOT_WIDTH) {
+                val height = (bitmap.height.toLong() * SCREENSHOT_WIDTH / bitmap.width).toInt()
+                scaled = Bitmap.createScaledBitmap(bitmap, SCREENSHOT_WIDTH, maxOf(height, 1), true)
+            }
+            target.parentFile?.mkdirs()
+            partial.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            partial.renameTo(target).also { if (!it) partial.delete() }
+        } catch (error: Throwable) {
+            Log.w(LOG_TAG, "screenshot not saved", error)
+            partial.delete()
+            false
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
+            bitmap.recycle()
+        }
+    }
+
     // --- Lifecycle ------------------------------------------------------------------------
 
     override fun onPause() {
@@ -520,6 +609,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
             drainEvents() // queue the finished recording for upload now
         }
         ui.removeCallbacks(poll)
+        ui.removeCallbacks(capture)
         // Quitting: close now rather than in onDestroy, which Android may run only after
         // the next game's screen has asked to open.
         if (isFinishing) close()
@@ -556,6 +646,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         (getSystemService(Context.INPUT_SERVICE) as InputManager)
             .unregisterInputDeviceListener(this)
         ui.removeCallbacks(poll)
+        ui.removeCallbacks(capture)
+        writer.shutdown() // a screenshot being written still finishes
         // Destroyed without finishing (the system reclaimed the screen): onPause already
         // made everything durable; this unloads the core.
         close()
@@ -578,6 +670,9 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         private const val EXTRA_REWIND_SECONDS = "rewind_seconds"
         private const val EVENT_POLL_MS = 100L
         private const val LOG_TAG = "gth"
+        private const val SCREENSHOT_AFTER_MS = 20_000L
+        /** Home shows it about 120 dp wide: this is enough for the densest screens. */
+        private const val SCREENSHOT_WIDTH = 480
 
         /** The intent that plays [gameId] with the player's rewind length for it. */
         fun newIntent(context: Context, gameId: String, rewindSeconds: Float): Intent =

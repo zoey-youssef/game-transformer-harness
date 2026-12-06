@@ -20,13 +20,15 @@ import org.json.JSONObject
  *   recordings/<name>.gthrec     until the Mac reports them verified (upload/)
  *   states/<id>.resume[.toml]    resume states; never uploaded
  *   bindings/gamepad-<name>.toml one per controller model
+ *   screenshots/<id>.png         Home's picture of each game, from the player's own play
  *   pairing.json                 written by `gth receive pair --adb` (docs/upload.md)
  * getExternalFilesDir()/         /sdcard/Android/data/<package>/files: adb pushes here
  *   roms/                        the user's ROMs, any names (found by hash)
  *   system/                      BIOS files, by the names game.toml gives
  * ```
  *
- * ROMs and BIOS files are only ever put there by the user's hand (docs/roms.md).
+ * ROMs and BIOS files are only ever put there by the user's hand (docs/roms.md). The
+ * screenshots are derived from them, so like the resume states they never leave the phone.
  */
 class Storage(private val context: Context) {
     private val files: File = context.filesDir
@@ -39,6 +41,7 @@ class Storage(private val context: Context) {
     val recordingsDir = File(files, "recordings")
     val statesDir = File(files, "states")
     val bindingsDir = File(files, "bindings")
+    val screenshotsDir = File(files, "screenshots")
     val pairingFile = File(files, "pairing.json")
     val romDir = File(external, "roms")
     val systemDir = File(external, "system")
@@ -48,9 +51,8 @@ class Storage(private val context: Context) {
      * when the APK was installed or updated since the last copy.
      */
     fun prepare() {
-        for (dir in listOf(recordingsDir, statesDir, bindingsDir, romDir, systemDir)) {
-            dir.mkdirs()
-        }
+        val dirs = listOf(recordingsDir, statesDir, bindingsDir, screenshotsDir, romDir, systemDir)
+        for (dir in dirs) dir.mkdirs()
         copyAssetsIfUpdated()
         linkCores()
         link(File(dataDir, "system"), systemDir)
@@ -72,6 +74,9 @@ class Storage(private val context: Context) {
         File(statesDir, "$gameId.resume").delete()
         File(statesDir, "$gameId.resume.toml").delete()
     }
+
+    /** Where [gameId]'s screenshot is, once Play has taken it. */
+    fun screenshot(gameId: String): File = File(screenshotsDir, "$gameId.png")
 
     /** [Native.open]'s argument for [gameId]. [rewindSeconds] is the player's choice for it. */
     fun openConfigJson(gameId: String, settings: Settings, rewindSeconds: Float): String =

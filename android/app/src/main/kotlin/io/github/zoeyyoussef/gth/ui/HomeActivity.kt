@@ -4,10 +4,17 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -24,8 +31,9 @@ import java.util.concurrent.Executors
 
 /**
  * The first screen (docs/android.md, "Screens"): one big "Continue" for the last game, the
- * list of games with what each still needs, and the upload queue's count. It is rebuilt on
- * every return ([onResume]), since a play session changes all three.
+ * games in collapsible platform categories ([Library.categories]), each with its
+ * screenshot and what it still needs, and the upload queue's count. It is rebuilt on every
+ * return ([onResume]), since a play session changes all of them.
  *
  * Starting a game ([play]) is the one place that enforces the recording rules: Settings
  * must be complete, and the game's rewind length must have been chosen.
@@ -35,6 +43,8 @@ class HomeActivity : Activity() {
     private lateinit var settings: Settings
     private lateinit var storage: Storage
     private lateinit var list: LinearLayout
+    /** What [showLibrary] last showed, to show again when a category opens or closes. */
+    private var redraw: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +66,7 @@ class HomeActivity : Activity() {
         show(listOf(text("Looking for games…")))
         val query = storage.libraryQueryJson()
         val recordings = storage.recordingsDir
+        val box = dp(THUMB_WIDTH_DP) to dp(THUMB_HEIGHT_DP)
         worker.execute {
             // Hashes the ROM directory and the cores: seconds, so never on the UI thread.
             val result = try {
@@ -66,11 +77,37 @@ class HomeActivity : Activity() {
             val queue = UploadQueue(applicationContext)
             queue.resumeIfRepaired(recordings) // back from `gth receive pair --adb`, say
             val uploads = queue.summary(recordings)
-            runOnUiThread { if (!isDestroyed) showLibrary(result, uploads) }
+            val pictures = screenshots(result.getOrNull().orEmpty(), box)
+            runOnUiThread {
+                if (!isDestroyed) {
+                    val again = { showLibrary(result, uploads, pictures) }
+                    redraw = again
+                    again()
+                }
+            }
         }
     }
 
-    private fun showLibrary(result: Result<List<GameStatus>>, uploads: UploadState.Summary) {
+    /**
+     * The screenshots Play took ([Storage.screenshot]), by game id, each decoded no larger
+     * than it needs to fill [box] (width to height, in pixels). Reads files: a worker's.
+     */
+    private fun screenshots(games: List<GameStatus>, box: Pair<Int, Int>): Map<String, Bitmap> =
+        games.mapNotNull { game ->
+            val file = storage.screenshot(game.id)
+            if (!file.isFile) return@mapNotNull null
+            val bounds = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            val options = BitmapFactory.Options()
+            options.inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, box)
+            BitmapFactory.decodeFile(file.path, options)?.let { game.id to it }
+        }.toMap()
+
+    private fun showLibrary(
+        result: Result<List<GameStatus>>,
+        uploads: UploadState.Summary,
+        pictures: Map<String, Bitmap>,
+    ) {
         val games = result.getOrElse { error ->
             return show(listOf(text(error.message ?: "the game list didn't load")))
         }
@@ -88,12 +125,15 @@ class HomeActivity : Activity() {
         }
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val shown = Library.shown(games, debuggable)
-        for (game in shown) {
-            val missing = game.missing()
-            if (missing == null) {
-                views += button(game.id + if (game.hasResume) " (resume)" else "") { play(game) }
-            } else {
-                views += text("${game.id}: $missing")
+        for (category in Library.categories(shown)) {
+            val collapsed = settings.collapse.isCollapsed(category.name)
+            val mark = if (collapsed) "▸" else "▾"
+            views += button("$mark ${category.name} (${category.games.size})") {
+                settings.collapse.toggle(category.name)
+                redraw?.invoke()
+            }.also { it.gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+            if (!collapsed) {
+                for (game in category.games) views += gameRow(game, pictures[game.id])
             }
         }
         val pushes = Library.pushCommands(shown, storage.romDir.path, storage.systemDir.path)
@@ -147,6 +187,42 @@ class HomeActivity : Activity() {
         for (view in views) list.addView(view, MATCH_PARENT, WRAP_CONTENT)
     }
 
+    /**
+     * A game: its screenshot (a plain grey box until Play has taken one) and its name, or
+     * what it lacks. Tapping a ready game plays it.
+     */
+    private fun gameRow(game: GameStatus, picture: Bitmap?): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(4), 0, dp(4))
+        val image = ImageView(this)
+        image.scaleType = ImageView.ScaleType.FIT_CENTER
+        image.setBackgroundColor(if (picture == null) Color.DKGRAY else Color.BLACK)
+        picture?.let { image.setImageBitmap(it) }
+        image.contentDescription = null // decorative: the label beside it names the game
+        row.addView(image, LinearLayout.LayoutParams(dp(THUMB_WIDTH_DP), dp(THUMB_HEIGHT_DP)))
+        val missing = game.missing()
+        val label = text(
+            when {
+                missing != null -> "${game.id}: $missing"
+                game.hasResume -> "${game.id} (resume)"
+                else -> game.id
+            },
+        )
+        label.setPadding(dp(12), 0, 0, 0)
+        row.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (missing == null) {
+            val ripple = TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+            row.foreground = getDrawable(ripple.resourceId)
+            row.setOnClickListener { play(game) }
+        }
+        return row
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun text(content: String): TextView {
         val view = TextView(this)
         view.text = content
@@ -166,5 +242,24 @@ class HomeActivity : Activity() {
     override fun onDestroy() {
         worker.shutdown()
         super.onDestroy()
+    }
+
+    companion object {
+        /** A 4:3 box: tate and wide pictures fit inside it. */
+        private const val THUMB_WIDTH_DP = 120
+        private const val THUMB_HEIGHT_DP = 90
+
+        /**
+         * The largest power of two that [BitmapFactory] can divide a [width] x [height]
+         * picture by and still cover [box] in both directions (a picture smaller than the
+         * box, or unreadable, gives 1).
+         */
+        private fun sampleSize(width: Int, height: Int, box: Pair<Int, Int>): Int {
+            var sample = 1
+            while (width / (sample * 2) >= box.first && height / (sample * 2) >= box.second) {
+                sample *= 2
+            }
+            return sample
+        }
     }
 }
