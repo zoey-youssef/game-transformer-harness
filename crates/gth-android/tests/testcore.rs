@@ -421,6 +421,92 @@ fn a_rewind_holds_the_recording_open_and_resume_goes_on_in_it() {
     assert_eq!(Recording::open(&dirs[0]).unwrap().meta.rewind.len(), 1);
 }
 
+/// The test core's game has no `lives` (like Ketsui or Truxton): open says there is no
+/// automatic rewind, and the player's pause (`Native.hold`, a tap) keeps the recording
+/// open so the pause menu's Rewind works. After the app leaves the screen (`pause`), the
+/// recording is finished and Rewind says why it can't, instead of doing nothing.
+#[test]
+fn without_lives_the_pause_menu_rewinds_after_the_players_pause() {
+    let _serial = serial();
+    let dir = TempDir::new();
+    let mut runtime =
+        Runtime::start(config(&dir.0, 0.5), load(), game(), None, None, 100_000).unwrap();
+    let presents = watch_frames(&runtime);
+    let mut events = Vec::new();
+    wait_for(&runtime, &mut events, |seen| {
+        seen.iter().any(
+            |e| matches!(e, Event::Warning { message } if message.contains("no automatic rewind")),
+        )
+    });
+    runtime.resume();
+    wait_for_frames(&presents, 72); // well past the 30 frames of rewind
+    runtime.hold();
+    // Paused, with E1's numbers as every pause sends them.
+    wait_for(&runtime, &mut events, |seen| {
+        seen.iter()
+            .any(|e| matches!(e, Event::Paused { paused: true }))
+            && seen.iter().any(|e| matches!(e, Event::Stats { .. }))
+    });
+    runtime.rewind(); // the pause menu's button
+    wait_for(&runtime, &mut events, |seen| {
+        seen.iter().any(|e| {
+            matches!(
+                e,
+                Event::Rewound {
+                    cause: "manual",
+                    ..
+                }
+            )
+        })
+    });
+    assert!(
+        finished(&events).is_empty(),
+        "still one open recording: {events:?}"
+    );
+
+    // The app leaves the screen: the recording is finished, and Rewind says why it can't.
+    runtime.pause();
+    runtime.rewind();
+    wait_for(&runtime, &mut events, |seen| {
+        seen.iter().any(
+            |e| matches!(e, Event::Warning { message } if message.starts_with("nothing to rewind")),
+        )
+    });
+    runtime.close();
+    drop(runtime);
+    let dirs = finished(&events);
+    assert_eq!(dirs.len(), 1, "{events:?}");
+    let recording = Recording::open(&dirs[0]).unwrap();
+    assert_eq!(recording.meta.rewind.len(), 1);
+    Replayer::new(recording, load())
+        .unwrap()
+        .run_to_end()
+        .unwrap();
+}
+
+/// With rewind off, the button says so instead of doing nothing.
+#[test]
+fn with_rewind_off_the_rewind_button_says_so() {
+    let _serial = serial();
+    let dir = TempDir::new();
+    let mut runtime = start(&dir.0, 100_000); // rewind_seconds 0
+    runtime.resume();
+    runtime.rewind();
+    let mut events = Vec::new();
+    wait_for(&runtime, &mut events, |seen| {
+        seen.iter().any(
+            |e| matches!(e, Event::Warning { message } if message.starts_with("rewind is off")),
+        )
+    });
+    assert!(
+        !events.iter().any(
+            |e| matches!(e, Event::Warning { message } if message.contains("no automatic rewind"))
+        ),
+        "no automatic-rewind warning when rewind is off: {events:?}"
+    );
+    runtime.close();
+}
+
 /// A split starts the next recording with an empty rewind ring (decided: docs/android.md,
 /// "Splits"): a rewind soon after reaches back only to the split, never into the finished
 /// recording, which stays as it was.

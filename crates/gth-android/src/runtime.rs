@@ -7,9 +7,10 @@
 //! Recording follows plan decision D5: play is always recorded. A recording starts when
 //! play starts or resumes, and finishes on pause (the pause menu, the app going to the
 //! background, `close`) and every [`SPLIT_SECONDS`](crate::config::SPLIT_SECONDS), where
-//! the next one starts at once from the current state. A rewind is the one pause that
-//! keeps the recording open ([`State::Held`]), so a credit stays one recording across its
-//! deaths, as on the desktop (docs/human-play.md, "Rewind").
+//! the next one starts at once from the current state. A rewind and the player's own pause
+//! (a tap, the pause hotkey) keep the recording open instead ([`State::Held`]), so a
+//! credit stays one recording across its deaths, as on the desktop (docs/human-play.md,
+//! "Rewind"), and the pause menu can still rewind.
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -22,7 +23,7 @@ use std::time::{Duration, Instant};
 use gth_config::{CoreLock, GameConfig};
 use gth_core::Core;
 use gth_play::game;
-use gth_play::session::{RecordSettings, Session};
+use gth_play::session::{RecordSettings, RewindMode, Session};
 use gth_record::RecorderKind;
 
 use crate::audio::AudioOut;
@@ -37,6 +38,7 @@ use crate::resume::Resume;
 enum Command {
     Surface(Option<Box<dyn Target>>),
     Pause,
+    Hold,
     Resume,
     /// The pause hotkey: pause when running, resume otherwise.
     TogglePause,
@@ -124,6 +126,15 @@ impl Runtime {
         };
         let display = Display::new(&game);
         let session = Session::new(core, game, &config.game_id, content, settings);
+        if let RewindMode::ManualOnly(why) = session.rewind_mode() {
+            // The player would otherwise wait for a rewind on a death that never comes.
+            events.push(Event::Warning {
+                message: format!(
+                    "no automatic rewind on a lost life ({why}): rewind with R3 or the \
+                     pause menu"
+                ),
+            });
+        }
         let game_loop = Game {
             session,
             display,
@@ -188,6 +199,14 @@ impl Runtime {
     pub fn pause(&self) {
         self.input.release_all();
         self.send_and_wait(Command::Pause);
+    }
+
+    /// `Native.hold`: the player's pause (a tap on the screen). Stops play but keeps the
+    /// recording open ([`State::Held`]), so the pause menu can rewind; `resume` goes on in
+    /// it and `pause` finishes it. Returns at once.
+    pub fn hold(&self) {
+        self.input.release_all();
+        self.send(Command::Hold);
     }
 
     /// `Native.resume`.
@@ -334,8 +353,10 @@ impl Game {
                 }
             }
             Command::Pause => self.pause(),
+            Command::Hold if self.state == State::Running => self.hold(),
+            Command::Hold => {}
             Command::Resume => self.resume(),
-            Command::TogglePause if self.state == State::Running => self.pause(),
+            Command::TogglePause if self.state == State::Running => self.hold(),
             Command::TogglePause => self.resume(),
             Command::Rewind => self.rewind(),
             Command::Close => unreachable!("handled by the loop"),
@@ -456,6 +477,11 @@ impl Game {
         self.quiet();
         self.state = State::Paused;
         self.events.push(Event::Paused { paused: true });
+        self.push_stats();
+    }
+
+    /// E1's numbers since open, sent with every pause and hold.
+    fn push_stats(&mut self) {
         self.events.push(Event::Stats {
             frames: self.frames,
             late_frames: self.late_frames,
@@ -465,8 +491,18 @@ impl Game {
     }
 
     /// The rewind hotkey or button. The session rewinds, keeps the clip and pauses itself.
+    /// When it can't, a warning says why: the button never does nothing silently.
     fn rewind(&mut self) {
+        if self.session.rewind_mode() == RewindMode::Off {
+            self.warn("rewind is off for this game: choose a rewind length in Settings".into());
+            return;
+        }
         if self.state == State::Paused {
+            self.warn(
+                "nothing to rewind: play was stopped and its recording finished. Resume, \
+                 then rewind"
+                    .into(),
+            );
             return;
         }
         match self.session.rewind() {
@@ -479,10 +515,12 @@ impl Game {
         }
     }
 
+    /// Stops play, keeping the recording open: after a rewind, and the player's pause.
     fn hold(&mut self) {
         self.state = State::Held;
         self.quiet();
         self.events.push(Event::Paused { paused: true });
+        self.push_stats();
     }
 
     /// Finishes the running recording and starts the next from the current state, between

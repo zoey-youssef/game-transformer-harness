@@ -190,8 +190,9 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         surface.holder.addCallback(this)
         // Sized from the first Video event; until then nothing is shown.
         root.addView(surface, FrameLayout.LayoutParams(MATCH_PARENT, 1, Gravity.TOP))
-        // A tap anywhere opens the pause menu.
-        root.setOnClickListener { if (handle != 0L && !paused) Native.pause(handle) }
+        // A tap anywhere opens the pause menu. A hold, not a pause: the recording stays
+        // open, so the menu's Rewind works (onPause still finishes it).
+        root.setOnClickListener { if (handle != 0L && !paused) Native.hold(handle) }
 
         menu = LinearLayout(this)
         menu.orientation = LinearLayout.VERTICAL

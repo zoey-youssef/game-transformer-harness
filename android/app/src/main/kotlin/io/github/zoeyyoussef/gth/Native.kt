@@ -86,7 +86,10 @@ object Native {
     /** Stops play; returns once the recording and the resume state are on disk. */
     external fun pause(handle: Long)
 
-    /** Starts play and a recording, or goes on after a rewind. */
+    /** The player's pause: stops play, keeping the recording open so [rewind] works. */
+    external fun hold(handle: Long)
+
+    /** Starts play and a recording, or goes on after a rewind or [hold]. */
     external fun resume(handle: Long)
 
     /** Rewinds the running recording and pauses (the pause menu's button). */

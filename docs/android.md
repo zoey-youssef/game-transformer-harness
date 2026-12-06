@@ -60,13 +60,14 @@ flowchart TB
 
 | Decision | Choice | Where |
 |---|---|---|
-| Recording | Always, while playing. A recording starts on resume and finishes on pause, on the app going to the background, on close, and every 5 minutes (`SPLIT_SECONDS`), where the next starts at once from the current state | `runtime.rs` |
+| Recording | Always, while playing. A recording starts on resume and finishes when the app goes to the background (`pause`), on close, and every 5 minutes (`SPLIT_SECONDS`), where the next starts at once from the current state. The player's own pause (a tap, L3) and a rewind keep it open (`Held`) | `runtime.rs` |
 | Desync checks | Every 60 frames (`CHECKS_EVERY`), fixed, shown read-only in Settings | `config.rs` |
 | Cores | Bundled in a locally built APK that is never distributed. CI builds the APK without cores and uploads no APK | `android/app/build.gradle.kts`, ["Cores and licences"](#cores-and-licences) |
 | Player, license | Required in Settings before the first game; never defaulted | `Settings.kt`, `HomeActivity.play` |
 | Rewind length | Asked per game on its first play, then stored | `HomeActivity.askRewindSeconds` |
 | Screen | Portrait. The game is at the top at full width (or a whole-number scale); the bottom is free for the controller | `PlayActivity.layoutSurface`, ["Display"](#display) |
-| Hotkeys | Controller buttons no game here uses: L3 pauses, R3 rewinds; a tap on the screen pauses | `bindings.rs` |
+| Hotkeys | Controller buttons no game here uses: L3 pauses, R3 rewinds; a tap on the screen pauses. Both pauses hold the recording open, so the menu's Rewind works | `bindings.rs` |
+| Automatic rewind | On a lost life (docs/human-play.md, "Rewind"), only in games whose `game.toml` names `lives`: zanac, gunhed, gunbird, s1945 and the `atari-*` games (atari-pong's `lives` is always 0, so in practice it never does). The others (ket, bgaregga, ddp3, ddpdojblk, gradius-nes, lightening-force, thunder-force-3, truxton-md, testcore) rewind only on R3 or the menu's Rewind, and say so in a `warning` at open | `runtime.rs`, `Runtime::start` |
 | Uploads | HTTPS to the paired Mac with a pinned certificate and a token; deleted on the phone only once verified | docs/upload.md |
 
 ## JNI contract
@@ -96,8 +97,9 @@ type's zero when it fails; a Rust panic is caught at the boundary and thrown the
 | `key(handle, deviceId, keyCode, down): Boolean` | A `KeyEvent`. `false`: not consumed, Android handles it | no | UI |
 | `axes(handle, deviceId, x, y, z, rz, hatX, hatY): Boolean` | A joystick `MotionEvent`'s six axes, as Android reports them (y down). `false`: unknown controller | no | UI |
 | `pause(handle)` | Stops play. Returns once the recording is finished and the resume state saved | yes | UI (`onPause`) |
-| `resume(handle)` | Starts play and a recording, or goes on after a rewind | no | UI |
-| `rewind(handle)` | Rewinds the running recording and pauses | no | UI |
+| `hold(handle)` | The player's pause (a tap): stops play, keeping the recording open so `rewind` works | no | UI |
+| `resume(handle)` | Starts play and a recording, or goes on after a rewind or `hold` | no | UI |
+| `rewind(handle)` | Rewinds the open recording and pauses. When it can't (no recording open after `pause`, rewind off, nothing to go back to), a `warning` says why | no | UI |
 | `events(handle): String` | What happened since the last call, as JSON lines (below) | no | UI |
 
 **Handles.** `open` returns a handle that every later call takes. Handles are never reused,
@@ -141,7 +143,7 @@ assert the same literal lines, so a change on one side fails a test.
 | `recording_finished` | `dir`: a complete recording | queues it for upload |
 | `rewound` | `from`, `to` (frames), `cause` (`lives` or `manual`), `clip`: a complete recording; a `paused` follows | queues the clip; the pause menu's title says why, and the `paused` after it keeps that title (`PauseTitle.next`, tested in `PauseTitleTest`) |
 | `resume_discarded` | `reason` | tells the player the game starts from the beginning |
-| `stats` | `frames`, `late_frames`, `audio_underruns` since open; sent with every pause | (E1's numbers) |
+| `stats` | `frames`, `late_frames`, `audio_underruns` since open; sent with every pause and hold | (E1's numbers) |
 | `warning` | `message` | shows it; play goes on |
 | `fatal` | `message`: the game thread panicked and is gone. Sent once, followed by the recording's `recording_finished` when it could still be finished | shows it and closes |
 
@@ -190,12 +192,15 @@ frame; split if due; sleep until the next frame is due (`Game::pace`).
 | State | Frames | Recording | Left by |
 |---|---|---|---|
 | `Paused` (at open) | none | none open | `resume`: a new recording starts from the current state |
-| `Running` | at the core's rate | open | `pause`, the pause hotkey, the app going to the background, a failed write: the recording is finished and the resume state saved. A rewind (a death, or the hotkey or button): `Held` |
-| `Held` | none | **stays open** | `resume`: goes on in the same recording. `pause`: finishes it |
+| `Running` | at the core's rate | open | `pause` (the app going to the background, a fold), a failed write: the recording is finished and the resume state saved. `hold` (a tap), the pause hotkey, a rewind (a death, or the hotkey or button): `Held` |
+| `Held` | none | **stays open** | `resume`: goes on in the same recording. `rewind`: rewinds it and stays `Held`. `pause`: finishes it |
 
-A rewind is the one pause that keeps the recording open, so a credit stays one recording
-across its deaths, as on the desktop (docs/human-play.md, "Rewind"). The clip is complete
-on disk when `rewound` is sent.
+A rewind keeps the recording open, so a credit stays one recording across its deaths, as
+on the desktop (docs/human-play.md, "Rewind"). The clip is complete on disk when `rewound`
+is sent. The player's pause holds too, so the pause menu's Rewind works in games without
+`lives`, where no death ever reaches `Held`; only leaving the screen finishes the recording,
+since the process may then be killed. In `Paused` there is no recording to rewind, and
+`rewind` says so in a `warning` rather than doing nothing.
 
 **Splits.** Every `SPLIT_SECONDS` of frames the running recording is finished and the next
 started between two frames, so they hold consecutive frames. A killed process loses at most
@@ -521,6 +526,7 @@ the receiver advertising, an upload still works with mDNS blocked, and a full up
 |---|---|---|
 | Key table, bindings, pads, input, config, events, display maths, audio queue | unit tests in `crates/gth-android/src/*` | `cargo test`, every OS |
 | The game thread on the test core: splits that each replay, pause making everything durable, the resume state (kept, refused when stale or damaged), a rewind holding the recording open, the display target, a panic on the thread reported as `fatal` with the recording kept | `crates/gth-android/tests/testcore.rs` | `cargo test`, every OS |
+| Without `lives`: a warning at open, the pause menu's Rewind after the player's pause (`hold`), and a `warning` from Rewind after `pause` or with rewind off | `crates/gth-android/tests/testcore.rs`, `without_lives_the_pause_menu_rewinds_after_the_players_pause`, `with_rewind_off_the_rewind_button_says_so` | `cargo test`, every OS |
 | A rewind just after a split reaches back only to the split (the new recording's ring starts empty); the finished split is untouched and both replay | `crates/gth-android/tests/testcore.rs`, `a_rewind_after_a_split_reaches_back_only_to_the_split` | `cargo test`, every OS |
 | `Native.kt` and `jni.rs` declare the same functions with as many parameters | `crates/gth-android/tests/contract.rs` | `cargo test`, every OS |
 | The Android-only Rust compiles and lints; the library links and exports the JNI functions | CI job `android` | Linux |

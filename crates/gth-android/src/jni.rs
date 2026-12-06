@@ -372,6 +372,18 @@ pub extern "system" fn Java_io_github_zoeyyoussef_gth_Native_pause<'local>(
         .resolve::<ThrowNative>();
 }
 
+/// `external fun hold(handle: Long)`: the player's pause (a tap). Stops play but keeps the
+/// recording open, so the pause menu can rewind. Returns at once.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_zoeyyoussef_gth_Native_hold<'local>(
+    mut env: EnvUnowned<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) {
+    env.with_env(|_env| with_runtime(handle, Runtime::hold))
+        .resolve::<ThrowNative>();
+}
+
 /// `external fun resume(handle: Long)`: starts play (and a recording), or goes on after a
 /// rewind.
 #[unsafe(no_mangle)]
