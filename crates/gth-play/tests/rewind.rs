@@ -234,6 +234,41 @@ fn a_life_lost_outside_play_does_not_rewind() {
     session.close().unwrap();
 }
 
+/// `Session::watch` reads what the session counts deaths from, recording or not: the
+/// game's `lives`, `playing` and `game_over` when the core can read them all, and nothing
+/// when it can't (manual rewinds only).
+#[test]
+fn watch_reads_the_variables_deaths_count_from() {
+    let _serial = serial();
+    let out = TempDir::new("play-rewind");
+    let mut session = session_of(
+        &out.0,
+        45,
+        testcore_game_with(&[("lives", 8), ("playing", 3), ("game_over", 3)]),
+    );
+    assert!(session.watches_playing());
+    play(&mut session, [SELECT, SELECT, A]);
+    let watch = session.watch();
+    assert_eq!(
+        (watch.lives, watch.playing, watch.game_over),
+        (Some(2), Some(1), Some(1))
+    );
+    session.close().unwrap();
+    drop(session);
+
+    // A `playing` the core can't read: nothing is watched.
+    let mut session = session_of(
+        &out.0,
+        45,
+        testcore_game_with(&[("lives", 8), ("playing", 4096)]),
+    );
+    assert!(matches!(session.rewind_mode(), RewindMode::ManualOnly(_)));
+    assert!(!session.watches_playing());
+    play(&mut session, [SELECT]);
+    assert_eq!(session.watch(), Default::default());
+    session.close().unwrap();
+}
+
 // Runs the gth-play binary, which needs the desktop feature.
 #[cfg(feature = "desktop")]
 #[test]

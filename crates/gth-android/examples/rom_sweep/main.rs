@@ -15,8 +15,6 @@
 //! skipped (no ROM, no core, or not the pinned core) or has a stale expectation, or a
 //! `--rom-dir` or `--data-dir` is missing; 2 on a bad argument or another setup error.
 
-mod watch;
-
 use std::collections::{BTreeMap, HashMap};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -32,7 +30,6 @@ use gth_play::game::{GamePaths, core_library, load, pinned_core, reset_state};
 use gth_play::session::{RecordSettings, RewindMode, Session, lost_a_life};
 use gth_record::RecorderKind;
 use serde::{Deserialize, Serialize};
-use watch::Watcher;
 
 /// Frames a game plays at most after its reset (10 minutes at 60 fps).
 const FRAMES: u64 = 36_000;
@@ -221,16 +218,19 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
     };
     let mut session = Session::new(loaded.core, game.clone(), game_id, None, settings);
     let auto_rewind = session.rewind_mode() == RewindMode::Auto;
-    // The variables a session watches (`watch.rs`, pinned to `Session` by a test).
-    let watcher = Watcher::new(&game, auto_rewind);
-    let core = session.core_mut();
+    // Deaths count as the session counts them: from the variables it watches
+    // (`Session::watch`), never recording, so the core runs straight through `core_mut`.
+    let watches_playing = session.watches_playing();
 
     let reset: Vec<(u16, u32)> = match game.reset_inputs() {
         Some(inputs) => inputs,
         None => {
             let state = reset_state(&game, game_id, &args.data_dir)?
                 .ok_or("a savestate reset without a state")?;
-            core.unserialize(&state).map_err(|e| e.to_string())?;
+            session
+                .core_mut()
+                .unserialize(&state)
+                .map_err(|e| e.to_string())?;
             Vec::new()
         }
     };
@@ -265,19 +265,19 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
     let mut warnings = Vec::new();
     let mut outcome_deaths = Vec::new();
     let (mut game_over_at, mut first_playing) = (None, None);
-    let mut before = watcher.read(core);
+    let mut before = session.watch();
     let mut frame = 0u64;
     for mask in reset_masks.chain(random) {
         if frame >= reset_frames + FRAMES {
             break;
         }
-        core.run_frames(1, mask);
+        session.core_mut().run_frames(1, mask);
         frame += 1;
-        let after = watcher.read(core);
+        let after = session.watch();
         if args.trace && after != before {
             eprintln!("frame {frame}: {before:?} -> {after:?}");
         }
-        let died = lost_a_life(before, after, watcher.watches_playing());
+        let died = lost_a_life(before, after, watches_playing);
         if died {
             outcome_deaths.push(frame);
             if frame <= reset_frames {
@@ -288,7 +288,7 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
                 ));
             }
         }
-        let in_play = !watcher.watches_playing() || before.playing == Some(1);
+        let in_play = !watches_playing || before.playing == Some(1);
         if let (Some(was), Some(now)) = (before.lives, after.lives)
             && frame > reset_frames
             && now < was
@@ -315,14 +315,17 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
             first_playing = Some(frame);
         }
         if frame == show_at {
-            shown = video(&mut display, core);
+            shown = video(&mut display, session.core());
             // A stub without RAM variables has no rules to play for: the picture is all.
             if game.ram.is_empty() {
                 break;
             }
         }
         if !game.ram.is_empty() && frame > reset_frames {
-            let values = core.read_ram_vars(&game.ram).map_err(|e| e.to_string())?;
+            let values = session
+                .core_mut()
+                .read_ram_vars(&game.ram)
+                .map_err(|e| e.to_string())?;
             if game.terminated(&values).map_err(|e| e.to_string())? {
                 game_over_at = Some(frame);
                 break;
@@ -331,7 +334,7 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
         before = after;
     }
     if shown.is_none() {
-        shown = video(&mut display, core); // the game ended before `show_at`
+        shown = video(&mut display, session.core()); // the game ended before `show_at`
     }
     let (shown, aspect) = shown.ok_or("the core showed no frame")?;
     if game.ram.contains_key("lives") && !auto_rewind {
@@ -341,7 +344,7 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
         ));
     }
     if let Some(end) = game_over_at
-        && watcher.watches_lives()
+        && auto_rewind
         && outcome_deaths.last() != Some(&end)
     {
         warnings.push(format!(

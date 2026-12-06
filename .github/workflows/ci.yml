@@ -70,7 +70,7 @@ jobs:
       - name: parallel test processes
         run: >-
           uv run --locked python scripts/stress-testcore.py -p gth-android
-          --test rom_sweep_watch --copies 20 --rounds 2 --timeout 300
+          --test testcore --copies 20 --rounds 2 --timeout 300
 
       - name: maturin develop
         run: uv run --locked maturin develop --uv --locked

@@ -182,6 +182,12 @@ impl Session {
         }
     }
 
+    /// Whether deaths count only in play: the session watches the game's `playing`, the
+    /// `watches_playing` argument of [`lost_a_life`].
+    pub fn watches_playing(&self) -> bool {
+        self.playing.is_some()
+    }
+
     /// The events of automatic rewinds since the last call, oldest first.
     pub fn take_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
@@ -236,8 +242,8 @@ impl Session {
             return Ok(true);
         }
         // Lives first, so a failed savestate can't delay a death by a frame.
-        let watch = self.read_watch();
-        let watches_playing = self.playing.is_some();
+        let watch = self.watch();
+        let watches_playing = self.watches_playing();
         let rewinding = self.rewinding();
         let dropped = lost_a_life(rewinding.watch, watch, watches_playing);
         rewinding.watch = watch;
@@ -284,8 +290,13 @@ impl Session {
             .expect("a recording with rewinds on has its rewind state")
     }
 
-    /// `lives` and `playing` now, each when watched and its bytes decode.
-    fn read_watch(&mut self) -> Watch {
+    /// The watched `lives`, `playing` and `game_over` now, each when watched and its bytes
+    /// decode: what [`lost_a_life`] compares between frames to count a death. A variable is
+    /// watched when the game names it and the core can read `lives`, `playing` and
+    /// `game_over` (what the game names of them); otherwise nothing is
+    /// ([`RewindMode::ManualOnly`]). Tools that run the core themselves, like the ROM sweep,
+    /// read it to count deaths as the session does.
+    pub fn watch(&mut self) -> Watch {
         let mut read = |name, var: Option<RamVar>| self.core.read_ram(name, &var?).ok();
         Watch {
             lives: read("lives", self.lives),
@@ -373,7 +384,7 @@ impl Session {
                 "cannot rewind the recording, which stops and stays incomplete: {error}"
             ));
         }
-        let watch = self.read_watch();
+        let watch = self.watch();
         let rewinding = self.rewinding();
         rewinding.ring.retain(|(frame, _)| *frame <= branch);
         rewinding.watch = watch;
@@ -582,7 +593,7 @@ impl Session {
                 .core
                 .serialize()
                 .map_err(|error| format!("cannot snapshot the start for rewinds: {error}"))?;
-            let watch = self.read_watch();
+            let watch = self.watch();
             self.rewind = Some(Rewinding {
                 ring: VecDeque::from([(0, state)]),
                 watch,

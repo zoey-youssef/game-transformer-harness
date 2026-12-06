@@ -86,8 +86,8 @@ uv run python scripts/stress-testcore.py -p gth-core --test testcore --copies 20
 It builds the binary, runs `--copies` copies together for each round, and exits 0 only when
 none failed or outlived `--timeout` (seconds per round, default 300). Before the helper
 locked its build and loaded a copy, about one copy in 30 failed with "CoreLoad … dlopen
-failed". CI's host jobs run it on gth-android's `rom_sweep_watch` (20 copies, 2 rounds, a few
-seconds), so a change that breaks this fails CI.
+failed". CI's host jobs run it on gth-android's `testcore` (20 copies, 2 rounds, about 10 s a
+round on the Mac), so a change that breaks this fails CI.
 
 ## CPU tests in CI
 
@@ -179,9 +179,9 @@ instead. CI's `cargo test` and clippy build it, so it keeps compiling.
 power-on the reset script, then seeded random input (the d-pad and the game's own buttons,
 never Start or Select, each held for 4 to 20 frames) until the episode's `terminate` holds or
 36000 frames have run. On every frame from power-on it applies `lost_a_life` to the
-variables a `Session` watches, as the players do. `Session` keeps that selection private,
-so the sweep has a copy (`rom_sweep/watch.rs`); `crates/gth-android/tests/rom_sweep_watch.rs`
-runs in CI and pins the copy to `Session` on the test core. At frame 600 (or the reset's end,
+variables a `Session` watches, as the players do: it holds a `Session` (never recording)
+and reads them through `Session::watch` and `Session::watches_playing` (docs/human-play.md,
+"Rewind"), so it can't drift from the players. At frame 600 (or the reset's end,
 if later) it shows the frame through the phone's `Display`. A game without RAM variables (a
 stub) stops there.
 
