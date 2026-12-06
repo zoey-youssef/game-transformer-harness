@@ -22,6 +22,7 @@ from gtharness._args import add_core_path, add_data_dir, add_games_dir, add_rom_
 from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.errors import ConfigError, HarnessError
 from gtharness.record import Record
+from gtharness.rewards import no_reward
 
 SCRIPTS = ("attract", "random-play")
 """The input scripts (docs/recording-format.md, "Scripted captures")."""
@@ -149,7 +150,7 @@ def capture(
         frameskip=frameskip,
         obs_size=(16, 16),  # nothing looks at the observations
         action_format="flat",
-        reward=_no_reward,
+        reward=no_reward,
         sticky_prob=0.0,
         max_episode_frames=None,
         noop_max=0,
@@ -185,10 +186,6 @@ def capture(
         env.close()
     (recording,) = env.recordings
     return recording
-
-
-def _no_reward(_previous: dict[str, int], _current: dict[str, int]) -> float:
-    return 0.0
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

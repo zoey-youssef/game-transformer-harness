@@ -39,6 +39,7 @@ from gtharness._args import add_data_dir, add_games_dir, add_rom_dir
 from gtharness.env import GAMES_DIR, RetroEnv, core_library, find_content
 from gtharness.errors import ConfigError, DesyncError
 from gtharness.record import Record
+from gtharness.rewards import no_reward
 
 START_SCRIPT: list[tuple[list[str], int]] = [
     ([], 240),
@@ -197,7 +198,7 @@ def make_env(
         frameskip=frameskip,
         obs_size=obs_size,
         action_format="flat",
-        reward=_no_reward,
+        reward=no_reward,
         sticky_prob=0.0,
         max_episode_frames=None,
         noop_max=0,
@@ -208,10 +209,6 @@ def make_env(
         record=record,
         game_id=target.name if record is not None else None,
     )
-
-
-def _no_reward(_previous: dict[str, int], _current: dict[str, int]) -> float:
-    return 0.0
 
 
 def _random_actions(env: RetroEnv, count: int, seed: int) -> list[int]:

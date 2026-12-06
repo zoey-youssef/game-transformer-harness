@@ -27,6 +27,13 @@ def dataset_reward(previous: Mapping[str, int], current: Mapping[str, int]) -> f
     return float(previous["reward"])
 
 
+def no_reward(previous: Mapping[str, int], current: Mapping[str, int]) -> float:
+    """0 every step: for an environment whose user scores episodes some other way (the
+    evaluation runner, from RAM at their ends) or not at all (captures, benchmarks)."""
+    del previous, current
+    return 0.0
+
+
 REQUIRED_RAM: dict[Reward, tuple[str, ...]] = {
     score_delta: ("score",),
     dataset_reward: ("reward",),

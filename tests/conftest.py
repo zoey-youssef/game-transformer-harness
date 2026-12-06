@@ -16,6 +16,7 @@ import pytest
 from gtharness import _native, bench, cores
 from gtharness.env import GAMES_DIR, RetroEnv, core_library
 from gtharness.record import Record
+from gtharness.rewards import no_reward
 from gtharness.shards import SPRITE_VISIBLE, Shard
 from testcore_files import build_testcore, write_testcore_files
 
@@ -89,11 +90,6 @@ STATE_STEP = 750
 FRESH_LOAD = Path(__file__).resolve().parent / "fresh_load.py"
 
 
-def _no_reward(previous, current) -> float:
-    """The games checked have no RAM variables yet, so no reward reads one."""
-    return 0.0
-
-
 @dataclass
 class ColdLoad:
     """What `replay_and_cold_load` leaves to the test: the first frame after loading the state,
@@ -142,7 +138,7 @@ def replay_and_cold_load(rom, core, tmp_path: Path) -> Callable[..., ColdLoad]:
             frameskip=FRAMESKIP,
             obs_size=obs,
             action_format="flat",
-            reward=_no_reward,
+            reward=no_reward,
             sticky_prob=0.0,
             max_episode_frames=None,
             noop_max=0,

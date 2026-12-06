@@ -40,6 +40,7 @@ from gtharness.errors import ConfigError, HarnessError
 from gtharness.policies import GameInfo, Policy, check_identity
 from gtharness.protocol import EvalProtocol
 from gtharness.record import Record
+from gtharness.rewards import no_reward
 
 __all__ = [
     "ATARI_ACTIONS",
@@ -410,12 +411,6 @@ def _check_policies(
     return identities
 
 
-def _no_reward(previous: Mapping[str, int], current: Mapping[str, int]) -> float:
-    """`RetroEnv` needs a reward; the runner scores an episode from RAM at its ends."""
-    del previous, current
-    return 0.0
-
-
 def _episode_seed(policy_seed: int, env_seed: int) -> int:
     """The seed of `Policy.reset` at a pair's first episode: derived from both seeds, so a
     stochastic policy plays different action streams under different env seeds."""
@@ -452,7 +447,7 @@ def _play(task: dict[str, Any]) -> dict[str, Any]:
         frameskip=protocol.frameskip,
         obs_size=protocol.obs.size,
         action_format="flat",
-        reward=_no_reward,
+        reward=no_reward,
         sticky_prob=protocol.sticky_prob,
         max_episode_frames=protocol.max_episode_frames,
         noop_max=protocol.start.noop_max,
