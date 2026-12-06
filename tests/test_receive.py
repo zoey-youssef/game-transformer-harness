@@ -95,6 +95,29 @@ def test_directory_names_are_one_plain_component():
         assert refused.value.body() == {"error": str(refused.value), "code": "bad-dir-name"}
 
 
+# The vectors Rust (crates/gth-record/tests/vectors.rs) and the app (ProtocolVectorsTest.kt) are
+# tested against too (docs/upload.md, "Test vectors").
+PROTOCOL_VECTORS = (
+    Path(__file__).parents[1] / "android/app/src/test/resources/upload/protocol-vectors.json"
+)
+
+
+def test_the_receiver_agrees_with_the_shared_vectors():
+    vectors = json.loads(PROTOCOL_VECTORS.read_text(encoding="utf-8"))
+    assert list(receive.FILE_NAMES) == vectors["file_names"]
+    assert vectors["protocol"] == {
+        "version": receive.PROTOCOL_VERSION,
+        "service_type": receive.SERVICE_TYPE,
+    }
+    rule = vectors["dir_name"]
+    assert rule["max_bytes"] == receive.MAX_DIR_NAME_BYTES
+    for name in rule["valid"]:
+        assert receive.check_dir_name(name) == name
+    for name in rule["invalid"]:
+        with pytest.raises(Refused):
+            receive.check_dir_name(name)
+
+
 def test_a_name_json_can_carry_but_rust_cannot_is_refused():
     # A lone surrogate survives json.loads but isn't a Rust string; it is refused (422),
     # not a crash (500). Not in the shared vectors: serde_json refuses it.

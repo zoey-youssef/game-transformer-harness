@@ -284,8 +284,8 @@ class UploadState(private val recordingsDir: File) {
         val PROBLEMS =
             listOf(RecordingStatus.DESYNCED.wire, RecordingStatus.UNVERIFIABLE.wire, REFUSED)
 
-        private const val SUFFIX = ".gthrec"
-        private const val STATUS_SUFFIX = ".gthrec.upload"
+        private const val SUFFIX = Protocol.DIR_SUFFIX
+        private const val STATUS_SUFFIX = "$SUFFIX.upload"
         private const val LEDGER = "uploads.json"
 
         /** One process, one lock: every worker and screen shares `uploads.json`. */

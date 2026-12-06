@@ -12,7 +12,9 @@ and replays them.
 
 A recording is a directory `<id>.gthrec/`. Code takes these names from one place,
 `crates/gth-record/src/files.rs` (`RECORDING_SUFFIX`, `RECORDING_FILES`, `META_TOML`, ...),
-which Python reads through `gtharness._native` (docs/native.md).
+which Python reads through `gtharness._native` (docs/native.md). The Android app keeps
+hand-written copies in `upload/Protocol.kt`, tied to these by shared test vectors
+(docs/upload.md, "Test vectors").
 
 | File | Holds |
 |---|---|

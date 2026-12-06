@@ -5,10 +5,12 @@ import java.security.MessageDigest
 import org.json.JSONObject
 
 /**
- * The upload protocol's client-side definitions (docs/upload.md is the specification;
- * `python/gtharness/receive.py` holds the same constants and checks for the Mac). Pure
- * Kotlin, tested on the JVM (`ProtocolTest`) against the vectors `tests/test_receive.py`
- * uses, so the two sides can't drift apart silently.
+ * The upload protocol's client-side definitions (docs/upload.md is the specification). The
+ * recording names are copies of Rust's (`gth_record::RECORDING_FILES`, `RECORDING_SUFFIX`,
+ * `MAX_DIR_NAME_BYTES`, `is_recording_dir_name`), which the Mac's receiver uses through
+ * `_native`. Pure Kotlin, tested on the JVM (`ProtocolVectorsTest`) against the shared vectors
+ * in `src/test/resources/upload/protocol-vectors.json`, which Rust and the receiver are tested
+ * against too, so the sides can't drift apart silently.
  */
 object Protocol {
     const val VERSION = 1
@@ -19,7 +21,13 @@ object Protocol {
     /** A recording directory's files, all required, in upload order (meta.toml last). */
     val FILE_NAMES = listOf("game.toml", "start.state", "inputs.bin", "checks.bin", "meta.toml")
 
-    private val DIR_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*\\.gthrec$")
+    /** What a recording directory's name ends with. */
+    const val DIR_SUFFIX = ".gthrec"
+
+    /** The longest directory name the server accepts, in bytes (UTF-8). */
+    const val MAX_DIR_NAME_BYTES = 128
+
+    private val DIR_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*" + Regex.escape(DIR_SUFFIX) + "$")
     private val HEX64 = Regex("^[0-9a-f]{64}$")
 
     /** Lowercase hex SHA-256. */
@@ -61,7 +69,7 @@ object Protocol {
 
     /** The server's rule for a directory name; the app never sends one that fails it. */
     fun isDirName(name: String): Boolean =
-        DIR_NAME.matches(name) && !name.contains("..") && name.toByteArray().size <= 128
+        DIR_NAME.matches(name) && !name.contains("..") && name.toByteArray().size <= MAX_DIR_NAME_BYTES
 
     /** The commit body: the directory's name and each file's SHA-256. */
     fun manifestJson(dirName: String, sha256ByName: Map<String, String>): String {

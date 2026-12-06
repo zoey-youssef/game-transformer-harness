@@ -606,8 +606,10 @@ retries, discovery, what Home and Settings show) is in its "Client" section. In 
   `PinnedTrustManager`, `UploadText` (Home's and Settings' strings) and `Protocol.kt` are
   pure Kotlin, tested on the JVM. `Discovery` (NsdManager) and the WorkManager glue are
   tested on the phone.
-- `Protocol.kt` holds the client's constants and checks, with the same test vectors as the
-  Mac's (`ProtocolTest.kt`, `tests/test_receive.py`). `UploadFixtureTest` checks a real
+- `Protocol.kt` holds the client's constants and checks: hand-written copies of Rust's
+  recording names (`gth_record::RECORDING_FILES`, ...), which `ProtocolVectorsTest.kt` checks
+  against the shared vectors `src/test/resources/upload/protocol-vectors.json` that Rust and
+  the Mac's tests read too (docs/upload.md, "Test vectors"). `UploadFixtureTest` checks a real
   recording made by the test core (`src/test/resources/upload/`, test data, not a ROM)
   against the key the Mac's tests use for the same files.
 

@@ -7,7 +7,8 @@ it counts. A recording that replays with no desync is `verified` and may feed
 
 **State of this document.** The protocol below is the contract between the app's upload
 client (`android/.../upload/`) and the receiver (`python/gtharness/receive.py`). Its names,
-sizes, patterns and wire types exist as code on both sides, with shared test vectors. Both
+sizes, patterns and wire types exist as code on both sides, with shared test vectors; the
+recording's names and directory-name rule come from Rust (`gth_record`). Both
 are implemented and tested on the host and in CI; an upload from a phone has not yet run
 (docs/android.md, "Device checklist").
 
@@ -205,7 +206,15 @@ minutes, about 18,000 frames).
 
 ### Test vectors
 
-Both sides test the same ones (`tests/test_receive.py`, `ProtocolTest.kt`):
+The file list, the directory-name rule (suffix, byte limit, valid and invalid names) and the
+protocol version and service type are in one file,
+`android/app/src/test/resources/upload/protocol-vectors.json`, which three tests read: Rust's
+(`crates/gth-record/tests/vectors.rs`, against `gth_record`, the one source of the names), the
+app's (`ProtocolVectorsTest.kt`, against `Protocol.kt`'s copies) and the receiver's
+(`tests/test_receive.py`). Change a name in Rust and the vectors, and the app's test fails
+until `Protocol.kt` follows.
+
+Both sides also test these (`tests/test_receive.py`, `ProtocolTest.kt`):
 
 - a recording whose five files all have the SHA-256 of no bytes
   (`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`) has the key
@@ -214,12 +223,7 @@ Both sides test the same ones (`tests/test_receive.py`, `ProtocolTest.kt`):
   `0fc0cd6d…`, `826d5882…`, `8a3865ec…`, `25581aaf…`, `e9a8a018…` in upload order) has the key
   `900989b535d7b6759dfcdfe3edf614c5461f54050bcd4b0bb5104ae697e77476`;
 - `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad` (the SHA-256 of `abc`)
-  is a key; its uppercase form is not;
-- acceptable names: `gunhed-20261204T101500Z-4242-0000.gthrec`,
-  `gunhed-20261204T101500Z-4242-0000-rewind-001.gthrec`;
-- refused names: `../x.gthrec`, `a/b.gthrec`, `/abs.gthrec`, `.hidden.gthrec`,
-  `a..b.gthrec`, `name.gthrec.tmp`, `name`, the empty string, and 122 `a`s followed by
-  `.gthrec` (129 bytes).
+  is a key; its uppercase form is not.
 
 ### Testing the join
 
