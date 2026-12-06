@@ -91,6 +91,19 @@ fn wait_for(runtime: &Runtime, seen: &mut Vec<Event>, done: impl Fn(&[Event]) ->
     }
 }
 
+/// The events of `runtime`'s open, once its game thread has started: that thread warns
+/// "no sound" (there is no audio device off Android) at a time of its own, so a check of
+/// the open's events right after [`start`] races it (a flake under load). Waits for that
+/// warning and leaves it out, so the open's other events can be checked exactly.
+fn open_events(runtime: &Runtime) -> Vec<Event> {
+    let no_sound =
+        |e: &Event| matches!(e, Event::Warning { message } if message.starts_with("no sound: "));
+    let mut seen = Vec::new();
+    wait_for(runtime, &mut seen, |seen| seen.iter().any(no_sound));
+    seen.retain(|e| !no_sound(e));
+    seen
+}
+
 /// Shows `runtime`'s picture on a [`FakeTarget`] and returns its presents, for
 /// [`wait_for_frames`].
 fn watch_frames(runtime: &Runtime) -> Arc<Mutex<Vec<(usize, usize)>>> {
@@ -230,7 +243,8 @@ fn the_resume_state_carries_play_across_opens_and_is_refused_when_stale() {
 
     // A first session: play a little, then close without pausing first.
     let mut runtime = start(&dir.0, 100_000);
-    assert!(runtime.events().drain().is_empty(), "no resume state yet");
+    let events = open_events(&runtime);
+    assert!(events.is_empty(), "no resume state yet: {events:?}");
     let presents = watch_frames(&runtime);
     runtime.resume();
     let mut events = Vec::new();
@@ -252,10 +266,8 @@ fn the_resume_state_carries_play_across_opens_and_is_refused_when_stale() {
 
     // The next open goes on from it: the core's state is the saved one, not power-on.
     let mut runtime = start(&dir.0, 100_000);
-    assert!(
-        runtime.events().drain().is_empty(),
-        "loaded without complaint"
-    );
+    let events = open_events(&runtime);
+    assert!(events.is_empty(), "loaded without complaint: {events:?}");
     runtime.close();
     drop(runtime);
     assert_eq!(
@@ -284,7 +296,7 @@ fn the_resume_state_carries_play_across_opens_and_is_refused_when_stale() {
     )
     .unwrap();
     let mut runtime = start(&dir.0, 100_000);
-    let events = runtime.events().drain();
+    let events = open_events(&runtime);
     let [Event::ResumeDiscarded { reason }] = &events[..] else {
         panic!("{events:?}");
     };
@@ -303,7 +315,7 @@ fn the_resume_state_carries_play_across_opens_and_is_refused_when_stale() {
     let saved = std::fs::read(&state).unwrap();
     std::fs::write(&state, &saved[..saved.len() / 2]).unwrap();
     let mut runtime = start(&dir.0, 100_000);
-    let events = runtime.events().drain();
+    let events = open_events(&runtime);
     assert!(
         matches!(&events[..], [Event::ResumeDiscarded { reason }] if reason.contains("damaged")),
         "{events:?}"
