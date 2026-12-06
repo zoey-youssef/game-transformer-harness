@@ -584,7 +584,7 @@ def test_a_replay_that_runs_over_its_time_is_stopped(setup: Setup, monkeypatch):
     receiver = setup.receiver()
     upload(receiver, recording)
     assert receive.replay_timeout(3600) == 70.0, "a minute plus 10 s per minute of game time"
-    monkeypatch.setattr(receive, "replay_timeout", lambda frames: 0.0)
+    monkeypatch.setattr("gtharness.receive.inbox.replay_timeout", lambda frames: 0.0)
     report = receiver.verify(recording.name)
     assert report.status is Status.UNVERIFIABLE
     assert report.reason == "the replay took over 0 s: stopped"
@@ -797,7 +797,7 @@ def test_pairing_over_adb_writes_and_reads_back(tmp_path: Path, monkeypatch):
             command, 0, written["pairing"].replace(b"\n", b"\r\n"), b""
         )
 
-    monkeypatch.setattr(receive.subprocess, "run", fake_run)
+    monkeypatch.setattr("gtharness.receive.pairing.subprocess.run", fake_run)
     pairing = receive.pair(tmp_path, receive.DEFAULT_PORT, adb=True, host="10.0.0.2")
     assert json.loads(written["pairing"])["token"] == pairing.token
     assert calls[0][:4] == ["adb", "shell", "run-as", receive.PACKAGE]
@@ -805,7 +805,7 @@ def test_pairing_over_adb_writes_and_reads_back(tmp_path: Path, monkeypatch):
     def failing(command: list[str], **kwargs) -> subprocess.CompletedProcess[bytes]:
         raise subprocess.CalledProcessError(1, command)
 
-    monkeypatch.setattr(receive.subprocess, "run", failing)
+    monkeypatch.setattr("gtharness.receive.pairing.subprocess.run", failing)
     with pytest.raises(receive.ConfigError, match="adb couldn't write") as error:
         receive.pair(tmp_path, receive.DEFAULT_PORT, adb=True, host="10.0.0.2")
     assert pairing.token not in str(error.value)
@@ -1016,7 +1016,7 @@ def test_a_refusal_that_closes_still_arrives(server, monkeypatch):
     ]
     for headers, body, expected in cases:
         if expected[0] == 403:
-            monkeypatch.setattr(receive, "is_lan_peer", lambda address: False)
+            monkeypatch.setattr("gtharness.receive.server.is_lan_peer", lambda address: False)
         for _ in range(100):
             connection = client.connection()
             try:
@@ -1041,7 +1041,7 @@ def test_the_server_refuses_a_peer_off_the_lan(server, monkeypatch):
         seen.append(address)
         return False
 
-    monkeypatch.setattr(receive, "is_lan_peer", off_lan)
+    monkeypatch.setattr("gtharness.receive.server.is_lan_peer", off_lan)
     assert client.request("GET", f"/recordings/{_ABC_SHA256}", token="0" * 64) == (
         403,
         {"error": "only peers on the LAN may connect", "code": "forbidden-peer"},

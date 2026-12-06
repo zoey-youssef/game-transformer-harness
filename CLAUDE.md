@@ -28,7 +28,7 @@ Headless libretro cores behind a Python gymnasium environment, with all per-fram
   behind JNI) and `android/` (the Kotlin shell), the JNI contract, threading, what is tested
   where, and the device checklist. Read before touching either.
 - [docs/upload.md](docs/upload.md): the phone-to-Mac upload protocol and `gth receive`
-  (pairing, requests, statuses, refusals). Read before touching `receive.py` or the app's
+  (pairing, requests, statuses, refusals). Read before touching `receive/` or the app's
   `upload/` package.
 - [docs/roms.md](docs/roms.md): before touching ROMs, BIOS or cores, or tests that use them.
 - [docs/cores.md](docs/cores.md): the pinned core builds (`cores.lock`, `gth cores`, the cores
