@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use gth_config::{CoreLock, GameConfig, RamVar};
 use gth_core::{Core, Rng};
 
+use crate::files::{CHECKS_BIN, GAME_TOML, INPUTS_BIN, META_TOML, START_STATE};
 use crate::format::{Check, INPUTS_MAGIC, Input, MAX_STATE_BYTES, over_limit};
 use crate::meta::{
     BranchMeta, ContentMeta, CoreMeta, FORMAT_VERSION, Meta, RecorderKind, RewindMeta, StartMeta,
@@ -96,10 +97,10 @@ struct Files {
 impl Files {
     /// Creates (or empties) `inputs.bin` and `checks.bin` in `dir` and writes their headers.
     fn create(dir: &Path, ram_vars: usize) -> Result<Files> {
-        let path = dir.join("inputs.bin");
+        let path = dir.join(INPUTS_BIN);
         let mut inputs = encoder(&path)?;
         inputs.write_all(INPUTS_MAGIC).map_err(io_error(&path))?;
-        let path = dir.join("checks.bin");
+        let path = dir.join(CHECKS_BIN);
         let mut checks = encoder(&path)?;
         checks
             .write_all(&Check::header(ram_vars))
@@ -164,9 +165,9 @@ impl Recorder {
         std::fs::create_dir(dir).map_err(io_error(dir))?;
 
         let game_toml = game.to_toml();
-        let path = dir.join("game.toml");
+        let path = dir.join(GAME_TOML);
         std::fs::write(&path, &game_toml).map_err(io_error(&path))?;
-        let path = dir.join("start.state");
+        let path = dir.join(START_STATE);
         let compressed = zstd::encode_all(state.as_slice(), ZSTD_LEVEL).map_err(io_error(&path))?;
         std::fs::write(&path, compressed).map_err(io_error(&path))?;
 
@@ -286,14 +287,14 @@ impl Recorder {
         // the files on drop, which must happen before the truncation, not after it.
         drop(self.files.take());
         let mut files = Files::create(&self.dir, self.ram.len())?;
-        let path = self.dir.join("inputs.bin");
+        let path = self.dir.join(INPUTS_BIN);
         for input in &self.inputs {
             files
                 .inputs
                 .write_all(&input.encode())
                 .map_err(io_error(&path))?;
         }
-        let path = self.dir.join("checks.bin");
+        let path = self.dir.join(CHECKS_BIN);
         for check in &self.checks {
             self.check.clear();
             check.encode(&mut self.check);
@@ -380,7 +381,7 @@ impl Recorder {
                 buttons: held,
                 step_end: i + 1 == frames,
             };
-            let path = self.dir.join("inputs.bin");
+            let path = self.dir.join(INPUTS_BIN);
             #[cfg(test)]
             if std::mem::take(&mut self.fail_next_write) {
                 return Err(io_error(&path)(std::io::Error::other("injected failure")));
@@ -409,7 +410,7 @@ impl Recorder {
         let check = Check::take(core, self.meta.frames, &self.ram);
         self.check.clear();
         check.encode(&mut self.check);
-        let path = self.dir.join("checks.bin");
+        let path = self.dir.join(CHECKS_BIN);
         self.files
             .as_mut()
             .expect(NO_FILES)
@@ -433,12 +434,12 @@ impl Recorder {
             self.write_check(core)?;
         }
         let files = self.files.take().expect(NO_FILES);
-        for (encoder, name) in [(files.inputs, "inputs.bin"), (files.checks, "checks.bin")] {
+        for (encoder, name) in [(files.inputs, INPUTS_BIN), (files.checks, CHECKS_BIN)] {
             let path = self.dir.join(name);
             let mut writer = encoder.finish().map_err(io_error(&path))?;
             writer.flush().map_err(io_error(&path))?;
         }
-        let path = self.dir.join("meta.toml");
+        let path = self.dir.join(META_TOML);
         std::fs::write(&path, self.meta.to_toml()).map_err(io_error(&path))?;
         Ok(self.dir)
     }
@@ -497,7 +498,7 @@ mod tests {
         assert!(matches!(error, Error::Failed { .. }), "{error}");
         let error = recorder.finish(&mut core).unwrap_err();
         assert!(matches!(error, Error::Failed { .. }), "{error}");
-        assert!(!recording.join("meta.toml").exists());
+        assert!(!recording.join(META_TOML).exists());
         let error = crate::Recording::open(&recording).unwrap_err();
         assert!(error.to_string().contains("incomplete"), "{error}");
         std::fs::remove_dir_all(&dir).unwrap();

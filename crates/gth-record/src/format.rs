@@ -9,6 +9,7 @@ use gth_core::Core;
 use gth_frame::PixelFormat;
 use sha1::{Digest, Sha1};
 
+use crate::files::{CHECKS_BIN, INPUTS_BIN};
 use crate::{Result, format_error};
 
 pub(crate) const INPUTS_MAGIC: &[u8; 8] = b"GTHINPUT";
@@ -40,8 +41,8 @@ pub(crate) fn over_limit(frames: u64, every: u32, vars: usize) -> Option<String>
     // A last check follows the last frame, hence rounding up.
     let checks = frames.div_ceil(u64::from(every));
     [
-        ("inputs.bin", inputs_len(frames)),
-        ("checks.bin", checks_len(checks, vars)),
+        (INPUTS_BIN, inputs_len(frames)),
+        (CHECKS_BIN, checks_len(checks, vars)),
     ]
     .into_iter()
     .find(|&(_, len)| len > MAX_LOG_BYTES)

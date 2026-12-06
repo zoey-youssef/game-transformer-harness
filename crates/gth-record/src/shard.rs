@@ -25,6 +25,9 @@ use crate::{Error, Result, format_error, io_error};
 /// The shard format version this build writes (`meta.json`'s `shard_version`).
 pub const SHARD_VERSION: u32 = 5;
 
+/// The shard member holding [`ShardMeta`], as JSON.
+pub const SHARD_META: &str = "meta.json";
+
 /// zstd level of the frame chunks. Frames are written once per export and read every epoch,
 /// so decompression speed (the same at every level) matters most; level 3 keeps compression
 /// well ahead of replay.
@@ -586,7 +589,7 @@ fn write_shard(
         harness: options.harness.clone(),
     };
     let json = serde_json::to_vec_pretty(&meta).expect("ShardMeta serializes");
-    write_member(&mut zip, "meta.json", &json).map_err(io)?;
+    write_member(&mut zip, SHARD_META, &json).map_err(io)?;
     let file = zip
         .finish()
         .map_err(io::Error::other)
@@ -818,7 +821,7 @@ fn write_dataset_shard(
         harness: harness.clone(),
     };
     let json = serde_json::to_vec_pretty(&shard_meta).expect("ShardMeta serializes");
-    write_member(&mut zip, "meta.json", &json).map_err(io)?;
+    write_member(&mut zip, SHARD_META, &json).map_err(io)?;
     let file = zip
         .finish()
         .map_err(io::Error::other)

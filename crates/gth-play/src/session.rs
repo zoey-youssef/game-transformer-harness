@@ -10,7 +10,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gth_config::{CoreLock, GameConfig, RamVar};
 use gth_core::Core;
-use gth_record::{BranchMeta, Recorder, RecorderKind, RecordingInfo, RewindCause, RewindMeta};
+use gth_record::{
+    BranchMeta, RECORDING_SUFFIX, Recorder, RecorderKind, RecordingInfo, RewindCause, RewindMeta,
+};
 
 /// Frames between two ring-buffer savestates while recording. A rewind loads the latest
 /// one at or before its frame and replays the input log forward, so this bounds that replay
@@ -427,12 +429,13 @@ impl Session {
             .as_ref()
             .expect("making a clip while recording");
         let parent = file_name(main.dir());
-        let stem = parent.strip_suffix(".gthrec").unwrap_or(&parent);
+        let stem = parent.strip_suffix(RECORDING_SUFFIX).unwrap_or(&parent);
         let rewinding = self.rewind.as_mut().expect("making a clip while rewinding");
         rewinding.clips += 1;
-        let dir = main
-            .dir()
-            .with_file_name(format!("{stem}-rewind-{:03}.gthrec", rewinding.clips));
+        let dir = main.dir().with_file_name(format!(
+            "{stem}-rewind-{:03}{RECORDING_SUFFIX}",
+            rewinding.clips
+        ));
         // Steps of the logged frames: each runs one mask (`Recorder::run`).
         let mut steps: Vec<(u32, u16)> = Vec::new();
         let mut open = false;
@@ -663,7 +666,7 @@ fn unix_now() -> u64 {
 /// `<game_id>-<YYYYmmddTHHMMSSZ>-<pid>-<nnnn>.gthrec`, as `RetroEnv` names its recordings.
 pub fn recording_name(game_id: &str, unix_seconds: u64, number: u32) -> String {
     format!(
-        "{game_id}-{}-{}-{number:04}.gthrec",
+        "{game_id}-{}-{}-{number:04}{RECORDING_SUFFIX}",
         utc_stamp(unix_seconds),
         std::process::id()
     )

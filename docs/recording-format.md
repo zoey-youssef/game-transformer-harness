@@ -10,7 +10,8 @@ and replays them.
 
 ## Layout
 
-A recording is a directory `<id>.gthrec/`:
+A recording is a directory `<id>.gthrec/`. Code takes these names from one place,
+`crates/gth-record/src/files.rs` (`RECORDING_SUFFIX`, `RECORDING_FILES`, `META_TOML`, ...).
 
 | File | Holds |
 |---|---|
@@ -262,7 +263,9 @@ dynamics model (IDM, separate plan), so both sources train one model. `gth_recor
 ### Container
 
 One shard is one `.npz` file: a zip archive whose members are stored uncompressed, so
-`np.load(path)` opens it with nothing but numpy. Its members:
+`np.load(path)` opens it with nothing but numpy. Its members (the chunk names come from
+`gth_record::chunk_name`, `sprite_chunk_name` and `sprite_mask_chunk_name`, and `meta.json`
+is `gth_record::SHARD_META`):
 
 | Member | Holds |
 |---|---|
@@ -413,8 +416,9 @@ Members:
 | `sprite_offsets.npy` | `uint64[frames + 1]`: frame index i's records (frame i + 1, as the per-frame arrays) are records `offsets[i]` to `offsets[i + 1]` of the whole list, so frame index i's list is empty when they're equal. |
 | `sprites_00000.zst`, ... | The records of `sprite_chunk_frames` frames each (chunk c: frame indices `c * sprite_chunk_frames` onwards, records from `offsets[c * sprite_chunk_frames]`), one zstd frame (level 3) each; `_native.decode_sprites` decodes one. |
 
-A record is 18 bytes, little-endian and packed (`gtharness.shards.SPRITE_DTYPE`,
-`gth_sprites::Sprite::encode`), in the board's list order:
+A record is 18 bytes, little-endian and packed (`gth_sprites::Sprite::encode`), in the
+board's list order. The layout's one source is `gth_sprites::RECORD_FIELDS` with
+`RECORD_SIZE` and the flag bits (re-exported as `gth_record::SPRITE_RECORD_FIELDS`, ...):
 
 | Field | Type | Meaning |
 |---|---|---|

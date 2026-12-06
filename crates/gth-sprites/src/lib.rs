@@ -38,6 +38,23 @@ use gth_core::Core;
 /// Bytes per record in a shard's sprite chunks: [`Sprite::encode`]'s layout.
 pub const RECORD_SIZE: usize = 18;
 
+/// The record's fields in [`Sprite::encode`]'s order, each with its numpy array-interface
+/// type (`<` little-endian, `|` a single byte): what a reader builds its record type from
+/// (Python's `gtharness.shards.SPRITE_DTYPE`). Packed, so the sizes add up to
+/// [`RECORD_SIZE`].
+pub const RECORD_FIELDS: [(&str, &str); 10] = [
+    ("x", "<i2"),
+    ("y", "<i2"),
+    ("width", "<u2"),
+    ("height", "<u2"),
+    ("code", "<u4"),
+    ("palette", "<u2"),
+    ("cols", "|u1"),
+    ("rows", "|u1"),
+    ("priority", "|u1"),
+    ("flags", "|u1"),
+];
+
 /// [`Sprite::flags`]: the sprite is mirrored left to right.
 pub const FLIP_X: u8 = 1 << 0;
 /// [`Sprite::flags`]: the sprite is mirrored top to bottom.
@@ -434,6 +451,37 @@ mod tests {
             ]
         );
         assert_eq!(out.len(), RECORD_SIZE);
+
+        // RECORD_FIELDS describes the same bytes: each field, read at its offset with its
+        // type, is the sprite's value.
+        let mut offset = 0;
+        for (name, typestr) in RECORD_FIELDS {
+            let size: usize = typestr[2..].parse().unwrap();
+            let bytes = &out[offset..offset + size];
+            let value = match typestr {
+                "<i2" => i64::from(i16::from_le_bytes([bytes[0], bytes[1]])),
+                "<u2" => i64::from(u16::from_le_bytes([bytes[0], bytes[1]])),
+                "<u4" => i64::from(u32::from_le_bytes(bytes.try_into().unwrap())),
+                "|u1" => i64::from(bytes[0]),
+                _ => panic!("{name}: type {typestr}"),
+            };
+            let expected = match name {
+                "x" => i64::from(sprite.x),
+                "y" => i64::from(sprite.y),
+                "width" => i64::from(sprite.width),
+                "height" => i64::from(sprite.height),
+                "code" => i64::from(sprite.code),
+                "palette" => i64::from(sprite.palette),
+                "cols" => i64::from(sprite.cols),
+                "rows" => i64::from(sprite.rows),
+                "priority" => i64::from(sprite.priority),
+                "flags" => i64::from(sprite.flags),
+                _ => panic!("unknown field {name}"),
+            };
+            assert_eq!(value, expected, "{name}");
+            offset += size;
+        }
+        assert_eq!(offset, RECORD_SIZE);
     }
 
     #[test]

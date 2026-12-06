@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use gth_config::GameConfig;
 use gth_core::Core;
 
+use crate::files::{CHECKS_BIN, GAME_TOML, INPUTS_BIN, META_TOML, START_STATE};
 use crate::format::{Check, Input, MAX_LOG_BYTES, MAX_STATE_BYTES, checks_len, inputs_len};
 use crate::meta::Meta;
 use crate::{Error, Result, content_identity, format_error, io_error};
@@ -111,7 +112,7 @@ impl Recording {
     /// `meta.toml`), from another format version, or inconsistent.
     pub fn open(dir: &Path) -> Result<Recording> {
         let bad = |reason: String| format_error(dir, reason);
-        let meta_path = dir.join("meta.toml");
+        let meta_path = dir.join(META_TOML);
         if !meta_path.is_file() {
             return Err(bad(
                 "no meta.toml: the recording is incomplete (never finished)".into(),
@@ -121,20 +122,17 @@ impl Recording {
             .map_err(|_| bad("meta.toml isn't UTF-8".into()))?;
         let meta = Meta::parse(&text, dir)?;
 
-        let game_toml = String::from_utf8(read(&dir.join("game.toml"))?)
+        let game_toml = String::from_utf8(read(&dir.join(GAME_TOML))?)
             .map_err(|_| bad("game.toml isn't UTF-8".into()))?;
         if gth_config::sha1_hex(game_toml.as_bytes()) != meta.game_config_sha1 {
             return Err(bad("game.toml doesn't have the SHA-1 in meta.toml".into()));
         }
         let game = GameConfig::parse(
             &migrate_game_toml(meta.format_version, game_toml),
-            &dir.join("game.toml").display().to_string(),
+            &dir.join(GAME_TOML).display().to_string(),
         )?;
 
-        let start_state = decompress(
-            &dir.join("start.state"),
-            meta.start.size.min(MAX_STATE_BYTES),
-        )?;
+        let start_state = decompress(&dir.join(START_STATE), meta.start.size.min(MAX_STATE_BYTES))?;
         if start_state.len() as u64 != meta.start.size
             || gth_config::sha1_hex(&start_state) != meta.start.sha1
         {
@@ -143,7 +141,7 @@ impl Recording {
             ));
         }
 
-        let data = decompress_log(&dir.join("inputs.bin"), inputs_len(meta.frames))?;
+        let data = decompress_log(&dir.join(INPUTS_BIN), inputs_len(meta.frames))?;
         let inputs = Input::decode_all(&data, dir)?;
         let steps = inputs.iter().filter(|input| input.step_end).count() as u64;
         if inputs.len() as u64 != meta.frames || steps != meta.steps {
@@ -163,7 +161,7 @@ impl Recording {
         }
         let every = u64::from(meta.checks_every);
         let len = checks_len(meta.frames.div_ceil(every), game.ram.len());
-        let data = decompress_log(&dir.join("checks.bin"), len)?;
+        let data = decompress_log(&dir.join(CHECKS_BIN), len)?;
         let checks = Check::decode_all(&data, game.ram.len(), dir)?;
         // Check i follows frame (i + 1) * every, and a last one the last frame.
         let expected = (1..=meta.frames.div_ceil(every)).map(|i| (i * every).min(meta.frames));

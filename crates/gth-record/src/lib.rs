@@ -5,6 +5,7 @@
 //! recording into a training shard, and [`write_dataset`] writes one from an offline dataset's
 //! arrays.
 
+mod files;
 mod format;
 mod meta;
 mod recorder;
@@ -13,7 +14,17 @@ mod shard;
 
 use std::path::{Path, PathBuf};
 
+pub use files::{
+    CHECKS_BIN, GAME_TOML, INPUTS_BIN, MAX_DIR_NAME_BYTES, META_TOML, RECORDING_FILES,
+    RECORDING_SUFFIX, START_STATE, is_recording_dir_name,
+};
 pub use format::{Check, Input};
+/// A shard's sprite-chunk record layout and its `flags` bits (docs/recording-format.md,
+/// "Sprite labels"), from the crate that encodes the records.
+pub use gth_sprites::{
+    FLIP_X as SPRITE_FLIP_X, FLIP_Y as SPRITE_FLIP_Y, RECORD_FIELDS as SPRITE_RECORD_FIELDS,
+    RECORD_SIZE as SPRITE_RECORD_SIZE, VISIBLE as SPRITE_VISIBLE, ZOOMED as SPRITE_ZOOMED,
+};
 pub use meta::{
     BranchMeta, ContentMeta, CoreMeta, FORMAT_VERSION, Meta, OLDEST_FORMAT_VERSION, RecorderKind,
     RewindCause, RewindMeta, StartMeta,
@@ -21,7 +32,7 @@ pub use meta::{
 pub use recorder::{Recorder, RecordingInfo};
 pub use replay::{Recording, Replayer, Stopped};
 pub use shard::{
-    DatasetMeta, DatasetSamples, FRAME_ZSTD_LEVEL, KeepAll, Playing, SHARD_VERSION,
+    DatasetMeta, DatasetSamples, FRAME_ZSTD_LEVEL, KeepAll, Playing, SHARD_META, SHARD_VERSION,
     SPRITE_CHUNK_FRAMES, SampleFilter, ShardMeta, ShardOptions, ShardSummary, SpriteMaskCodes,
     StepInfo, Steps, chunk_name, decode_frames, decode_sprite_masks, decode_sprites, export,
     filter_by_name, sprite_chunk_name, sprite_mask_chunk_name, write_dataset,
