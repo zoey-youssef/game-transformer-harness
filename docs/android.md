@@ -73,9 +73,11 @@ flowchart TB
 
 `Native.kt` declares and `crates/gth-android/src/jni.rs` exports the same functions, in the
 same order. **Change `Native.kt`, `jni.rs` and this table together.**
-`crates/gth-android/tests/contract.rs` fails when the two files' function names or parameter
-counts differ; the
-types are checked by review (each export's doc comment quotes its Kotlin signature).
+`crates/gth-android/tests/contract.rs` fails when the two files differ in a function's
+name, order, parameter names (`deviceId` is `device_id`) or types, or return type, each
+Kotlin type mapped to the JNI type it crosses as (`Int` is `jint`, `String` is `JString`,
+`Context` and `Surface` are `JObject`; a type it doesn't know fails the test until it is
+added). It also checks the Kotlin declaration each export's doc comment quotes.
 
 Every function throws `NativeException` (its message is for the player) and returns the
 type's zero when it fails; a Rust panic is caught at the boundary and thrown the same way.
@@ -625,7 +627,7 @@ request and records nothing once stopped; "Retry uploads now" leaves running pas
 | The game thread on the test core: splits that each replay, pause making everything durable, the resume state (kept, refused when stale or damaged), a rewind holding the recording open, the display target, a panic on the thread reported as `fatal` with the recording kept | `crates/gth-android/tests/testcore.rs` | `cargo test`, every OS |
 | Without `lives`: a warning at open, the pause menu's Rewind after the player's pause (`hold`), and a `warning` from Rewind after `pause` or with rewind off | `crates/gth-android/tests/testcore.rs`, `without_lives_the_pause_menu_rewinds_after_the_players_pause`, `with_rewind_off_the_rewind_button_says_so` | `cargo test`, every OS |
 | A rewind just after a split reaches back only to the split (the new recording's ring starts empty); the finished split is untouched and both replay | `crates/gth-android/tests/testcore.rs`, `a_rewind_after_a_split_reaches_back_only_to_the_split` | `cargo test`, every OS |
-| `Native.kt` and `jni.rs` declare the same functions with as many parameters | `crates/gth-android/tests/contract.rs` | `cargo test`, every OS |
+| `Native.kt` and `jni.rs` declare the same functions in the same order, with the same parameter names and types and return types; each export's doc comment quotes its Kotlin declaration | `crates/gth-android/tests/contract.rs` | `cargo test`, every OS |
 | The Android-only Rust compiles and lints; the library links and exports the JNI functions | CI job `android` | Linux |
 | Event and game-list parsing, the upload protocol's client side | `android/app/src/test/` (JVM) | CI job `android-app` |
 | The upload protocol's server side | `tests/test_receive.py` | pytest, every OS |
