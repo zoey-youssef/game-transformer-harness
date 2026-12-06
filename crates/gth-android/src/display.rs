@@ -34,17 +34,32 @@ pub fn buffer_scale(shown_width: usize, view_width: usize) -> usize {
 }
 
 /// The width-to-height ratio to show a `shown` picture at: the core's display aspect ratio
-/// (`av.aspect_ratio`, which is for its whole `frame`, unrotated) carried through the
-/// game's crop and rotation. Pixels of a 4:3 game are rarely square, so this isn't
-/// `shown.0 / shown.1`.
+/// (`av.aspect_ratio`) carried through the game's crop and rotation. Pixels of a 4:3 game
+/// are rarely square, so this isn't `shown.0 / shown.1`.
+///
+/// Most cores give the aspect of their whole `frame` as drawn, but a core that draws a
+/// vertical game on its side may give the upright picture's (FBNeo: 0.75 for Gunbird's
+/// 320x224 frame). So for a rotated game only, an aspect on the other side of 1 from the
+/// frame's own shape (below 1 for a landscape frame, above 1 for a portrait one) is taken
+/// as the turned picture's, and the frame's is its inverse. An unrotated game's aspect is
+/// always the frame's: ALE gives 4:3 for its portrait 160x210 frame, whose pixels are wide
+/// (docs/android.md, "Display").
 pub fn shown_aspect(
     av: &AvInfo,
     frame: (usize, usize),
     shown: (usize, usize),
     rotated: bool,
 ) -> f32 {
+    let turned = rotated
+        && ((frame.0 > frame.1 && av.aspect_ratio < 1.0)
+            || (frame.0 < frame.1 && av.aspect_ratio > 1.0));
+    let frame_aspect = if turned {
+        1.0 / av.aspect_ratio
+    } else {
+        av.aspect_ratio
+    };
     // How wide one core pixel is shown, relative to its height.
-    let pixel = av.aspect_ratio * frame.1 as f32 / frame.0 as f32;
+    let pixel = frame_aspect * frame.1 as f32 / frame.0 as f32;
     let (w, h) = (shown.0 as f32, shown.1 as f32);
     if rotated {
         w / (h * pixel)
@@ -244,5 +259,38 @@ mod tests {
         let pixel = 4.0 / 3.0 * 240.0 / 256.0;
         let rotated = shown_aspect(&wide, (256, 240), (240, 256), true);
         assert!((rotated - 240.0 / (256.0 * pixel)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_aspect_for_the_turned_picture_is_not_turned_again() {
+        let av = |base_width, base_height, aspect_ratio| AvInfo {
+            base_width,
+            base_height,
+            max_width: base_width,
+            max_height: base_height,
+            aspect_ratio,
+            fps: 60.0,
+            sample_rate: 44100.0,
+        };
+        // FBNeo's Gunbird: a 320x224 frame on its side, reported at the upright 3:4.
+        let gunbird = av(320, 224, 0.75);
+        let full = shown_aspect(&gunbird, (320, 224), (224, 320), true);
+        assert!((full - 0.75).abs() < 1e-6, "{full}");
+        // A crop of the frame's rows (the upright picture's columns) narrows it.
+        let cropped = shown_aspect(&gunbird, (320, 224), (200, 320), true);
+        assert!((cropped - 0.75 * 200.0 / 224.0).abs() < 1e-6, "{cropped}");
+        // The mirror case: a portrait frame reported at the turned picture's 4:3.
+        let portrait = av(224, 320, 4.0 / 3.0);
+        let shown = shown_aspect(&portrait, (224, 320), (320, 224), true);
+        assert!((shown - 4.0 / 3.0).abs() < 1e-6, "{shown}");
+        // An aspect on the frame's own side of 1 is still the frame's.
+        let frame_own = av(224, 320, 0.75);
+        let shown = shown_aspect(&frame_own, (224, 320), (320, 224), true);
+        assert!((shown - 4.0 / 3.0).abs() < 1e-6, "{shown}");
+        // ALE: a portrait 160x210 frame of wide pixels at 4:3, unrotated, is the frame's
+        // own aspect, never a turned picture's.
+        let atari = av(160, 210, 4.0 / 3.0);
+        let shown = shown_aspect(&atari, (160, 210), (160, 210), false);
+        assert!((shown - 4.0 / 3.0).abs() < 1e-6, "{shown}");
     }
 }

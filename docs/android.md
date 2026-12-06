@@ -242,6 +242,18 @@ shared:
 (`shown_aspect`): a 4:3 game's pixels are rarely square. The crop is display-only and never
 changes a recording.
 
+Which picture the core's aspect is for isn't fixed: libretro.h calls it the "nominal aspect
+ratio of game", and doesn't say whether that is the frame as drawn or the game as seen.
+Most cores give the frame's, but FBNeo gives a vertical game's upright aspect while drawing
+it on its side (Gunbird: 0.75 for a 320x224 frame; our host doesn't take
+`RETRO_ENVIRONMENT_SET_ROTATION`, so the core never turns the frame itself). So for a game
+turned by `orientation`, and only then, an aspect on the other side of 1 from the frame's
+shape (below 1 for a landscape frame, above 1 for a portrait one) is taken as the turned
+picture's, and its inverse as the frame's; without that, a tate game shows 4:3 instead of
+3:4. An unrotated game's aspect is always the frame's: ALE draws a portrait 160x210 frame
+of wide pixels and gives 4:3 for it, which the shape rule alone would misread as turned. The desktop window
+(`gth-play`) doesn't use the aspect: it scales the shown pixels by a whole number, square.
+
 ### Audio
 
 `audio.rs`. The core's samples are resampled to the device's rate with the desktop's rate
