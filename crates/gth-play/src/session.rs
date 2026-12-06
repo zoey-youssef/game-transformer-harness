@@ -639,10 +639,10 @@ pub struct Watch {
 /// hasn't written yet (fceumm fills it with 0xFF, FBNeo's Psikyo games hold other values),
 /// and the game then clears it: Zanac's `lives` goes 255 to 0 five frames after power-on,
 /// Gunbird's 202 to 0, which no death does. `playing` is read before the frame because a
-/// game may stop play on the frame of its last death (Zanac's goes to 0 with `lives`), and
-/// it must be exactly 1, because the same power-on RAM holds a nonzero `playing` (Zanac's
-/// is 0xFF). A game without `playing` counts every drop of one, including any in its title
-/// or attract demo.
+/// game may stop play on the frame of its last death, and it must be exactly 1, because the
+/// same power-on RAM may hold a nonzero `playing` (fceumm's is 0xFF; Zanac's `playing`
+/// reads 0 there only through its `equals`). A game without `playing` counts every drop of
+/// one, including any in its title or attract demo.
 pub fn lost_a_life(before: Watch, after: Watch, watches_playing: bool) -> bool {
     let one_down = matches!(
         (before.lives, after.lives),
@@ -760,7 +760,7 @@ mod tests {
 
     #[test]
     fn with_playing_a_life_is_lost_only_in_play() {
-        // Zanac from power-on: `lives` and `playing` 0xFF, then cleared on frame 5.
+        // fceumm's power-on RAM: `lives` and `playing` 0xFF, then cleared on frame 5.
         assert!(!lost_a_life(watch(255, Some(255)), watch(0, Some(0)), true));
         assert!(!lost_a_life(watch(1, Some(255)), watch(0, Some(255)), true));
         // A drop outside play (a banner, a demo), or with `playing` unreadable.

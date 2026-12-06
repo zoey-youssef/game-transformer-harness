@@ -49,6 +49,13 @@ encoding = "le"
 
 [ram.playing]
 memory = "system_ram"
+offset = 0x51
+size = 1                  # the mode byte: 15 from a game's start through GAME OVER (AREA banners too), 8 in the attract demo
+encoding = "le"
+equals = 15               # so `playing` reads 1 in a game, 0 at power-on, on the first title and in the demo
+
+[ram.area_playing]
+memory = "system_ram"
 offset = 0x31a
 size = 1                  # 1 while an area plays; 0 under the AREA banner, between areas and from GAME OVER on
 encoding = "le"

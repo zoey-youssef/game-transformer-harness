@@ -114,7 +114,12 @@ file's header comment what is still a stub.
   by dumping the RAM at known scores. The HUD shows no weapon state, so those variables
   have no number to search against (games/zanac/README.md says what is missing).
 - **Episode end**: `terminate = "lives == 0"`, where `lives` counts the ship in play; the
-  play flag also drops at every area clear and under every banner, so it isn't an end.
+  area play flag (`area_playing`) also drops at every area clear and under every banner, so
+  it isn't an end.
+- **`playing`** is the mode byte with `equals = 15`: 1 from the game's start through GAME
+  OVER, banners included (the ship can die under the "AREA n" banner), and 0 at power-on,
+  on the first title and in the attract demo, so a demo's deaths don't rewind. No byte is
+  exactly 1 at those times.
 
 ### Example: Psikyo (FBNeo arcade)
 

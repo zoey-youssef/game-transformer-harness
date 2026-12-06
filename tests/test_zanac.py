@@ -48,7 +48,7 @@ def test_a_scripted_session_scores_dies_ends_and_replays(rom, core, tmp_path: Pa
     )
     try:
         _, info = env.reset()
-        assert info["ram"] == {"score": 0, "lives": 3, "stage": 1, "playing": 0}
+        assert info["ram"] == {"score": 0, "lives": 3, "stage": 1, "playing": 1, "area_playing": 0}
 
         # Shoot from where the ship starts: the digits of the score read as the HUD's number.
         total = 0.0
@@ -144,9 +144,9 @@ def test_the_ship_answers_the_d_pad_from_the_first_action(rom, core):
 
 
 def test_an_area_clear_does_not_end_the_episode(rom, core):
-    """`playing` drops while an area is cleared, `stage` rises and the episode goes on. From a
-    savestate ~600 frames before Area 1's clear (with many ships, so the ship survives the
-    wait), sitting still, the clear plays out into Area 2."""
+    """`area_playing` drops while an area is cleared (`playing` stays 1), `stage` rises and
+    the episode goes on. From a savestate ~600 frames before Area 1's clear (with many ships,
+    so the ship survives the wait), sitting still, the clear plays out into Area 2."""
     rom("zanac")
     core_path = core("zanac")
     state = SEARCHES / "states" / "area1-end.state"
@@ -171,26 +171,29 @@ def test_an_area_clear_does_not_end_the_episode(rom, core):
         _, info = env.reset(options={"state": state.read_bytes()})
         assert_ram(info["ram"], "stage", 1)
         changes = []
-        previous = (info["ram"]["playing"], info["ram"]["stage"])
+        assert_ram(info["ram"], "playing", 1)
+        previous = (info["ram"]["area_playing"], info["ram"]["stage"])
         for step in range(1, 301):
             _, _, terminated, _, info = env.step(0)
             assert not terminated
-            now = (info["ram"]["playing"], info["ram"]["stage"])
+            assert_ram(info["ram"], "playing", 1)
+            now = (info["ram"]["area_playing"], info["ram"]["stage"])
             if now != previous:
                 changes.append((step, *now))
             previous = now
     finally:
         env.close()
-    # (step, playing, stage): the clear starts, the area number rises, Area 2 plays.
+    # (step, area_playing, stage): the clear starts, the area number rises, Area 2 plays.
     assert changes == [(164, 0, 1), (241, 0, 2), (254, 1, 2)]
 
 
-@pytest.mark.parametrize("name", ["lives", "stage", "playing"])
+@pytest.mark.parametrize("name", ["lives", "stage", "area_playing"])
 def test_search_script_finds_the_configs_address(rom, core, name: str):
     """Each script in games/zanac/searches/ narrows to its game.toml variable (`stage` also
-    to 0x91 and `playing` to 0x31b, which hold the same values: nothing the scripts watch tells
+    to 0x91 and `area_playing` to 0x31b, which hold the same values: nothing the scripts watch tells
     them apart), rerun so a core bump that moves them is caught. The score has none: it is
-    digit bytes, which a search can't find (games/zanac/README.md)."""
+    digit bytes, which a search can't find, nor has `playing`, a mode byte found by dumping
+    the RAM (games/zanac/README.md)."""
     rom("zanac")
     core_path = core("zanac")
     script = SEARCHES / f"{name}.toml"
@@ -227,6 +230,7 @@ def test_search_script_finds_the_configs_address(rom, core, name: str):
         env.close()
     variable = tomllib.loads((GAMES_DIR / "zanac" / "game.toml").read_text())["ram"][name]
     offsets = {(c["memory"], c["offset"]) for c in found}
-    copies = {"stage": {("system_ram", 0x91)}, "playing": {("system_ram", 0x31B)}}.get(name, set())
+    copies = {"stage": {("system_ram", 0x91)}, "area_playing": {("system_ram", 0x31B)}}
+    copies = copies.get(name, set())
     assert offsets == {(variable["memory"], variable["offset"])} | copies
     assert (variable["size"], variable["encoding"]) in {(c["size"], c["encoding"]) for c in found}

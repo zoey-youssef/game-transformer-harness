@@ -185,13 +185,9 @@ auto_rewind = false
 
 [zanac]
 seed = 1
-deaths = [650, 3093]
+deaths = [250, 650, 3093]
 game_over = 3093
-first_playing = 323
+first_playing = 80
 shown = [256, 224]
 aspect = 1.3061
 auto_rewind = true
-
-[[zanac.known_warnings]]
-warning = "lives fell 3 -> 2 at frame 250 with `playing` 0: not counted"
-reason = "A bug, not a pass: the ship flies and dies under the AREA banner while `playing` is 0 (1 from frame 323), so the death never rewinds. Needs `playing` revisited."

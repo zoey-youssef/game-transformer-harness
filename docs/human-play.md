@@ -124,10 +124,10 @@ examples. No bomb is used for you: bomb after a rewind yourself if it makes sens
   all 0xFF and FBNeo's Psikyo boards hold other values, and the game clears them in its
   first frames (Zanac's `lives` goes 255 to 0 on frame 5, Gunbird's 202 to 0 on frame 12).
   Counted as a death, that rewound a game started over to its first frame on every resume.
-  `playing` is read before the frame since a game may end play on its last death's frame
-  (Zanac's does), and must be exactly 1 since power-on RAM holds a nonzero one (Zanac's is
-  0xFF too). A game without `playing` counts every drop of one, so a death in its title
-  demo, if a recording runs there, rewinds too; give a game whose `lives` changes outside
+  `playing` is read before the frame since a game may end play on its last death's frame,
+  and must be exactly 1 since power-on RAM may hold a nonzero one (fceumm's 0xFF). A game
+  without `playing` counts every drop of one, so a death in its title demo, if a recording
+  runs there, rewinds too; give a game whose `lives` changes outside
   play a `playing` variable. `lives`, `playing` and `game_over` are read by the player only, to decide
   when to rewind (`Session::watch` returns what it watches, and `Session::watches_playing`
   whether `playing` is among them, for tools that count deaths as the player does, such as

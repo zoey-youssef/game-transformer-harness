@@ -1,8 +1,9 @@
-# The play flag: 0 while the AREA banner shows at the start of an area and between areas, 1
-# while an area plays (and 0 again at GAME OVER). From the reset it turns 1 about 200 frames
+# `area_playing`, the area play flag (`playing` is the mode byte, games/zanac/README.md):
+# 0 while the AREA banner shows at the start of an area and between areas, 1 while an area
+# plays (and 0 again at GAME OVER). From the reset it turns 1 about 200 frames
 # in; from a savestate a little before the end of Area 1 (states/area1-end.state,
 # games/zanac/README.md) it goes back to 0; Areas 1 and 2 a few seconds in, it is 1.
-# gth ram-search zanac data games/zanac/searches/playing.toml
+# gth ram-search zanac data games/zanac/searches/area_playing.toml
 space = "system_ram"
 views = ["le1", "bcd1"]
 
