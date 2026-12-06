@@ -642,7 +642,7 @@ request and records nothing once stopped; "Retry uploads now" leaves running pas
 | The JSON `StorageLayout` builds for `open` and `library` is the shared fixtures, and the Rust side accepts them | `android/app/src/test/.../NativeConfigTest.kt` and `crates/gth-android/tests/contract.rs` | CI job `android-app`; `cargo test`, every OS |
 | The Android-only Rust compiles and lints; the library links and exports the JNI functions | CI job `android` | Linux |
 | Event and game-list parsing, the upload protocol's client side | `android/app/src/test/` (JVM) | CI job `android-app` |
-| The upload protocol's server side | `tests/test_receive.py` | pytest, every OS |
+| The upload protocol's server side | `tests/receive/` | pytest, every OS |
 | The window, sound, controllers, the lifecycle, an upload | by hand on the phone, the [device checklist](#device-checklist) | the user |
 
 Nothing here needs a ROM or a real core in CI: the test core stands in.

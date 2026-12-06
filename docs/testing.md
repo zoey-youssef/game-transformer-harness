@@ -14,7 +14,7 @@ TheaterPC only.
 | The Android app's Kotlin that needs no phone (event and game-list parsing, the upload protocol's client side) | `android/app/src/test/` (JVM unit tests) | Gradle, in CI's `android-app` job |
 | The upload client against the real receiver, end to end (docs/upload.md, "Testing the join") | `UploadJoinTest.kt` (skips unless run by the script), `tests/upload_join.py` (the receiver; not collected by pytest) | `scripts/upload-join.sh`, in CI's `upload-join` job |
 | `_native` bindings (`gth-py`, which has no Rust tests) | `tests/test_native_*.py` | pytest |
-| The Python package: env, recording, shards, training windows, dataset importers, CLI, captures, game configs, benchmark, evaluation protocols, policies, evaluation runner, metrics, the upload receiver | `tests/test_env.py`, `test_record.py`, `test_shards.py`, `test_windows.py`, `test_import_dqn_replay.py`, `test_import_rl_unplugged.py`, `test_cli.py`, `test_capture.py`, `test_games.py`, `test_bench.py`, `test_protocol.py`, `test_policies.py`, `test_evaluate.py`, `test_metrics.py`, `test_receive.py` | pytest |
+| The Python package: env, recording, shards, training windows, dataset importers, CLI, captures, game configs, benchmark, evaluation protocols, policies, evaluation runner, metrics, the upload receiver | `tests/test_env.py`, `test_record.py`, `test_shards.py`, `test_windows.py`, `test_import_dqn_replay.py`, `test_import_rl_unplugged.py`, `test_cli.py`, `test_capture.py`, `test_games.py`, `test_bench.py`, `test_protocol.py`, `test_policies.py`, `test_evaluate.py`, `test_metrics.py`, `tests/receive/` (`test_protocol.py`, `test_inbox.py`, `test_pairing.py`, `test_server.py`) | pytest |
 | A game on its real core and the user's ROM (skips without them) | `tests/test_<game-id>.py`, e.g. `test_gunhed.py` | pytest |
 | A real core on content the test writes itself, no ROM (skips without `data/cores/`, as on CI; `test_sms_load.py` also skips if the core isn't the pinned build) | `tests/test_sms_load.py` (`.sms` on `genesis_plus_gx`), `tests/test_ale_core.py` | pytest |
 | Every game's rewind rules and shown picture on its real core and the user's ROM, against recorded numbers (local only) | the ROM sweep, `crates/gth-android/examples/rom_sweep/` (below, "ROM sweep") | `cargo run --example rom_sweep` |
@@ -30,7 +30,10 @@ check, docs/recording-format.md, "Sprite labels"), and the checks the FBNeo ROM 
 in a fresh process and a savestate loads alike whatever the process ran before, in the fresh
 process `tests/fresh_load.py` runs too) and `play_replays` (the benchmark's determinism check
 on a game). pytest imports test files with `--import-mode=importlib`, so tests can't import
-each other or a helper module beside them: shared test code goes in a `conftest.py` fixture.
+each other: shared test code goes in a `conftest.py` fixture, or, for plain helpers that
+tests call, a module in `tests/` itself, which is on pytest's `pythonpath`
+(`testcore_files.py`; `receive_support.py`, the helpers of the receiver's tests in
+`tests/receive/`, whose fixtures `setup` and `server` are in `tests/receive/conftest.py`).
 The test core is deterministic, so tests assert exact frames, RAM values and hashes rather than
 ranges (docs/libretro.md, "Test core").
 

@@ -10,7 +10,8 @@ import org.junit.Test
 /**
  * [Protocol]'s hand-written copies of the recording names against the shared vectors
  * (`upload/protocol-vectors.json`), which `crates/gth-record/tests/vectors.rs` checks against
- * Rust and `tests/test_receive.py` against the receiver (docs/upload.md, "Test vectors").
+ * Rust and `tests/receive/test_protocol.py` against the receiver (docs/upload.md, "Test
+ * vectors").
  */
 class ProtocolVectorsTest {
     private val vectors: JSONObject = run {

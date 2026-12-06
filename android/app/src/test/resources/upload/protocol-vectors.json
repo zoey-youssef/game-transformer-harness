@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared vectors for a recording's file names and directory-name rule, and the upload protocol's version. The one source is Rust (gth_record::RECORDING_FILES, RECORDING_SUFFIX, MAX_DIR_NAME_BYTES, is_recording_dir_name); crates/gth-record/tests/vectors.rs checks them against it, ProtocolVectorsTest.kt against the app's Protocol, tests/test_receive.py against the receiver. docs/upload.md, \"Test vectors\".",
+  "_comment": "Shared vectors for a recording's file names and directory-name rule, and the upload protocol's version. The one source is Rust (gth_record::RECORDING_FILES, RECORDING_SUFFIX, MAX_DIR_NAME_BYTES, is_recording_dir_name); crates/gth-record/tests/vectors.rs checks them against it, ProtocolVectorsTest.kt against the app's Protocol, tests/receive/test_protocol.py against the receiver. docs/upload.md, \"Test vectors\".",
   "file_names": [
     "game.toml",
     "start.state",

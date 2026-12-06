@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The same vectors as `tests/test_receive.py` (docs/upload.md, "Test vectors"): the phone
- * and the Mac must agree on a recording's key and on which names are acceptable.
+ * The same vectors as `tests/receive/test_protocol.py` (docs/upload.md, "Test vectors"): the
+ * phone and the Mac must agree on a recording's key and on which names are acceptable.
  */
 class ProtocolTest {
     @Test

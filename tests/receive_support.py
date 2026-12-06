@@ -1,0 +1,178 @@
+"""What the ``gth receive`` tests (``tests/receive/``) share beyond their fixtures: recordings
+of the test core, a receiver on them, uploads and the HTTPS client. A plain module on
+pytest's ``pythonpath``, as ``testcore_files.py`` is."""
+
+import hashlib
+import http.client
+import io
+import json
+import shutil
+import ssl
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from gtharness import _native, cores, receive
+from gtharness.env import RetroEnv
+from gtharness.receive import Manifest, Refused
+from gtharness.record import Record
+from gtharness.rewards import score_delta
+
+_ABC_SHA256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+
+FRAMESKIP = 3
+A = 1 << 8
+
+
+@dataclass
+class Recorded:
+    path: Path
+    masks: list[int]
+    """The joypad mask of every step, for rewriting ``inputs.bin``."""
+
+
+def record_testcore(testcore_path: Path, data: Path, out: Path, episodes: int) -> list[Recorded]:
+    """``episodes`` short recordings of random play, a check every frame."""
+    env = RetroEnv.from_game(
+        "testcore",
+        data,
+        frameskip=FRAMESKIP,
+        obs_size=(60, 80),
+        action_format="flat",
+        reward=score_delta,
+        sticky_prob=0.0,
+        max_episode_frames=None,
+        noop_max=0,
+        later_episodes="reload",
+        maxpool=False,
+        grayscale=False,
+        core_path=testcore_path,
+        record=Record(
+            directory=out, recorder="scripted", player="test", license="CC0-1.0", checks_every=1
+        ),
+    )
+    rng = np.random.default_rng(7)
+    masks: list[list[int]] = []
+    try:
+        table = env.config.joypad_table()
+        for _ in range(episodes):
+            env.reset()
+            masks.append([0])
+            for _ in range(60):
+                action = int(rng.integers(env.config.n_actions))
+                env.step(action)
+                masks[-1].append(table[action])
+    finally:
+        env.close()
+    return [Recorded(path, mask) for path, mask in zip(env.recordings, masks, strict=True)]
+
+
+@dataclass
+class Setup:
+    inbox: Path
+    data: Path
+    games: Path
+    lock: _native.CoresLock
+    recordings: list[Recorded]
+
+    def receiver(self, lock: _native.CoresLock | None = None) -> receive.Receiver:
+        """A new receiver on the inbox: a new one is what a restart makes."""
+        return receive.Receiver(self.inbox, self.data, None, self.games, lock or self.lock)
+
+
+def pinned_lock(name: str, sha256: str | None) -> _native.CoresLock:
+    artifacts = f'"{cores.TARGET}" = "{sha256}"\n' if sha256 else ""
+    text = (
+        'build = "test/glibc-0"\n'
+        'android_build = "ndk-0/api-0"\n\n'
+        f"[cores.{name}]\n"
+        'repo = "https://example.invalid/core"\n'
+        'commit = "0123456789abcdef0123456789abcdef01234567"\n'
+        'library_version = "0"\n\n'
+        f"[cores.{name}.artifacts]\n{artifacts}"
+    )
+    return _native.CoresLock.parse(text, "test lock")
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def manifest_of(recording: Path, dir_name: str | None = None) -> Manifest:
+    files = {name: sha256(recording / name) for name in receive.FILE_NAMES}
+    return Manifest(dir_name or recording.name, files)
+
+
+def key_of(recording: Path) -> str:
+    return receive.recording_key(manifest_of(recording).files)
+
+
+def put(receiver: receive.Receiver, recording: Path, names=receive.FILE_NAMES) -> str:
+    key = key_of(recording)
+    for name in names:
+        data = (recording / name).read_bytes()
+        receiver.put_file(key, name, hashlib.sha256(data).hexdigest(), len(data), io.BytesIO(data))
+    return key
+
+
+def upload(receiver: receive.Receiver, recording: Path, dir_name: str | None = None):
+    key = put(receiver, recording)
+    return key, receiver.commit(key, manifest_of(recording, dir_name))
+
+
+def refused(call: Callable[[], object]) -> tuple[int, str]:
+    with pytest.raises(Refused) as error:
+        call()
+    return error.value.status, error.value.code
+
+
+def copy_recording(source: Path, out: Path) -> Path:
+    shutil.copytree(source, out)
+    return out
+
+
+def rewrite_meta(recording: Path, change: Callable[[str], str]) -> None:
+    meta = recording / "meta.toml"
+    meta.write_text(change(meta.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+@dataclass
+class Client:
+    port: int
+    token: str
+    cert_sha256: str
+
+    def connection(self) -> http.client.HTTPSConnection:
+        """A connection that trusts only the pinned certificate, as the phone does."""
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        connection = http.client.HTTPSConnection(
+            "127.0.0.1", self.port, context=context, timeout=60
+        )
+        connection.connect()
+        assert connection.sock is not None
+        der = connection.sock.getpeercert(binary_form=True)  # type: ignore[union-attr]
+        assert der is not None and hashlib.sha256(der).hexdigest() == self.cert_sha256
+        return connection
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        headers: dict[str, str] | None = None,
+        token: str | None = None,
+    ) -> tuple[int, dict]:
+        connection = self.connection()
+        try:
+            sent = {"Authorization": f"Bearer {token or self.token}"} | (headers or {})
+            connection.request(method, f"/v1{path}", body=body, headers=sent)
+            response = connection.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            connection.close()

@@ -211,10 +211,10 @@ protocol version and service type are in one file,
 `android/app/src/test/resources/upload/protocol-vectors.json`, which three tests read: Rust's
 (`crates/gth-record/tests/vectors.rs`, against `gth_record`, the one source of the names), the
 app's (`ProtocolVectorsTest.kt`, against `Protocol.kt`'s copies) and the receiver's
-(`tests/test_receive.py`). Change a name in Rust and the vectors, and the app's test fails
+(`tests/receive/test_protocol.py`). Change a name in Rust and the vectors, and the app's test fails
 until `Protocol.kt` follows.
 
-Both sides also test these (`tests/test_receive.py`, `ProtocolTest.kt`):
+Both sides also test these (`tests/receive/test_protocol.py`, `ProtocolTest.kt`):
 
 - a recording whose five files all have the SHA-256 of no bytes
   (`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`) has the key
