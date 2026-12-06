@@ -1,0 +1,7 @@
+{
+  "games_dir": "/data/user/0/io.github.zoeyyoussef.gth/files/games",
+  "data_dir": "/data/user/0/io.github.zoeyyoussef.gth/files/data",
+  "rom_dir": "/storage/emulated/0/Android/data/io.github.zoeyyoussef.gth/files/roms",
+  "lock": "/data/user/0/io.github.zoeyyoussef.gth/files/cores.lock",
+  "states_dir": "/data/user/0/io.github.zoeyyoussef.gth/files/states"
+}

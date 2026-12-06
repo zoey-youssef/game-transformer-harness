@@ -33,13 +33,13 @@ object Native {
 
     /**
      * The game list as a JSON array ([GameStatus.parseList]). [queryJson] is
-     * [Storage.libraryQueryJson]. Hashes the ROMs and cores: off the UI thread.
+     * [StorageLayout.libraryQueryJson]. Hashes the ROMs and cores: off the UI thread.
      */
     external fun library(queryJson: String): String
 
     /**
      * Loads a game and starts its thread, paused: call [resume] when the Play screen is
-     * ready. [configJson] is [Storage.openConfigJson]. Returns the handle every call below
+     * ready. [configJson] is [StorageLayout.openConfigJson]. Returns the handle every call below
      * takes. One game at a time: throws if one is open.
      */
     external fun open(configJson: String): Long

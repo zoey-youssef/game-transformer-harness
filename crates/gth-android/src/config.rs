@@ -1,5 +1,5 @@
 //! What Kotlin passes to `Native.open`: one JSON object (docs/android.md, "JNI contract").
-//! Every field is required: where files live is the app's choice (`Storage.kt`), and who
+//! Every field is required: where files live is the app's choice (`StorageLayout.kt`), and who
 //! recorded, under which license and how far a rewind goes are the player's.
 
 use std::num::NonZeroU32;

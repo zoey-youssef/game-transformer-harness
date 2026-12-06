@@ -5,8 +5,16 @@
 //! drifted, otherwise fails only on the phone, at the first call (or, for a type that
 //! differs but has the same size, never visibly). Each export's doc comment quotes its
 //! Kotlin declaration; that quote is checked too.
+//!
+//! The JSON arguments are checked the same way, through fixtures both sides read: the JSON
+//! `StorageLayout.kt` builds is the JSON in `android/app/src/test/resources/native/`
+//! (`NativeConfigTest.kt`), and that JSON is what `Native.open` and `Native.library` accept
+//! (here).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use gth_android::config::OpenConfig;
+use gth_android::library::LibraryQuery;
 
 fn read(relative: &str) -> String {
     let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo test sets it");
@@ -205,4 +213,39 @@ fn each_export_quotes_its_kotlin_declaration() {
         &quoted(&rust),
         "Native.kt (left) and the declarations jni.rs's doc comments quote (right)",
     );
+}
+
+/// The fixtures `NativeConfigTest.kt` checks `StorageLayout.kt` builds.
+const FIXTURES: &str = "../../android/app/src/test/resources/native";
+
+/// Where the app's files are on a phone, as the fixtures give them.
+const FILES: &str = "/data/user/0/io.github.zoeyyoussef.gth/files";
+
+#[test]
+fn the_open_config_kotlin_builds_is_accepted() {
+    let config = OpenConfig::parse(&read(&format!("{FIXTURES}/open-config.json")))
+        .unwrap_or_else(|error| panic!("open-config.json: {error}"));
+    assert_eq!(config.game_id, "gunhed");
+    assert_eq!(
+        config.bindings_dir,
+        PathBuf::from(format!("{FILES}/bindings"))
+    );
+    assert_eq!(
+        config.rom_dir,
+        PathBuf::from("/storage/emulated/0/Android/data/io.github.zoeyyoussef.gth/files/roms")
+    );
+    assert_eq!(
+        (config.player.as_str(), config.license.as_str()),
+        ("tester", "CC-BY-4.0")
+    );
+    assert_eq!(config.rewind_seconds, 2.5);
+}
+
+#[test]
+fn the_library_query_kotlin_builds_is_accepted() {
+    let query = LibraryQuery::parse(&read(&format!("{FIXTURES}/library-query.json")))
+        .unwrap_or_else(|error| panic!("library-query.json: {error}"));
+    assert_eq!(query.games_dir, PathBuf::from(format!("{FILES}/games")));
+    assert_eq!(query.lock, PathBuf::from(format!("{FILES}/cores.lock")));
+    assert_eq!(query.states_dir, PathBuf::from(format!("{FILES}/states")));
 }

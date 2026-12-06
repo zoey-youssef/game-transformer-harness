@@ -1,0 +1,13 @@
+{
+  "game_id": "gunhed",
+  "games_dir": "/data/user/0/io.github.zoeyyoussef.gth/files/games",
+  "data_dir": "/data/user/0/io.github.zoeyyoussef.gth/files/data",
+  "rom_dir": "/storage/emulated/0/Android/data/io.github.zoeyyoussef.gth/files/roms",
+  "lock": "/data/user/0/io.github.zoeyyoussef.gth/files/cores.lock",
+  "recordings_dir": "/data/user/0/io.github.zoeyyoussef.gth/files/recordings",
+  "states_dir": "/data/user/0/io.github.zoeyyoussef.gth/files/states",
+  "bindings_dir": "/data/user/0/io.github.zoeyyoussef.gth/files/bindings",
+  "player": "tester",
+  "license": "CC-BY-4.0",
+  "rewind_seconds": 2.5
+}

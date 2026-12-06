@@ -4,50 +4,19 @@ import android.content.Context
 import android.system.ErrnoException
 import android.system.Os
 import java.io.File
-import org.json.JSONObject
 
 /**
- * Where everything lives on the phone (docs/android.md, "File layout"), and the JSON that
- * tells the native side ([openConfigJson], [libraryQueryJson]: the fields of `OpenConfig`
- * and `LibraryQuery` in crates/gth-android).
- *
- * ```
- * filesDir/                      app-internal: only the app (and `adb shell run-as`) reads it
- *   games/<id>/game.toml         copied from the APK's assets on install or update
- *   cores.lock                   likewise
- *   data/cores/<core>_libretro.so   symlinks to the cores bundled in the APK
- *   data/system                  symlink to the external system/ (BIOS files)
- *   recordings/<name>.gthrec     until the Mac reports them verified (upload/)
- *   states/<id>.resume[.toml]    resume states; never uploaded
- *   bindings/gamepad-<name>.toml one per controller model
- *   screenshots/<id>.png         Home's picture of each game, from the player's own play
- *   pairing.json                 written by `gth receive pair --adb` (docs/upload.md)
- * getExternalFilesDir()/         /sdcard/Android/data/<package>/files: adb pushes here
- *   roms/                        the user's ROMs, any names (found by hash)
- *   system/                      BIOS files, by the names game.toml gives
- * ```
- *
- * ROMs and BIOS files are only ever put there by the user's hand (docs/roms.md). The
- * screenshots are derived from them, so like the resume states they never leave the phone.
+ * Makes and keeps up the [StorageLayout] on the phone: the APK's assets copied out, the
+ * cores and BIOS directory linked in, resume states deleted on "start over".
  */
-class Storage(private val context: Context) {
-    private val files: File = context.filesDir
-    private val external: File =
-        context.getExternalFilesDir(null) ?: File(files, "external") // no shared storage: unusual
-
-    val gamesDir = File(files, "games")
-    val lock = File(files, "cores.lock")
-    val dataDir = File(files, "data")
-    val recordingsDir = File(files, "recordings")
-    val statesDir = File(files, "states")
-    val bindingsDir = File(files, "bindings")
-    val screenshotsDir = File(files, "screenshots")
-    val pairingFile = File(files, "pairing.json")
-    val romDir = File(external, "roms")
-    val systemDir = File(external, "system")
-
+class Storage(private val context: Context) : StorageLayout(
+    files = context.filesDir,
+    // No shared storage: unusual.
+    external = context.getExternalFilesDir(null) ?: File(context.filesDir, "external"),
+) {
     /**
-     * Makes the layout above. Cheap when nothing changed: the assets are copied again only
+     * Makes the [StorageLayout]'s directories, copies the assets and links the cores and
+     * BIOS directory. Cheap when nothing changed: the assets are copied again only
      * when the APK was installed or updated since the last copy.
      */
     fun prepare() {
@@ -77,32 +46,6 @@ class Storage(private val context: Context) {
 
     /** Where [gameId]'s screenshot is, once Play has taken it. */
     fun screenshot(gameId: String): File = File(screenshotsDir, "$gameId.png")
-
-    /** [Native.open]'s argument for [gameId]. [rewindSeconds] is the player's choice for it. */
-    fun openConfigJson(gameId: String, settings: Settings, rewindSeconds: Float): String =
-        JSONObject()
-            .put("game_id", gameId)
-            .put("games_dir", gamesDir.path)
-            .put("data_dir", dataDir.path)
-            .put("rom_dir", romDir.path)
-            .put("lock", lock.path)
-            .put("recordings_dir", recordingsDir.path)
-            .put("states_dir", statesDir.path)
-            .put("bindings_dir", bindingsDir.path)
-            .put("player", settings.player)
-            .put("license", settings.license)
-            .put("rewind_seconds", rewindSeconds.toDouble())
-            .toString()
-
-    /** [Native.library]'s argument. */
-    fun libraryQueryJson(): String =
-        JSONObject()
-            .put("games_dir", gamesDir.path)
-            .put("data_dir", dataDir.path)
-            .put("rom_dir", romDir.path)
-            .put("lock", lock.path)
-            .put("states_dir", statesDir.path)
-            .toString()
 
     private fun copyAssetsIfUpdated() {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)

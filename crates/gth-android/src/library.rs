@@ -26,6 +26,13 @@ pub struct LibraryQuery {
     pub states_dir: PathBuf,
 }
 
+impl LibraryQuery {
+    /// Parses `Native.library`'s argument. Errors name the field, for the app to show.
+    pub fn parse(json: &str) -> Result<LibraryQuery, String> {
+        serde_json::from_str(json).map_err(|error| format!("invalid library query: {error}"))
+    }
+}
+
 /// One game, as `GameStatus.kt` parses it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct GameStatus {
@@ -134,7 +141,6 @@ fn is_pinned(lock: &CoresLock, core: &str, path: &Path) -> bool {
 
 /// [`library`] as `Native.library` returns it: a JSON array.
 pub fn library_json(query_json: &str) -> Result<String, String> {
-    let query: LibraryQuery = serde_json::from_str(query_json)
-        .map_err(|error| format!("invalid library query: {error}"))?;
+    let query = LibraryQuery::parse(query_json)?;
     Ok(serde_json::to_string(&library(&query)?).expect("the statuses serialize"))
 }

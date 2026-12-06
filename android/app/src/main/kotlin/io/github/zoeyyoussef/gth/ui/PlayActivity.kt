@@ -121,7 +121,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         val storage = Storage(this)
         val target = storage.screenshot(gameId)
         screenshot = target
-        val config = storage.openConfigJson(gameId, settings, rewindSeconds)
+        val config =
+            storage.openConfigJson(gameId, settings.player, settings.license, rewindSeconds)
         GthApp.gameWorker.execute {
             val exists = target.exists() // a disk read: off the UI thread
             try {

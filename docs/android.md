@@ -107,8 +107,8 @@ type's zero when it fails; a Rust panic is caught at the boundary and thrown the
 so a call that outlives its game (a late callback after `close`) throws instead of touching
 the next game.
 
-**`open`'s `configJson`** (`OpenConfig` in `config.rs`; built by `Storage.openConfigJson`).
-Every field is required; an unknown field is refused.
+**`open`'s `configJson`** (`OpenConfig` in `config.rs`; built by
+`StorageLayout.openConfigJson`). Every field is required; an unknown field is refused.
 
 | Field | Meaning |
 |---|---|
@@ -124,7 +124,15 @@ How the picture is scaled (`full_width` or `integer`) is the app's setting alone
 passed: the native side always posts the largest whole-number scale that fits the view it
 is given (see "Display").
 
-**`library`'s `queryJson`** is `games_dir`, `data_dir`, `rom_dir`, `lock` and `states_dir`.
+**`library`'s `queryJson`** (`LibraryQuery` in `library.rs`; built by
+`StorageLayout.libraryQueryJson`) is `games_dir`, `data_dir`, `rom_dir`, `lock` and
+`states_dir`.
+
+**Both JSON arguments are checked across the boundary** through shared fixtures,
+`android/app/src/test/resources/native/{open-config,library-query}.json`: `NativeConfigTest`
+(JVM) checks `StorageLayout` builds exactly them, and `contract.rs` checks
+`OpenConfig::parse` and `LibraryQuery::parse` accept them. A field added, renamed or retyped
+on one side fails one of the two; change the builder, the fixture and the struct together.
 It returns an array of `GameStatus` (`library.rs`, `GameStatus.kt`): `id`, `core`,
 `content_file`, `has_content`, `missing_parents`, `missing_bios`, `has_core`, `core_pinned`,
 `has_resume`, `error`. A game is ready when it has its content, its core and nothing
@@ -325,7 +333,8 @@ time.
 
 ### File layout
 
-`Storage.kt` makes and names it:
+`StorageLayout.kt` names it (plain Kotlin, so the JVM tests can build it) and `Storage.kt`
+makes it:
 
 ```
 <filesDir>/                            app-internal
@@ -628,6 +637,7 @@ request and records nothing once stopped; "Retry uploads now" leaves running pas
 | Without `lives`: a warning at open, the pause menu's Rewind after the player's pause (`hold`), and a `warning` from Rewind after `pause` or with rewind off | `crates/gth-android/tests/testcore.rs`, `without_lives_the_pause_menu_rewinds_after_the_players_pause`, `with_rewind_off_the_rewind_button_says_so` | `cargo test`, every OS |
 | A rewind just after a split reaches back only to the split (the new recording's ring starts empty); the finished split is untouched and both replay | `crates/gth-android/tests/testcore.rs`, `a_rewind_after_a_split_reaches_back_only_to_the_split` | `cargo test`, every OS |
 | `Native.kt` and `jni.rs` declare the same functions in the same order, with the same parameter names and types and return types; each export's doc comment quotes its Kotlin declaration | `crates/gth-android/tests/contract.rs` | `cargo test`, every OS |
+| The JSON `StorageLayout` builds for `open` and `library` is the shared fixtures, and the Rust side accepts them | `android/app/src/test/.../NativeConfigTest.kt` and `crates/gth-android/tests/contract.rs` | CI job `android-app`; `cargo test`, every OS |
 | The Android-only Rust compiles and lints; the library links and exports the JNI functions | CI job `android` | Linux |
 | Event and game-list parsing, the upload protocol's client side | `android/app/src/test/` (JVM) | CI job `android-app` |
 | The upload protocol's server side | `tests/test_receive.py` | pytest, every OS |
