@@ -92,7 +92,9 @@ file's header comment what is still a stub.
 - **Episode end**: check `terminate` across a stage clear, not only across deaths. Gunhed's
   byte 0x375 looked like a game-over flag in every run that only died, but it is a mode
   byte that is also 0x80 during each area clear, so `!= 0` would have ended every episode
-  at the first boss; `terminate = "mode == 64"` names the GAME OVER value.
+  at the first boss; `terminate = "mode == 64"` names the GAME OVER value. `lives` counts
+  the spare ships, so it doesn't drop for the last one: `game_over` (the same byte with
+  `equals = 64`) counts that death for the players' rewinds.
 - **Test**: `tests/test_gunhed.py` shoots for 150 steps from the reset (the score reaches
   1300), then flies up into the enemies until GAME OVER, pinning the steps where ships are
   lost, and replays the recording; from a savestate before the Area 1 clear it plays into

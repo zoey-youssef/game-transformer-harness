@@ -48,7 +48,14 @@ def test_a_scripted_session_scores_dies_ends_and_replays(rom, core, tmp_path: Pa
     )
     try:
         _, info = env.reset()
-        assert info["ram"] == {"score": 0, "lives": 2, "bombs": 3, "stage": 1, "mode": 0}
+        assert info["ram"] == {
+            "score": 0,
+            "lives": 2,
+            "bombs": 3,
+            "stage": 1,
+            "mode": 0,
+            "game_over": 0,
+        }
 
         # Shoot the first wave from where the ship starts.
         total = 0.0
@@ -76,6 +83,7 @@ def test_a_scripted_session_scores_dies_ends_and_replays(rom, core, tmp_path: Pa
         assert terminated and not truncated
         assert (steps, info["episode_frame"]) == (692, 3256)
         assert_ram(info["ram"], "mode", 0x40)
+        assert_ram(info["ram"], "game_over", 1)
         assert_ram(info["ram"], "lives", 0)
         assert_ram(info["ram"], "score", 1300)
         assert total == 1300

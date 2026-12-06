@@ -48,6 +48,7 @@ variable's bytes alone, and `tests/test_gunhed.py` reruns them.
 | `bombs` | 0x381 | `le`, 1 byte | the same cheat files; confirmed by search | `searches/bombs.toml`: one bomb from the reset, against the HUD (3, then 2) |
 | `stage` | 0x90 | `le`, 1 byte | found by search | `searches/stage.toml`: savestates after the "AREA-1" to "AREA-4" banners (below) |
 | `mode` | 0x375 | `le`, 1 byte | found by search | `searches/mode.toml`: no input from the reset through GAME OVER, CONTINUE and the next GAME OVER; the area-clear value from `states/area1-end.state` (below), in `tests/test_gunhed.py` |
+| `game_over` | 0x375, `equals = 64` | `le`, 1 byte | `mode` at GAME OVER | none (`mode.toml`) |
 
 What the values mean:
 
@@ -70,6 +71,15 @@ What the values mean:
   So `terminate = "mode == 64"` ends the episode at the first GAME OVER, and the harness never
   continues. `mode != 0` would also end it at every area clear, which runs that only die
   don't show: check an end condition across a stage clear too.
+- `game_over` is `mode == 64` as a flag (`equals = 64`, docs/games.md, "RAM variables"),
+  for the players' rewinds (docs/human-play.md, "Rewind"): losing the last ship leaves
+  `lives` at 0, so only `game_over` going 0 to 1 counts that death. It turns 1 76 frames
+  after the frame a respawn would come (where `lives` drops for the other ships), so a
+  rewind from it lands 1.3 s nearer the hit than one from a `lives` drop. Dumping the RAM
+  every frame, it turned 1 only at GAME OVER: in the ROM sweep's run (frame 2784), in a run
+  with no input after the reset (2345), and from power-on with no input, where the attract
+  demo plays to GAME OVER (frames 9855 and 16757). Gunhed has no `playing`, so the demo's
+  deaths and GAME OVERs count as deaths too, as its `lives` drops already did.
 
 There is no credit count: CONTINUE was always offered.
 

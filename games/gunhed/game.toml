@@ -58,5 +58,12 @@ offset = 0x375
 size = 1                  # 0 playing, 0x80 during an area clear, 0x40 from GAME OVER on
 encoding = "le"
 
+[ram.game_over]
+memory = "system_ram"
+offset = 0x375            # `mode` read as a flag, so the death that ends the game rewinds (README)
+size = 1
+encoding = "le"
+equals = 64
+
 [episode]
 terminate = "mode == 64"   # GAME OVER; not "!= 0", which an area clear also is

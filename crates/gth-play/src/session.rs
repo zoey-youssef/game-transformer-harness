@@ -631,9 +631,11 @@ pub struct Watch {
 /// from 0 to 1; and, for a game with a `playing` variable (`watches_playing`), `playing`
 /// was 1 before the frame.
 ///
-/// `game_over` catches a game that ends with lives left, or loses more than one at once:
-/// Atari Gravitar's `lives` goes 2 to 0 when the fuel runs out. Only the ALE games name it,
-/// and ALE writes it, so it holds no power-on RAM.
+/// `game_over` catches a game that ends with lives left, loses more than one at once, or
+/// doesn't count the last life in `lives`: Atari Gravitar's `lives` goes 2 to 0 when the
+/// fuel runs out, and Gunhed's (the spare ships) stays 0 when the last ship is lost. The ALE
+/// games' is written by ALE, and Gunhed's is its mode byte with `equals = 64`, so neither
+/// reads 1 from power-on RAM.
 ///
 /// Both conditions keep the rule to play. A core's RAM at power-on holds what the game
 /// hasn't written yet (fceumm fills it with 0xFF, FBNeo's Psikyo games hold other values),

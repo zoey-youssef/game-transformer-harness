@@ -117,7 +117,8 @@ examples. No bomb is used for you: bomb after a rewind yourself if it makes sens
 
 - **A death** is the game's `lives` RAM variable (`[ram.lives]`, docs/games.md) going down
   by exactly one between two frames, or its `game_over` going from 0 to 1 (the ALE games
-  name it: Atari Gravitar's `lives` goes 2 to 0 when the fuel runs out), while the game
+  name it: Atari Gravitar's `lives` goes 2 to 0 when the fuel runs out; Gunhed names it too,
+  since its `lives` stays 0 when the last ship is lost), while the game
   plays: for a game with a `playing`
   variable, only when `playing` was 1 on the frame before (`session::lost_a_life`). Both
   keep out what a core's RAM holds before the game writes it: from power-on, fceumm's RAM is
@@ -135,7 +136,7 @@ examples. No bomb is used for you: bomb after a rewind yourself if it makes sens
   memory doesn't hold) rewinds on the hotkey only, and `gth-play` says so at start:
   `rewind: MANUAL ONLY ...` and why. `--rewind-seconds 0` turns both off. On Gunhed,
   `lives` counts the spare ships, so losing the last ship (`lives` 0, then game over) is no
-  drop and doesn't rewind. Many shmups drop `lives` at the respawn, after the explosion, not
+  drop: its `game_over` (`mode` at GAME OVER) going 1 counts it, and rewinds. Many shmups drop `lives` at the respawn, after the explosion, not
   at the hit: there 3 s may go back only 1-2 s before the hit, so pick `--rewind-seconds`
   for the game.
 - **The recording stays one run.** A rewind from frame D to frame B = D - rewind cuts the

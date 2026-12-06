@@ -137,15 +137,11 @@ auto_rewind = true
 
 [gunhed]
 seed = 1
-deaths = [799, 2070]
+deaths = [799, 2070, 2784]
 game_over = 2784
 shown = [256, 240]
 aspect = 1.2
 auto_rewind = true
-
-[[gunhed.known_warnings]]
-warning = "the game ended at frame 2784 without a death counted there (the last at 2070): the death that ends the game doesn't rewind"
-reason = "A bug, not a pass: the last death ends the game through `mode` (64) while `lives` stays 0, so it never rewinds. Needs a `game_over` variable."
 
 [ket]
 seed = 1
