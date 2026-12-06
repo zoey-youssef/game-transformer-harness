@@ -324,8 +324,6 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
      * [SurfaceSize]) within the root's space net of the cutout's padding. Always at the
      * top, centred.
      */
-    // TODO(B3): on the phone, check both modes with a 4:3 game and a tate game: in integer
-    // mode the view must be exactly the posted buffer or the compositor resamples it.
     private fun layoutSurface(video: NativeEvent.Video) {
         val size = SurfaceSize.of(
             integer = scaleMode == Settings.SCALE_INTEGER,
@@ -353,8 +351,6 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
      * anyway); [applyInsets] keeps the picture and the menu clear of the cutout, and the
      * bars may come over them on a swipe.
      */
-    // TODO(B3): on the phone, check the picture clears the camera cutout and a swipe
-    // brings the bars back over the game without moving it.
     @Suppress("DEPRECATION")
     private fun enterImmersive() {
         if (Build.VERSION.SDK_INT >= 28) {
@@ -484,8 +480,6 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
      * name) is removed and added again, so its bindings are looked up by the new name; one
      * that becomes a controller is added.
      */
-    // TODO(B3): on the phone, check what the user's controller does on a mode switch
-    // (same id with a new name, or a remove and an add, which needs nothing here).
     override fun onInputDeviceChanged(deviceId: Int) {
         val device = InputDevice.getDevice(deviceId)
         val known = controllers[deviceId]
@@ -529,7 +523,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
                     toast("Starting from the beginning: ${event.reason}")
                 is NativeEvent.Warning -> toast(event.message)
                 is NativeEvent.Fatal -> fail(event.message)
-                // For E1's measurements: `adb logcat -s gth`.
+                // For measurements: `adb logcat -s gth`.
                 is NativeEvent.Stats -> Log.i(
                     LOG_TAG,
                     "frames ${event.frames}, late ${event.lateFrames}, " +
@@ -642,7 +636,6 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
      * size counts, which also covers a multi-window resize. The surface is laid out again
      * by the root's layout listener, and surfaceChanged passes the new size on.
      */
-    // TODO(B3): on the phone, check a fold mid-game pauses and the picture is resized.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val size = newConfig.screenWidthDp to newConfig.screenHeightDp

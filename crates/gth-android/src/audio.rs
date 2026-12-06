@@ -11,8 +11,6 @@ use gth_play::audio::{Resampler, rate_step};
 
 /// How much audio the queue aims to hold, as on the desktop: enough to ride out a late
 /// frame, little enough that sound stays in step with the picture.
-// TODO(B2b): tune on the phone (E1 reports underruns over 20 minutes per core). AAudio's
-// low-latency bursts are a few ms, so this may come down; it must stay above one frame.
 pub const TARGET_SECONDS: f64 = 0.05;
 
 /// Interleaved stereo `f32` at the device's rate, shared by the game thread (pushes) and
@@ -190,20 +188,6 @@ mod device {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    // TODO(B2b): check on the phone. This is the desktop's `sound.rs` on cpal's portable
-    // API and has never run on Android: CI only compiles it. To do there:
-    // - sound plays, and the latency it has. The stream is AAudio's default performance
-    //   mode (decided: measure first, docs/android.md "Audio"). If the latency is audible,
-    //   either enable cpal's `realtime` feature (it then asks for `LowLatency`, but adds
-    //   `audio_thread_priority` to Cargo.lock) or replace this module with an output on
-    //   `ndk::audio` (ndk's `audio` feature, no new crate) asking for `LowLatency`.
-    //   `BufferSize::Fixed` alone doesn't change the mode;
-    // - unplugging headphones mid-game: the error callback marks the stream lost, the game
-    //   thread reopens it on the new route with a warning (`Game::frame`). Also unplug
-    //   while paused and while held (sound must come back on resume), and measure how
-    //   long the game thread stalls on the reopen;
-    // - ALE games have no sound: `open` isn't called for a core whose sample rate is 0
-    //   (`Mixer::new` refuses it) and that must stay a silent game, not a warning.
     pub(super) fn open(core_rate: f64) -> Result<AudioOut, String> {
         let device = cpal::default_host()
             .default_output_device()

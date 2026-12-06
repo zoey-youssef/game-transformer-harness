@@ -40,7 +40,7 @@ The Python package `gtharness` (in `python/gtharness/`) orchestrates:
 | `importers/` | Offline datasets into shards (docs/recording-format.md, "Imported datasets"): `dqn_replay.py`, DQN-Replay checkpoint slices, and `gth import-dqn-replay`; `rl_unplugged.py`, RL Unplugged file slices (read by `gth-datasets`), and `gth import-rlu` |
 | `policies/` | The `Policy` protocol and `ObsRequirements` (`__init__.py`), and the random policy (`random.py`) |
 | `metrics.py` | Aggregates over evaluation runs (numpy only): normalised scores, IQM, median, mean, optimality gap, probability of improvement, stratified-bootstrap intervals, and `run_scores`, runs from a results directory (docs/metrics.md) |
-| `receive.py` | `gth receive`: the Mac's receiver for the Android app's uploads (docs/upload.md): the protocol's checks and wire types; the server, pairing and verify-on-arrival are to come (C1) |
+| `receive.py` | `gth receive`: the Mac's receiver for the Android app's uploads (docs/upload.md): the protocol's checks and wire types, the HTTPS server, pairing (`gth receive pair`) and verify-on-arrival by replay (`gth receive serve`) |
 | `cli.py` | The `gth` command (`gth audit`, docs/roms.md; `gth ram-search`; `gth export-shards`; `gth cores`; `gth bench`; `gth capture`; `gth evaluate`; `gth reference-scores`; `gth import-dqn-replay`; `gth import-rlu`; `gth receive`) |
 | `errors.py` | The exceptions, re-exported from `_native` (docs/native.md, "Errors") |
 | `_native.pyi` | Type stubs of the extension module (docs/native.md) |

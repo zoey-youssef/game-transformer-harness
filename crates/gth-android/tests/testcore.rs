@@ -441,7 +441,7 @@ fn without_lives_the_pause_menu_rewinds_after_the_players_pause() {
     runtime.resume();
     wait_for_frames(&presents, 72); // well past the 30 frames of rewind
     runtime.hold();
-    // Paused, with E1's numbers as every pause sends them.
+    // Paused, with the numbers as every pause sends them.
     wait_for(&runtime, &mut events, |seen| {
         seen.iter()
             .any(|e| matches!(e, Event::Paused { paused: true }))

@@ -133,7 +133,7 @@ android {
 }
 
 dependencies {
-    // The upload queue (B5). AndroidX core comes with it; nothing else is needed: the
+    // The upload queue. AndroidX core comes with it; nothing else is needed: the
     // screens are plain Views, HTTP is HttpsURLConnection, JSON is org.json.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 

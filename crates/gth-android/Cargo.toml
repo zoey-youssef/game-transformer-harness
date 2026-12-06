@@ -15,9 +15,6 @@ crate-type = ["cdylib", "rlib"]
 [lints]
 workspace = true
 
-# Every dependency of the Android app's native half is declared here, by the scaffold
-# (docs/android.md, "File ownership"): later tasks fill in code and add none, so they never
-# meet in Cargo.lock.
 [dependencies]
 gth-build-info = { path = "../gth-build-info" }
 gth-config = { path = "../gth-config" }

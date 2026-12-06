@@ -4,7 +4,7 @@
 //! queue). No JNI here, so host tests drive it with the test core
 //! (`tests/testcore.rs`).
 //!
-//! Recording follows plan decision D5: play is always recorded. A recording starts when
+//! Play is always recorded. A recording starts when
 //! play starts or resumes, and finishes on pause (the pause menu, the app going to the
 //! background, `close`) and every [`SPLIT_SECONDS`](crate::config::SPLIT_SECONDS), where
 //! the next one starts at once from the current state. A rewind and the player's own pause
@@ -406,11 +406,6 @@ impl Game {
     /// Sleeps until the next frame is due. More than a frame behind (the thread was
     /// descheduled, the phone throttled), it skips ahead instead of running frames in a
     /// burst, and counts a late frame, as the desktop does (docs/human-play.md, "Display").
-    // TODO(B2b): measure on the phone before changing anything (E1 reports late frames
-    // over 20 minutes per core). If `sleep`'s wake-up jitter shows as judder, sleep to
-    // about 1 ms before the deadline and spin the rest, or pace from Choreographer's vsync
-    // when the display's rate is a multiple of the core's. The contract to keep: the core
-    // runs at its own rate, and no frame is dropped or doubled for the display.
     fn pace(&mut self) {
         self.next_frame += self.period;
         let now = Instant::now();
@@ -480,7 +475,7 @@ impl Game {
         self.push_stats();
     }
 
-    /// E1's numbers since open, sent with every pause and hold.
+    /// The numbers since open, sent with every pause and hold.
     fn push_stats(&mut self) {
         self.events.push(Event::Stats {
             frames: self.frames,

@@ -6,11 +6,10 @@ Mac over the LAN, where each is replayed on the pinned desktop core before it co
 (docs/upload.md). It is a thin Kotlin shell (`android/`) over the Rust session
 (`crates/gth-android`, which wraps `gth-play`'s headless half) through JNI.
 
-**State of this document.** The architecture, the contracts and the portable Rust runtime
-are in place and tested on the host. What has never run on a phone is marked `TODO(<task>)`
-in the code, and each section below says which task finishes it
-(["File ownership"](#file-ownership) lists the tasks and their files). `rg 'TODO\((B2b|B3|B5|C1)\)'`
-lists every open item with its contract and test.
+**State of this document.** The architecture, the contracts, the Rust runtime, the app and
+the upload client are in place and tested on the host and in CI. What has never run on a
+phone is listed in the ["Device checklist"](#device-checklist) at the end, one line per
+check; nothing in the code marks it.
 
 ## Architecture
 
@@ -139,11 +138,11 @@ assert the same literal lines, so a change on one side fails a test.
 |---|---|---|
 | `video` | `width`, `height` (the shown picture, cropped and rotated), `aspect` (width / height to show it at) | lays the `SurfaceView` out |
 | `paused` | `paused` | shows or hides the pause menu |
-| `recording_started` | `dir` | (a REC mark: B3) |
+| `recording_started` | `dir` | (the REC mark) |
 | `recording_finished` | `dir`: a complete recording | queues it for upload |
 | `rewound` | `from`, `to` (frames), `cause` (`lives` or `manual`), `clip`: a complete recording; a `paused` follows | queues the clip; the pause menu's title says why, and the `paused` after it keeps that title (`PauseTitle.next`, tested in `PauseTitleTest`) |
 | `resume_discarded` | `reason` | tells the player the game starts from the beginning |
-| `stats` | `frames`, `late_frames`, `audio_underruns` since open; sent with every pause and hold | (E1's numbers) |
+| `stats` | `frames`, `late_frames`, `audio_underruns` since open; sent with every pause and hold | (the device checklist's numbers) |
 | `warning` | `message` | shows it; play goes on |
 | `fatal` | `message`: the game thread panicked and is gone. Sent once, followed by the recording's `recording_finished` when it could still be finished | shows it and closes |
 
@@ -180,8 +179,8 @@ Rules:
 
 ## Runtime
 
-*Owner: B2b (`crates/gth-android/src/*`). Implemented and host-tested; what is left needs
-the phone and is marked `TODO(B2b)` (listed at the end of this section).*
+*`crates/gth-android/src/*`. Implemented and host-tested; what is left needs the phone and is
+in the ["Device checklist"](#device-checklist).*
 
 The loop (`runtime.rs`, `Game::frame`): read the mask; `Session::run_frame` (emulate and
 record); forward the session's events; take the frame's audio into the queue; show the
@@ -212,20 +211,13 @@ fall there (3 % at 10 s), and carrying the ring would make two recordings overla
 **Pacing** is a sleep to the next frame's deadline at the core's own rate
 (`av_info().fps`); more than a frame behind, the loop skips ahead and counts a late frame
 rather than running frames in a burst. No frame is dropped or doubled for the display or
-for audio. Open (`TODO(B2b)` at `Game::pace`): whether `sleep`'s jitter is visible on the
+for audio. Open (device checklist): whether `sleep`'s jitter is visible on the
 phone.
 
 **Recording names** (`<game>-<UTC second>-<pid>-<n>`) number the process's recordings,
 not the session's, so a game closed and opened again within a second never reuses a name.
 
 **`setContext`** initialises `ndk_context` once; a second call changes nothing.
-
-**What B2b does on the phone** (each with the user present, results into this section):
-the window target shows the right colours with no skew or tearing, and follows a fold and
-an unfold; sound plays and its latency is measured; the stream moves to the speaker when
-headphones are unplugged, also while paused or held (sound comes back on resume), and how
-long the game thread stalls on that reopen; ALE games (no sound) stay silent without a
-warning; late frames and underruns over a 20-minute session per core.
 
 ### Display
 
@@ -304,8 +296,8 @@ resume state costs the player their place, never data.
 
 ## Screens
 
-*Owner: B3 (`android/`). The navigation and data flow below are implemented; the looks,
-the device behaviour and the items marked `TODO(B3)` are B3's.*
+*`android/`. The navigation and data flow below are implemented; the looks and the device
+behaviour are in the ["Device checklist"](#device-checklist).*
 
 | Screen | Shows | Does |
 |---|---|---|
@@ -324,7 +316,7 @@ worker every open also runs on, so the next open always finds the core unloaded.
 `onConfigurationChanged` without `onPause`, and any change of the screen's size pauses (a
 multi-window resize too); the picture is then laid out for the new size.
 
-**Checked on the phone only** (`TODO(B3)` in the code, for the first device session): both
+**Checked on the phone only** (the [device checklist](#device-checklist)): both
 scale modes with a 4:3 and a tate game, the cutout and the swipe-in bars, a fold mid-game,
 the controller's mode switch, the first core load (`Storage.linkCores`), the cold-start
 time.
@@ -364,8 +356,6 @@ in the APK or downloaded. To retake one, delete it
 build) and play 20 seconds.
 
 ## Building
-
-*Owner: B3.*
 
 - **CI** (`.github/workflows/ci.yml`): job `android` installs the pinned NDK
   (`.github/actions/android-ndk`), runs clippy on `gth-android` for
@@ -410,8 +400,10 @@ Gradle properties and tasks the app module adds (`android/app/build.gradle.kts`)
 
 ### Building on the Mac
 
-*Not yet run: the SDK and NDK are over 1 GB together, and their first download waits for
-the user's go-ahead. Record what differs here after the first build.*
+The build needs **JDK 21** (not the Mac's default `java`) and `ANDROID_HOME` set to the SDK
+(the table below has the installs; `JAVA_HOME` can also be `"$(/usr/libexec/java_home -v 21)"`). The
+[device checklist](#device-checklist) is **Not yet run**: no build has been installed and
+tried on a phone, so record what differs here after the first build on the Mac.
 
 What it needs, once (sizes are approximate, on disk):
 
@@ -445,8 +437,6 @@ it keeps the files too), or build with `-Pgth.versionName` above the release. Ke
 
 ### Cores and licences
 
-*Owner: B3 (the build and the notices), B1 (publishing the android core builds).*
-
 No core binary is in git or in any CI artifact. `-Pgth.coresDir=DIR` names a directory of
 the android core builds, named as the release assets
 (`<name>_libretro.aarch64-linux-android.so`, docs/cores.md) or as in a data directory
@@ -462,8 +452,7 @@ extracts them, and `Storage.linkCores` links them to where the Rust side looks
 
 A bundled APK contains GPL-2.0 cores (mednafen_pce_fast, fceumm, ALE) and non-commercial
 ones (FBNeo, Genesis Plus GX). The release workflow publishes one as a public release of this
-repo (["Releases"](#releases); plan decision D4's "never distributed" is lifted for it, user
-2026-12-06), doing what each licence asks of a redistribution, and refusing to publish
+repo (["Releases"](#releases)), doing what each licence asks of a redistribution, and refusing to publish
 when any of it is missing:
 
 | Licence asks | Cores | How a release does it, and what checks it |
@@ -497,7 +486,7 @@ for `aarch64-linux-android` (`core_pinned` in the game list).
 
 ### Signing
 
-*Owner: B3.* Every build that can go on the phone is signed with one stable key,
+Every build that can go on the phone is signed with one stable key,
 `-Pgth.debugKeystore=PATH`, so each install updates the app in place: a build signed with
 another key can only be installed after an uninstall, which deletes the recordings still
 waiting for upload. The build refuses to start without it (unless `-Pgth.native=skip`),
@@ -592,8 +581,6 @@ flowchart LR
 
 ## Upload
 
-*Owner: B5 (`android/.../upload/`, the Settings and Home parts that show it).*
-
 The protocol, pairing and security are in docs/upload.md; how the client behaves (queue,
 retries, discovery, what Home and Settings show) is in its "Client" section. In the app:
 
@@ -630,10 +617,6 @@ pass killed half-way is finished at the next start and counted once. A `Worker` 
 interrupted when WorkManager stops or replaces it, so a pass checks `isStopped` before every
 request and records nothing once stopped; "Retry uploads now" leaves running passes alone.
 
-`TODO(B5)` (on the phone, with the user): `Discovery.find` returns the Mac's address with
-the receiver advertising, an upload still works with mDNS blocked, and a full upload ends
-`verified` with the recording deleted.
-
 ## Tests
 
 | What | Where | Runs |
@@ -646,31 +629,38 @@ the receiver advertising, an upload still works with mDNS blocked, and a full up
 | The Android-only Rust compiles and lints; the library links and exports the JNI functions | CI job `android` | Linux |
 | Event and game-list parsing, the upload protocol's client side | `android/app/src/test/` (JVM) | CI job `android-app` |
 | The upload protocol's server side | `tests/test_receive.py` | pytest, every OS |
-| The window, sound, controllers, the lifecycle, an upload | by hand on the phone (B2b, B3, B5), then E1's checklist | the user |
+| The window, sound, controllers, the lifecycle, an upload | by hand on the phone, the [device checklist](#device-checklist) | the user |
 
 Nothing here needs a ROM or a real core in CI: the test core stands in.
 
-## File ownership
-
-So the remaining tasks run in parallel without meeting in a file. A task that needs a
-change outside its files asks the supervisor.
-
-| Task | Owns | Must not touch |
-|---|---|---|
-| B2b: runtime on the phone | `crates/gth-android/src/*` and `tests/*`; this document's "Runtime" section (with Display, Audio, Bindings, Resume) | `android/`, `Cargo.lock` (no new dependencies) |
-| B3: app shell and APK | `android/` except `upload/`; the `android-app` job in `ci.yml`; this document's "Screens", "File layout", "Building", "Cores and licences", "Signing"; `docs/development.md` | `crates/`, `android/.../upload/` |
-| B5: upload client | `android/app/src/{main,test}/kotlin/.../upload/`; the upload parts of `HomeActivity` and `SettingsActivity` marked `TODO(B5)` (after B3 lands); this document's "Upload" | `crates/`, `python/` |
-| C1: receiver | `python/gtharness/receive.py`, `tests/test_receive.py`, `docs/upload.md`, `pyproject.toml`, `uv.lock` (`cryptography`) | `android/`, `crates/` |
-| B1: publish the android cores | `cores.yml`, `cores.lock`, `python/gtharness/cores.py`, `docs/cores.md` | everything above |
-| E1: acceptance | "Device checklist" below | code |
-
-Shared, change together and say so in the task report: the JNI contract (`Native.kt`,
-`jni.rs`, this document's table) between B2b and B3; the events (`events.rs`,
-`NativeEvent.kt`) between B2b and B3; the protocol (docs/upload.md, `receive.py`'s
-constants, `Protocol.kt`) between B5 and C1.
-
 ## Device checklist
 
-*Owner: E1.* Not started: the user's checklist and the results (latency, late frames,
-underruns per core, every controller button and both d-pad forms, Continue-to-play time)
-go here.
+**Not yet run.** Nothing below has run on a phone. Run each line on the phone with the user
+present and replace its line with the result (latency, late frames and underruns per core,
+every controller button and both d-pad forms, Continue-to-play time).
+
+Display and runtime (`display.rs`, `runtime.rs`, `audio.rs`, `jni.rs`):
+
+- [ ] Colours are right (R and B not swapped), with no skew from the stride and no tearing; record the time of a present (frame-run-to-present).
+- [ ] A fold and an unfold, paused and playing, rescale the picture to the new width (`setSurface` arrives again and a new target sets the buffer geometry afresh).
+- [ ] Late frames over 20 minutes per core: if `sleep`'s jitter shows as judder, sleep to about 1 ms before the deadline and spin the rest, or pace from Choreographer's vsync when the display's rate is a multiple of the core's (the core keeps its own rate; no frame dropped or doubled).
+- [ ] Sound plays (the application context from `Native.setContext` is what stops cpal panicking), and its latency is measured on AAudio's default performance mode; if audible, enable cpal's `realtime` feature (adds `audio_thread_priority` to `Cargo.lock`) or write the output on `ndk::audio` asking for `LowLatency` (`BufferSize::Fixed` alone doesn't change the mode).
+- [ ] Underruns over 20 minutes per core; tune `TARGET_SECONDS` (50 ms) down only while it stays above one frame.
+- [ ] Unplug headphones mid-game, while paused and while held: the stream reopens on the new route with a warning, sound comes back on resume, and measure how long the game thread stalls on the reopen.
+- [ ] ALE games (core sample rate 0) stay silent with no warning.
+
+App (`android/`):
+
+- [ ] First core load: with `gth-testcore` bundled as a core (`-Pgth.testCore=true`), `dlopen` through the `Storage.linkCores` symlink works on the phone's Android version and `Native.library` reports `has_core`; if not, pass `nativeLibraryDir` as the cores directory with the `lib*` names (a `core_file_prefix` field in `OpenConfig` and `LibraryQuery`, a code change).
+- [ ] Continue-to-play takes under 10 s from a cold start; if `Storage.prepare` shows in it, move it off the main thread (it does work only after an install or update; otherwise it returns at once).
+- [ ] Both scale modes with a 4:3 game and a tate game; in integer mode the view is exactly the posted buffer, or the compositor resamples it.
+- [ ] The picture clears the camera cutout, and a swipe brings the system bars back over the game without moving it.
+- [ ] A controller's mode switch (same id with a new name, or a remove and an add) leaves it working (`onInputDeviceChanged`).
+- [ ] A fold mid-game pauses it and the picture is resized.
+- [ ] Every controller button and both d-pad forms (keys and hat axes) reach the game.
+
+Upload (`android/.../upload/`, with the receiver advertising):
+
+- [ ] `Discovery.find` returns the Mac's address.
+- [ ] An upload still works with mDNS blocked (discovery finding nothing).
+- [ ] A full upload ends `verified` with the recording deleted.

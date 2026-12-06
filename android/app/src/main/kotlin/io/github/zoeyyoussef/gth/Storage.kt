@@ -139,11 +139,6 @@ class Storage(private val context: Context) {
      * in a desktop data directory. A symlink per core joins the two, and `dlopen` follows it
      * to a directory Android lets the app execute from.
      */
-    // TODO(B3): the first on-device check (plan risk 8): with gth-testcore bundled as a
-    // "core", confirm dlopen through this symlink works on the user's Android version and
-    // that `Native.library` then reports has_core. If it doesn't, the fallback is to pass
-    // nativeLibraryDir to the native side as the cores directory with the lib* names
-    // (a `core_file_prefix` field in OpenConfig and LibraryQuery; that part is B2b's).
     private fun linkCores() {
         val coresDir = File(dataDir, "cores")
         coresDir.mkdirs()

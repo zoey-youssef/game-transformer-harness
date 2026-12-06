@@ -9,8 +9,6 @@ class GthApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Native.setContext(this)
-        // TODO(B3): move off the main thread if it shows in the cold-start time (E1's target
-        // is Continue-to-play in under 10 s); it only does work after an install or update.
         Storage(this).prepare()
     }
 

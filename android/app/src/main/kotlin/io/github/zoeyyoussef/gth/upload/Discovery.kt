@@ -20,8 +20,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  * then resolves what it saw one service at a time, [RESOLVE_MS] at most each (older Androids
  * refuse a second resolve while one runs).
  */
-// TODO(B5): on the phone, with the receiver advertising: confirm `find` returns the Mac's
-// address, and that an upload still works with discovery finding nothing (mDNS blocked).
 class Discovery(context: Context) {
     private val nsd = context.getSystemService(NsdManager::class.java)
 

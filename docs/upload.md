@@ -6,10 +6,10 @@ it counts. A recording that replays with no desync is `verified` and may feed
 `gth export-shards`; only then does the phone delete its copy.
 
 **State of this document.** The protocol below is the contract between the app's upload
-client (task B5, `android/.../upload/`) and the receiver (task C1,
-`python/gtharness/receive.py`). Its names, sizes, patterns and wire types exist as code on
-both sides, with shared test vectors. The receiver is implemented; the client's requests are
-stubs marked `TODO(B5)` until B5 lands, and the "Client" section is B5's to write.
+client (`android/.../upload/`) and the receiver (`python/gtharness/receive.py`). Its names,
+sizes, patterns and wire types exist as code on both sides, with shared test vectors. Both
+are implemented and tested on the host and in CI; an upload from a phone has not yet run
+(docs/android.md, "Device checklist").
 
 ## Security model
 

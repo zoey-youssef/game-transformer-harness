@@ -182,7 +182,7 @@ jobs:
 
   # The Kotlin app (docs/android.md, "Building"): compiled, linted and unit-tested without
   # cores and without the native library. No APK is uploaded, ever: a core-bundled APK is
-  # built locally and never distributed (docs/android.md, "Cores and licences").
+  # published only by the release workflow (docs/android.md, "Releases").
   android-app:
     name: android app (Gradle)
     runs-on: ubuntu-latest
@@ -215,7 +215,7 @@ jobs:
           ./gradlew --no-daemon -Pgth.native=skip -Pgth.debugKeystore="$RUNNER_TEMP/ci.keystore" \
             assembleDebug lintDebug testDebugUnitTest
 
-      # The APK holds no native code at all (no cores: plan decision D4), carries the files
+      # The APK holds no native code at all (no cores), carries the files
       # About shows, and is signed with the key given, which is what keeps a phone's
       # installs updating in place.
       - name: Check the APK
@@ -261,9 +261,9 @@ jobs:
             exit 1
           }
 
-      # And packages a pinned one under the name Storage.linkCores looks for. No android
-      # build is pinned yet (B1), so a throwaway lock pins a dummy file; the runner's
-      # checkout is discarded, and the real lock is put back for any later step.
+      # And packages a pinned one under the name Storage.linkCores looks for. A throwaway
+      # lock pins a dummy file; the runner's checkout is discarded, and the real lock is put
+      # back for any later step.
       - name: Check that a pinned core is packaged
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"

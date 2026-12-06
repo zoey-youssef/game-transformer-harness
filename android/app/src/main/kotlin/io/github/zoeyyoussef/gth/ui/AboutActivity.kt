@@ -12,8 +12,8 @@ import java.io.File
 /**
  * About (docs/android.md, "Cores and licences"): the harness build, then each core
  * cores.lock pins with its licence and source link, and the notices themselves, read from
- * the APK's assets. A core-bundled APK is built locally and never distributed (plan
- * decision D4); the notices are shown all the same.
+ * the APK's assets. A core-bundled APK is published only by the release workflow,
+ * with these notices; they are shown all the same.
  */
 class AboutActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {

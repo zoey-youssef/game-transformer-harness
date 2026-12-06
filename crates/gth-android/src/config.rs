@@ -8,13 +8,13 @@ use std::path::PathBuf;
 use gth_play::game::GamePaths;
 use serde::Deserialize;
 
-/// Frames between two desync checks in every phone recording (plan decision D11: 60, as the
+/// Frames between two desync checks in every phone recording (60, as the
 /// reference credits). Fixed, not a setting: Settings shows it read-only
 /// (`Native.checksEvery`).
 pub const CHECKS_EVERY: NonZeroU32 = NonZeroU32::new(60).unwrap();
 
 /// Seconds after which a running recording is finished and the next one starts at once from
-/// the current state (plan decision D5), so a killed process loses at most this much.
+/// the current state, so a killed process loses at most this much.
 pub const SPLIT_SECONDS: u32 = 300;
 
 /// The longest rewind, as `gth-play --rewind-seconds` (docs/human-play.md).

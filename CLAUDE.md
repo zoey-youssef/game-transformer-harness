@@ -26,7 +26,7 @@ Headless libretro cores behind a Python gymnasium environment, with all per-fram
   audio, gamepads, bindings, latency). Read before touching `crates/gth-play`.
 - [docs/android.md](docs/android.md): the Android play app: `crates/gth-android` (the session
   behind JNI) and `android/` (the Kotlin shell), the JNI contract, threading, what is tested
-  where, and which task owns which files. Read before touching either.
+  where, and the device checklist. Read before touching either.
 - [docs/upload.md](docs/upload.md): the phone-to-Mac upload protocol and `gth receive`
   (pairing, requests, statuses, refusals). Read before touching `receive.py` or the app's
   `upload/` package.

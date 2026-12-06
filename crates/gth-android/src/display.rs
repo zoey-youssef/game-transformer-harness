@@ -184,13 +184,6 @@ pub mod window {
             self.view
         }
 
-        // TODO(B2b): check on the phone, with validation of what the user sees: colours
-        // (R and B not swapped), no skew (stride), no tearing, and the time of a present
-        // (E1 reports frame-run-to-present). This body is written from the NDK's docs and
-        // has never run: CI only compiles it. Keep the contract in `Target::present`.
-        // Also check a resize: fold and unfold while paused and while playing, and see
-        // that the picture's scale follows the new width (`setSurface` arrives again with
-        // the new size, and a new target sets the buffer geometry afresh).
         fn present(&mut self, pixels: &[u32], width: usize, height: usize) -> Result<(), String> {
             if self.geometry != (width, height) {
                 let (w, h) = (

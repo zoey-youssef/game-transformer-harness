@@ -444,7 +444,6 @@ mod android {
     use crate::display::Target;
     use crate::display::window::WindowTarget;
 
-    // TODO(B2b): check on the phone that sound plays (cpal panics without this context).
     /// Gives `ndk_context` the JVM and the application context, once per process: a later
     /// call (an `Application` created again in the same process) changes nothing and
     /// succeeds, because `initialize_android_context` asserts it runs once and the
