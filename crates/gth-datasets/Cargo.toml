@@ -17,4 +17,5 @@ png = "0.18.1"
 thiserror = "2.0.21"
 
 [dev-dependencies]
+gth-test-support = { path = "../gth-test-support" }
 flate2 = "1.1.11"

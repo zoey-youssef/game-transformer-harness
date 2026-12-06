@@ -1,10 +1,9 @@
 //! The game thread on the test core, without JNI or a phone: play, splits, pause, the
 //! resume state and the display target (docs/android.md, "Tests"). Each test takes
-//! `SERIAL`: one core per process (docs/testing.md).
+//! `serial()`: one core per process (docs/testing.md).
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gth_android::config::{CHECKS_EVERY, OpenConfig};
@@ -12,58 +11,9 @@ use gth_android::display::Target;
 use gth_android::events::Event;
 use gth_android::keys::AndroidKey;
 use gth_android::runtime::Runtime;
-use gth_config::{GameConfig, RetroButton};
-use gth_core::Core;
+use gth_config::RetroButton;
 use gth_record::{RecorderKind, Recording, Replayer};
-
-static SERIAL: Mutex<()> = Mutex::new(());
-
-fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// A fresh temporary directory, removed on drop.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> TempDir {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("gth-android-test-{}-{n}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        TempDir(path)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// The repo's `games/`, from the package's directory read at run time (docs/testing.md).
-fn games_dir() -> PathBuf {
-    let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo test sets it");
-    Path::new(&manifest).join("../../games")
-}
-
-fn game() -> GameConfig {
-    gth_play::game::load_config(&games_dir(), "testcore").unwrap()
-}
-
-fn load() -> Core {
-    let game = game();
-    Core::load(
-        gth_test_support::testcore_path(),
-        None,
-        &std::env::temp_dir(),
-        &game.core_options,
-        game.settle_frames,
-    )
-    .unwrap()
-}
+use gth_test_support::{TempDir, games_dir, load_testcore, serial, testcore_game};
 
 fn config(dir: &Path, rewind_seconds: f64) -> OpenConfig {
     OpenConfig {
@@ -83,7 +33,15 @@ fn config(dir: &Path, rewind_seconds: f64) -> OpenConfig {
 
 /// The test core as `Native.open` would start it, split every `split_frames` frames.
 fn start(dir: &Path, split_frames: u64) -> Runtime {
-    Runtime::start(config(dir, 0.0), load(), game(), None, None, split_frames).unwrap()
+    Runtime::start(
+        config(dir, 0.0),
+        load_testcore(&testcore_game(), None),
+        testcore_game(),
+        None,
+        None,
+        split_frames,
+    )
+    .unwrap()
 }
 
 /// A target that records what it was shown: (width, height) of each present.
@@ -170,7 +128,7 @@ fn finished(events: &[Event]) -> Vec<PathBuf> {
 #[test]
 fn play_is_recorded_in_splits_that_each_replay() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("android-test");
     let mut runtime = start(&dir.0, 30);
     let presents = Arc::new(Mutex::new(Vec::new()));
     runtime.set_surface(Box::new(FakeTarget {
@@ -233,7 +191,7 @@ fn play_is_recorded_in_splits_that_each_replay() {
             "the template binds BUTTON_B to RetroPad A"
         );
         total += recording.meta.frames;
-        let mut replayer = Replayer::new(recording, load()).unwrap();
+        let mut replayer = Replayer::new(recording, load_testcore(&testcore_game(), None)).unwrap();
         replayer.run_to_end().unwrap();
     }
     assert_eq!(total, *frames);
@@ -266,7 +224,7 @@ fn play_is_recorded_in_splits_that_each_replay() {
 #[test]
 fn the_resume_state_carries_play_across_opens_and_is_refused_when_stale() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("android-test");
     let state = dir.0.join("states/testcore.resume");
     let meta = dir.0.join("states/testcore.resume.toml");
 
@@ -305,7 +263,7 @@ fn the_resume_state_carries_play_across_opens_and_is_refused_when_stale() {
         saved,
         "reopening and closing changes nothing"
     );
-    let mut fresh = load();
+    let mut fresh = load_testcore(&testcore_game(), None);
     assert_ne!(
         fresh.serialize().unwrap(),
         saved,
@@ -356,9 +314,16 @@ fn the_resume_state_carries_play_across_opens_and_is_refused_when_stale() {
 #[test]
 fn a_rewind_holds_the_recording_open_and_resume_goes_on_in_it() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let mut runtime =
-        Runtime::start(config(&dir.0, 0.5), load(), game(), None, None, 100_000).unwrap();
+    let dir = TempDir::new("android-test");
+    let mut runtime = Runtime::start(
+        config(&dir.0, 0.5),
+        load_testcore(&testcore_game(), None),
+        testcore_game(),
+        None,
+        None,
+        100_000,
+    )
+    .unwrap();
     runtime
         .input()
         .add(&dir.0.join("bindings"), 1, "Test Pad")
@@ -413,7 +378,7 @@ fn a_rewind_holds_the_recording_open_and_resume_goes_on_in_it() {
     drop(runtime);
     for recording_dir in [&dirs[0], &clip] {
         let recording = Recording::open(recording_dir).unwrap();
-        Replayer::new(recording, load())
+        Replayer::new(recording, load_testcore(&testcore_game(), None))
             .unwrap()
             .run_to_end()
             .unwrap();
@@ -428,9 +393,16 @@ fn a_rewind_holds_the_recording_open_and_resume_goes_on_in_it() {
 #[test]
 fn without_lives_the_pause_menu_rewinds_after_the_players_pause() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let mut runtime =
-        Runtime::start(config(&dir.0, 0.5), load(), game(), None, None, 100_000).unwrap();
+    let dir = TempDir::new("android-test");
+    let mut runtime = Runtime::start(
+        config(&dir.0, 0.5),
+        load_testcore(&testcore_game(), None),
+        testcore_game(),
+        None,
+        None,
+        100_000,
+    )
+    .unwrap();
     let presents = watch_frames(&runtime);
     let mut events = Vec::new();
     wait_for(&runtime, &mut events, |seen| {
@@ -478,7 +450,7 @@ fn without_lives_the_pause_menu_rewinds_after_the_players_pause() {
     assert_eq!(dirs.len(), 1, "{events:?}");
     let recording = Recording::open(&dirs[0]).unwrap();
     assert_eq!(recording.meta.rewind.len(), 1);
-    Replayer::new(recording, load())
+    Replayer::new(recording, load_testcore(&testcore_game(), None))
         .unwrap()
         .run_to_end()
         .unwrap();
@@ -488,7 +460,7 @@ fn without_lives_the_pause_menu_rewinds_after_the_players_pause() {
 #[test]
 fn with_rewind_off_the_rewind_button_says_so() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("android-test");
     let mut runtime = start(&dir.0, 100_000); // rewind_seconds 0
     runtime.resume();
     runtime.rewind();
@@ -513,10 +485,17 @@ fn with_rewind_off_the_rewind_button_says_so() {
 #[test]
 fn a_rewind_after_a_split_reaches_back_only_to_the_split() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("android-test");
     // Ten seconds of rewind, a split every 120 frames (2 s at the test core's 60 fps).
-    let mut runtime =
-        Runtime::start(config(&dir.0, 10.0), load(), game(), None, None, 120).unwrap();
+    let mut runtime = Runtime::start(
+        config(&dir.0, 10.0),
+        load_testcore(&testcore_game(), None),
+        testcore_game(),
+        None,
+        None,
+        120,
+    )
+    .unwrap();
     let presents = watch_frames(&runtime);
     runtime.resume();
     let mut events = Vec::new();
@@ -553,10 +532,13 @@ fn a_rewind_after_a_split_reaches_back_only_to_the_split() {
     );
     assert_eq!(Recording::open(&dirs[1]).unwrap().meta.rewind.len(), 1);
     for recording_dir in &dirs {
-        Replayer::new(Recording::open(recording_dir).unwrap(), load())
-            .unwrap()
-            .run_to_end()
-            .unwrap();
+        Replayer::new(
+            Recording::open(recording_dir).unwrap(),
+            load_testcore(&testcore_game(), None),
+        )
+        .unwrap()
+        .run_to_end()
+        .unwrap();
     }
 }
 
@@ -565,7 +547,7 @@ fn a_rewind_after_a_split_reaches_back_only_to_the_split() {
 #[test]
 fn a_panic_on_the_game_thread_is_reported_and_the_recording_is_kept() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("android-test");
     let mut runtime = start(&dir.0, 100_000);
     let presents = watch_frames(&runtime);
     runtime.resume();
@@ -599,7 +581,7 @@ fn a_panic_on_the_game_thread_is_reported_and_the_recording_is_kept() {
     assert_eq!(dirs.len(), 1, "{events:?}");
     let recording = Recording::open(&dirs[0]).unwrap();
     assert!(recording.meta.frames > 0);
-    let mut replayer = Replayer::new(recording, load()).unwrap();
+    let mut replayer = Replayer::new(recording, load_testcore(&testcore_game(), None)).unwrap();
     replayer.run_to_end().unwrap();
     assert!(dir.0.join("states/testcore.resume").exists());
 }

@@ -231,27 +231,10 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>, errors: &mut Vec<Error>) {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
+    use gth_test_support::TempDir;
+
     use super::*;
-
-    /// A fresh directory under the system temp dir, removed on drop.
-    pub(crate) struct TempDir(pub(crate) PathBuf);
-
-    impl TempDir {
-        pub(crate) fn new(name: &str) -> TempDir {
-            let path =
-                std::env::temp_dir().join(format!("gth-config-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&path);
-            std::fs::create_dir_all(&path).unwrap();
-            TempDir(path)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
 
     // SHA-1 of b"abc", the FIPS 180 test vector.
     const ABC: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
@@ -273,7 +256,7 @@ pub(crate) mod tests {
 
     #[test]
     fn finds_files_by_sha1_whatever_their_name() {
-        let dir = TempDir::new("find");
+        let dir = TempDir::new("config-find");
         std::fs::create_dir_all(dir.0.join("sub/deeper")).unwrap();
         std::fs::write(dir.0.join("other.bin"), b"abd").unwrap();
         std::fs::write(dir.0.join("sub/deeper/renamed.bin"), b"abc").unwrap();
@@ -300,7 +283,7 @@ pub(crate) mod tests {
     #[test]
     fn unreadable_files_and_directories_are_skipped() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = TempDir::new("find-unreadable");
+        let dir = TempDir::new("config-find-unreadable");
         std::fs::create_dir_all(dir.0.join("a-locked")).unwrap();
         std::fs::create_dir_all(dir.0.join("z")).unwrap();
         std::fs::write(dir.0.join("a-locked.bin"), b"abd").unwrap();
@@ -334,7 +317,7 @@ pub(crate) mod tests {
 
     #[test]
     fn bios_files_are_checked_by_name_and_hash() {
-        let dir = TempDir::new("bios");
+        let dir = TempDir::new("config-bios");
         let mut config = crate::GameConfig::parse(
             r#"
 core = "c"
@@ -370,7 +353,7 @@ episode = { terminate = "1" }
 
     #[test]
     fn parents_are_checked_next_to_the_content() {
-        let dir = TempDir::new("parents");
+        let dir = TempDir::new("config-parents");
         std::fs::create_dir_all(dir.0.join("arcade")).unwrap();
         let mut config = crate::GameConfig::parse(&crate::game::tests::full(), "full").unwrap();
         let content = dir.0.join("arcade/clone.zip");
@@ -392,7 +375,7 @@ episode = { terminate = "1" }
 
     #[test]
     fn a_clone_in_its_parents_archive_is_found_through_the_parent() {
-        let dir = TempDir::new("merged");
+        let dir = TempDir::new("config-merged");
         std::fs::create_dir_all(dir.0.join("arcade")).unwrap();
         let config = crate::GameConfig::parse(&crate::game::tests::merged(), "merged").unwrap();
         assert_eq!(config.find_content(&dir.0).unwrap(), None, "no parent");
@@ -422,7 +405,7 @@ episode = { terminate = "1" }
 
     #[test]
     fn finds_archives_by_name() {
-        let dir = TempDir::new("archive");
+        let dir = TempDir::new("config-archive");
         std::fs::create_dir_all(dir.0.join("arcade")).unwrap();
         std::fs::write(dir.0.join("arcade/set.zip"), b"zip").unwrap();
         let archive = FileSpec {
@@ -438,7 +421,7 @@ episode = { terminate = "1" }
 
     #[test]
     fn rom_dir_comes_from_the_env_then_the_config_file() {
-        let dir = TempDir::new("user");
+        let dir = TempDir::new("config-user");
         let config = dir.0.join("config.toml");
         assert_eq!(rom_dir_from(None, Some(&config)).unwrap(), None, "no file");
         assert_eq!(rom_dir_from(None, None).unwrap(), None);

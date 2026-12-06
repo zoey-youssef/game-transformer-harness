@@ -1,6 +1,6 @@
 [package]
 name = "gth-test-support"
-description = "Helpers shared by the workspace's tests: building the test core"
+description = "Helpers shared by the workspace's tests: the test core, the serial lock, the testcore game, temporary directories"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+gth-config = { path = "../gth-config" }
+gth-core = { path = "../gth-core" }
 serde_json = "1.0.154"
 
 [lints]

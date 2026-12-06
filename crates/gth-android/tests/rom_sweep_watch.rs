@@ -12,39 +12,10 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use gth_config::{GameConfig, RetroButton};
-use gth_core::Core;
 use gth_play::session::{Event, RecordSettings, RewindMode, Session, lost_a_life};
 use gth_record::{RecorderKind, RewindCause};
+use gth_test_support::{load_testcore, testcore_game_with};
 use watch::Watcher;
-
-/// The testcore game with these one-byte `le` variables of its system RAM (as
-/// gth-play's tests/rewind.rs makes them).
-fn game_with(vars: &[(&str, u32)]) -> GameConfig {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games/testcore/game.toml");
-    let text = std::fs::read_to_string(path).unwrap();
-    let vars: String = vars
-        .iter()
-        .map(|(name, offset)| {
-            format!(
-                "[ram.{name}]\nmemory = \"system_ram\"\noffset = {offset}\nsize = 1\n\
-                 encoding = \"le\"\n\n"
-            )
-        })
-        .collect();
-    let text = text.replace("[episode]", &format!("{vars}[episode]"));
-    GameConfig::parse(&text, "testcore").unwrap()
-}
-
-fn core(game: &GameConfig) -> Core {
-    Core::load(
-        gth_test_support::testcore_path(),
-        None,
-        &std::env::temp_dir(),
-        &game.core_options,
-        game.settle_frames,
-    )
-    .unwrap()
-}
 
 /// The frame of `Session`'s first automatic rewind over `masks` (recording, as the
 /// players do), and its rewind mode.
@@ -58,7 +29,13 @@ fn session_death(game: &GameConfig, masks: &[u16], out: &Path) -> (Option<u64>, 
         core_lock: None,
         rewind_frames: 45,
     };
-    let mut session = Session::new(core(game), game.clone(), "testcore", None, settings);
+    let mut session = Session::new(
+        load_testcore(game, None),
+        game.clone(),
+        "testcore",
+        None,
+        settings,
+    );
     let mode = session.rewind_mode();
     session.toggle_recording().unwrap();
     for &buttons in masks {
@@ -80,7 +57,7 @@ fn session_death(game: &GameConfig, masks: &[u16], out: &Path) -> (Option<u64>, 
 /// The first frame the sweep counts a death at over `masks`, and whether it would rewind
 /// automatically.
 fn sweep_death(game: &GameConfig, masks: &[u16], auto_rewind: bool) -> Option<u64> {
-    let mut core = core(game);
+    let mut core = load_testcore(game, None);
     let watcher = Watcher::new(game, auto_rewind);
     let mut before = watcher.read(&mut core);
     for (frame, &buttons) in (1..).zip(masks) {
@@ -126,7 +103,7 @@ fn the_sweep_counts_the_deaths_session_rewinds_on() {
     let out = std::env::temp_dir().join(format!("gth-rom-sweep-watch-{}", std::process::id()));
     let mut deaths = Vec::new();
     for (name, vars) in cases {
-        let game = game_with(vars);
+        let game = testcore_game_with(vars);
         let _ = std::fs::remove_dir_all(&out);
         std::fs::create_dir_all(&out).unwrap();
         let (want, mode) = session_death(&game, &masks, &PathBuf::from(&out));

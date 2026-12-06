@@ -6,70 +6,18 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 #[cfg(feature = "desktop")]
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use gth_config::{GameConfig, RetroButton};
-use gth_core::Core;
 use gth_play::game::GamePaths;
 use gth_play::session::{Event, RING_REWINDS, RecordSettings, RewindMode, SNAPSHOT_EVERY, Session};
 use gth_record::{BranchMeta, RecorderKind, Recording, Replayer, RewindCause, RewindMeta};
-
-/// One core per process: the tests take turns.
-static SERIAL: Mutex<()> = Mutex::new(());
-
-fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// A fresh temporary directory, removed on drop.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> TempDir {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("gth-play-rewind-{}-{n}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        TempDir(path)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// Read at run time, as in tests/testcore.rs.
-fn games_dir() -> PathBuf {
-    let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo test sets it");
-    Path::new(&manifest).join("../../games")
-}
+use gth_test_support::{TempDir, games_dir, load_testcore, serial, testcore_game_with};
 
 /// The testcore game, with its lives byte as `lives` when `lives`.
 fn game(lives: bool) -> GameConfig {
-    let game = game_with(if lives { &[("lives", 8)] } else { &[] });
+    let game = testcore_game_with(if lives { &[("lives", 8)] } else { &[] });
     assert_eq!(game.ram.contains_key("lives"), lives);
     game
-}
-
-/// The testcore game with these one-byte `le` variables of its system RAM.
-fn game_with(vars: &[(&str, u32)]) -> GameConfig {
-    let path = games_dir().join("testcore/game.toml");
-    let text = std::fs::read_to_string(&path).unwrap();
-    let vars: String = vars
-        .iter()
-        .map(|(name, offset)| {
-            format!(
-                "[ram.{name}]\nmemory = \"system_ram\"\noffset = {offset}\nsize = 1\n\
-                 encoding = \"le\"\n\n"
-            )
-        })
-        .collect();
-    let text = text.replace("[episode]", &format!("{vars}[episode]"));
-    GameConfig::parse(&text, "testcore").unwrap()
 }
 
 fn session(out: &Path, rewind_frames: u64, lives: bool) -> Session {
@@ -77,14 +25,7 @@ fn session(out: &Path, rewind_frames: u64, lives: bool) -> Session {
 }
 
 fn session_of(out: &Path, rewind_frames: u64, game: GameConfig) -> Session {
-    let core = Core::load(
-        gth_test_support::testcore_path(),
-        None,
-        &std::env::temp_dir(),
-        &game.core_options,
-        game.settle_frames,
-    )
-    .unwrap();
+    let core = load_testcore(&game, None);
     let settings = RecordSettings {
         dir: out.to_owned(),
         recorder: RecorderKind::Human,
@@ -159,14 +100,7 @@ fn verify(dir: &Path) -> u64 {
 /// `lives` before the first and after the last frame of a recording's replay.
 fn lives_at_ends(dir: &Path) -> (i64, i64) {
     let recording = Recording::open(dir).unwrap();
-    let core = Core::load(
-        gth_test_support::testcore_path(),
-        None,
-        &std::env::temp_dir(),
-        &recording.game.core_options,
-        recording.game.settle_frames,
-    )
-    .unwrap();
+    let core = load_testcore(&recording.game, None);
     let mut replayer = Replayer::new(recording, core).unwrap();
     let first = replayer.read_ram_vars().unwrap()["lives"];
     replayer.run_to_end().unwrap();
@@ -176,7 +110,7 @@ fn lives_at_ends(dir: &Path) -> (i64, i64) {
 #[test]
 fn a_lives_drop_rewinds_and_its_clip_replays_to_the_death() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let mut session = session(&out.0, 45, true);
     assert_eq!(session.rewind_mode(), RewindMode::Auto);
     assert!(matches!(
@@ -242,28 +176,14 @@ fn a_lives_drop_rewinds_and_its_clip_replays_to_the_death() {
     assert_eq!(lives_at_ends(&clip), (1, 0), "the clip ends on the death");
 
     // Its start state is the main recording's, replayed to the branch frame.
-    let core = Core::load(
-        gth_test_support::testcore_path(),
-        None,
-        &std::env::temp_dir(),
-        &recording.game.core_options,
-        recording.game.settle_frames,
-    )
-    .unwrap();
+    let core = load_testcore(&recording.game, None);
     let mut replayer = Replayer::new(recording, core).unwrap();
     for _ in 0..62 {
         replayer.run_frame().unwrap();
     }
     let ram = replayer.read_ram_vars().unwrap();
     drop(replayer);
-    let mut core = Core::load(
-        gth_test_support::testcore_path(),
-        None,
-        &std::env::temp_dir(),
-        &clip_recording.game.core_options,
-        clip_recording.game.settle_frames,
-    )
-    .unwrap();
+    let mut core = load_testcore(&clip_recording.game, None);
     core.unserialize(&clip_recording.start_state).unwrap();
     assert_eq!(core.read_ram_vars(&clip_recording.game.ram).unwrap(), ram);
 }
@@ -274,7 +194,7 @@ fn a_lives_drop_rewinds_and_its_clip_replays_to_the_death() {
 #[test]
 fn a_drop_of_more_than_one_life_does_not_rewind() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let mut session = session(&out.0, 45, true);
     session.toggle_recording().unwrap();
     // 255 lives, then the wrap to 0: no rewind.
@@ -294,8 +214,12 @@ fn a_drop_of_more_than_one_life_does_not_rewind() {
 #[test]
 fn a_life_lost_outside_play_does_not_rewind() {
     let _serial = serial();
-    let out = TempDir::new();
-    let mut session = session_of(&out.0, 45, game_with(&[("lives", 8), ("playing", 3)]));
+    let out = TempDir::new("play-rewind");
+    let mut session = session_of(
+        &out.0,
+        45,
+        testcore_game_with(&[("lives", 8), ("playing", 3)]),
+    );
     assert_eq!(session.rewind_mode(), RewindMode::Auto);
     session.toggle_recording().unwrap();
     // Two lives and one lost with `playing` 0: no rewind.
@@ -315,7 +239,7 @@ fn a_life_lost_outside_play_does_not_rewind() {
 #[test]
 fn the_hotkey_rewinds_a_game_without_lives_and_the_cli_verifies_it() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let mut session = session(&out.0, 45, false);
     assert!(matches!(session.rewind_mode(), RewindMode::ManualOnly(why) if why.contains("lives")));
     assert!(session.rewind().unwrap_err().contains("not recording"));
@@ -358,7 +282,7 @@ fn the_hotkey_rewinds_a_game_without_lives_and_the_cli_verifies_it() {
 #[test]
 fn a_rewind_stops_at_the_recording_start() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let mut session = session(&out.0, 45, true);
     session.toggle_recording().unwrap();
     let main = recording_dir(&session);
@@ -383,7 +307,7 @@ fn a_rewind_stops_at_the_recording_start() {
 #[test]
 fn a_second_death_inside_the_window_rewinds_past_the_first_branch() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let mut session = session(&out.0, 45, true);
     session.toggle_recording().unwrap();
     let main = recording_dir(&session);
@@ -456,7 +380,7 @@ fn a_second_death_inside_the_window_rewinds_past_the_first_branch() {
 #[test]
 fn a_death_just_past_the_window_rewinds_to_frame_one_from_the_start_state() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let rewind = 45;
     let mut session = session(&out.0, rewind, true);
     session.toggle_recording().unwrap();
@@ -488,7 +412,7 @@ fn a_death_just_past_the_window_rewinds_to_frame_one_from_the_start_state() {
 #[test]
 fn rewinds_stop_at_the_oldest_savestate_in_the_ring() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let rewind = 40;
     let mut session = session(&out.0, rewind, false);
     session.toggle_recording().unwrap();
@@ -530,7 +454,7 @@ fn rewinds_stop_at_the_oldest_savestate_in_the_ring() {
 #[test]
 fn a_recording_finished_at_the_oldest_reachable_frame_verifies() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let mut session = session(&out.0, 40, false);
     session.toggle_recording().unwrap();
     let main = recording_dir(&session);
@@ -548,7 +472,7 @@ fn a_recording_finished_at_the_oldest_reachable_frame_verifies() {
 #[test]
 fn a_failed_automatic_rewind_warns_and_play_goes_on() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-rewind");
     let mut session = session(&out.0, 45, true);
     session.toggle_recording().unwrap();
     let main = recording_dir(&session);

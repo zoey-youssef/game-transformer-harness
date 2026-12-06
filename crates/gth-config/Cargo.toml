@@ -23,3 +23,6 @@ sha1 = "0.11.0"
 sha2 = "0.11.1"
 thiserror = "2.0.21"
 toml = "1.2.3"
+
+[dev-dependencies]
+gth-test-support = { path = "../gth-test-support" }

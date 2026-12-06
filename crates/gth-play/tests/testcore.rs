@@ -5,68 +5,17 @@
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use gth_config::{CoreLock, CoresLock, GameConfig, RetroButton};
-use gth_core::Core;
+use gth_config::{CoreLock, CoresLock, RetroButton};
 use gth_play::session::{Event, RecordSettings, Session};
 use gth_play::{latency, smoke};
 use gth_record::{RecorderKind, Recording, Replayer};
-
-/// One core per process: the tests take turns.
-static SERIAL: Mutex<()> = Mutex::new(());
-
-fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// A fresh temporary directory, removed on drop.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> TempDir {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("gth-play-test-{}-{n}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        TempDir(path)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// The package's directory, read at run time (a stale `env!` from another worktree's build
-/// would point elsewhere: docs/testing.md).
-fn games_dir() -> PathBuf {
-    let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo test sets it");
-    Path::new(&manifest).join("../../games")
-}
-
-fn game() -> GameConfig {
-    gth_play::game::load_config(&games_dir(), "testcore").unwrap()
-}
-
-fn load() -> Core {
-    Core::load(
-        gth_test_support::testcore_path(),
-        None,
-        &std::env::temp_dir(),
-        &game().core_options,
-        game().settle_frames,
-    )
-    .unwrap()
-}
+use gth_test_support::{TempDir, games_dir, load_testcore, serial, testcore_game};
 
 #[test]
 fn headless_smoke_replays_without_desync() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-test");
     // Through the gth-play binary (feature `desktop`), else the library.
     #[cfg(feature = "desktop")]
     let dir = {
@@ -122,7 +71,7 @@ fn headless_smoke_replays_without_desync() {
         "all 8 directions and neutral: {directions:?}"
     );
 
-    let mut replayer = Replayer::new(recording, load()).unwrap();
+    let mut replayer = Replayer::new(recording, load_testcore(&testcore_game(), None)).unwrap();
     assert_eq!(replayer.run_to_end().unwrap(), u64::from(smoke::FRAMES));
 
     // `--verify` does the same from the command line.
@@ -175,7 +124,7 @@ fn tamper(dir: &Path, frame: usize) {
 #[test]
 fn gth_verify_rerecords_the_smoke_with_the_same_inputs() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-test");
     let dir = smoke::run(
         gth_test_support::testcore_path(),
         &games_dir(),
@@ -290,13 +239,19 @@ fn session(out: &Path, core_lock: Option<CoreLock>) -> Session {
         core_lock,
         rewind_frames: 0,
     };
-    Session::new(load(), game(), "testcore", None, settings)
+    Session::new(
+        load_testcore(&testcore_game(), None),
+        testcore_game(),
+        "testcore",
+        None,
+        settings,
+    )
 }
 
 #[test]
 fn sessions_in_one_process_never_reuse_a_recording_name() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-test");
     // Two sessions one after the other, as the Android app closes a game and opens it
     // again: their first recordings start well within one second, so only the number
     // tells them apart.
@@ -317,7 +272,7 @@ fn sessions_in_one_process_never_reuse_a_recording_name() {
 #[test]
 fn session_hotkeys_keep_recordings_whole() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-test");
     let mut session = session(&out.0, None);
     let a = RetroButton::A.bit();
 
@@ -374,7 +329,11 @@ fn session_hotkeys_keep_recordings_whole() {
 
     drop(session);
     for dir in [first, second] {
-        let mut replayer = Replayer::new(Recording::open(&dir).unwrap(), load()).unwrap();
+        let mut replayer = Replayer::new(
+            Recording::open(&dir).unwrap(),
+            load_testcore(&testcore_game(), None),
+        )
+        .unwrap();
         replayer.run_to_end().unwrap();
     }
 }
@@ -421,12 +380,15 @@ fn record_one(out: &Path, core_lock: Option<CoreLock>) -> Option<toml::Table> {
 #[test]
 fn recordings_keep_the_pin_of_a_pinned_core() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-test");
     let lock_path = write_lock(&out.0, gth_test_support::testcore_path());
-    let pinned =
-        gth_play::game::pinned_core(&lock_path, &game(), gth_test_support::testcore_path())
-            .unwrap()
-            .expect("the test core is the build the lock pins");
+    let pinned = gth_play::game::pinned_core(
+        &lock_path,
+        &testcore_game(),
+        gth_test_support::testcore_path(),
+    )
+    .unwrap()
+    .expect("the test core is the build the lock pins");
     let lock = record_one(&out.0.join("pinned"), Some(pinned)).expect("[core.lock]");
     assert_eq!(
         lock["commit"].as_str(),
@@ -442,12 +404,12 @@ fn recordings_keep_the_pin_of_a_pinned_core() {
     let mut bytes = std::fs::read(gth_test_support::testcore_path()).unwrap();
     bytes.push(0);
     std::fs::write(&other, bytes).unwrap();
-    let unpinned = gth_play::game::pinned_core(&lock_path, &game(), &other).unwrap();
+    let unpinned = gth_play::game::pinned_core(&lock_path, &testcore_game(), &other).unwrap();
     assert_eq!(unpinned, None);
     assert_eq!(record_one(&out.0.join("unpinned"), unpinned), None);
 
     // So is a core the lock doesn't name.
-    let mut renamed = game();
+    let mut renamed = testcore_game();
     renamed.core = "fbneo".into();
     let path = gth_test_support::testcore_path();
     assert_eq!(
@@ -455,7 +417,7 @@ fn recordings_keep_the_pin_of_a_pinned_core() {
         Ok(None)
     );
     // The lock is named by the caller, so a missing one is an error, not "unpinned".
-    let error = gth_play::game::pinned_core(&out.0.join("missing.lock"), &game(), path);
+    let error = gth_play::game::pinned_core(&out.0.join("missing.lock"), &testcore_game(), path);
     assert!(error.unwrap_err().contains("missing.lock"));
 
     // And playing needs one (and a rewind length): the binary (feature `desktop`) refuses
@@ -510,7 +472,7 @@ fn recordings_keep_the_pin_of_a_pinned_core() {
 #[test]
 fn testcore_shows_a_press_on_its_own_frame() {
     let _serial = serial();
-    let mut core = load();
+    let mut core = load_testcore(&testcore_game(), None);
     core.run_frames(5, 0);
     let state = core.serialize().unwrap();
     for button in [RetroButton::A, RetroButton::Start, RetroButton::Up] {
@@ -532,7 +494,7 @@ fn testcore_shows_a_press_on_its_own_frame() {
 #[cfg(feature = "desktop")]
 #[test]
 fn a_rewind_length_past_the_cap_is_refused() {
-    let out = TempDir::new();
+    let out = TempDir::new("play-test");
     let output = Command::new(env!("CARGO_BIN_EXE_gth-play"))
         .args(["testcore", "--games-dir"])
         .arg(games_dir())
@@ -562,13 +524,13 @@ fn a_rewind_length_past_the_cap_is_refused() {
 #[test]
 fn a_recording_from_the_reset_starts_where_an_episode_does() {
     let _serial = serial();
-    let out = TempDir::new();
+    let out = TempDir::new("play-test");
     let mut session = session(&out.0, None);
     for _ in 0..10 {
         session.run_frame(RetroButton::A.bit()).unwrap();
     }
     assert_eq!(
-        gth_play::game::reset_state(&game(), "testcore", &out.0).unwrap(),
+        gth_play::game::reset_state(&testcore_game(), "testcore", &out.0).unwrap(),
         None,
         "a script reset reads no state"
     );
@@ -591,14 +553,14 @@ fn a_recording_from_the_reset_starts_where_an_episode_does() {
     session.close().unwrap();
     drop(session);
 
-    let mut fresh = load();
+    let mut fresh = load_testcore(&testcore_game(), None);
     fresh.reset();
-    fresh.run_inputs(&game().reset_inputs().unwrap());
+    fresh.run_inputs(&testcore_game().reset_inputs().unwrap());
     let expected = fresh.serialize().unwrap();
     drop(fresh);
     let recording = Recording::open(&dir).unwrap();
     assert_eq!(recording.start_state, expected);
     assert_eq!(recording.meta.frames, 5);
-    let mut replayer = Replayer::new(recording, load()).unwrap();
+    let mut replayer = Replayer::new(recording, load_testcore(&testcore_game(), None)).unwrap();
     assert_eq!(replayer.run_to_end().unwrap(), 5);
 }

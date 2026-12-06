@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use gth_datasets::example::{Feature, encode_example};
 use gth_datasets::tfrecord::encode_record;
 use gth_datasets::{Error, read_rlu_slice};
+use gth_test_support::TempDir;
 
 const H: usize = 6;
 const W: usize = 5;
@@ -105,12 +106,6 @@ fn n(count: u64) -> NonZeroU64 {
     NonZeroU64::new(count).unwrap()
 }
 
-fn tempdir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("gth-datasets-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 fn format_reason(error: Error) -> String {
     match error {
         Error::Format { reason, .. } => reason,
@@ -120,7 +115,7 @@ fn format_reason(error: Error) -> String {
 
 #[test]
 fn reads_a_slice_across_episodes_gzipped_or_not() {
-    let dir = tempdir("slice");
+    let dir = TempDir::new("datasets-slice");
     let episodes = three_episodes();
     let records: Vec<Vec<u8>> = episodes.iter().map(example).collect();
     for gzip in [true, false] {
@@ -159,12 +154,11 @@ fn reads_a_slice_across_episodes_gzipped_or_not() {
         let one = read_rlu_slice(&path, 11, n(1)).unwrap();
         assert_eq!((one.len(), one[0].offset, one[0].first), (1, 3, 8));
     }
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn stops_reading_at_the_slices_end() {
-    let dir = tempdir("stop");
+    let dir = TempDir::new("datasets-stop");
     let episodes = three_episodes();
     let mut records: Vec<Vec<u8>> = episodes.iter().map(example).collect();
     // A record after the slice that isn't an Example, and a truncated tail: never read.
@@ -176,12 +170,11 @@ fn stops_reading_at_the_slices_end() {
     assert_eq!(read_rlu_slice(&path, 0, n(12)).unwrap().len(), 3);
     let reason = format_reason(read_rlu_slice(&path, 0, n(13)).unwrap_err());
     assert!(reason.starts_with("record 3:"), "{reason}");
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn refuses_a_slice_past_the_file() {
-    let dir = tempdir("past");
+    let dir = TempDir::new("datasets-past");
     let records: Vec<Vec<u8>> = three_episodes().iter().map(example).collect();
     let path = write(&dir, "f", &records, true);
     let reason = format_reason(read_rlu_slice(&path, 10, n(3)).unwrap_err());
@@ -189,12 +182,11 @@ fn refuses_a_slice_past_the_file() {
         reason,
         "the slice ends at step 13, past the file's 12 steps"
     );
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn refuses_corrupt_and_truncated_records() {
-    let dir = tempdir("corrupt");
+    let dir = TempDir::new("datasets-corrupt");
     let records: Vec<Vec<u8>> = three_episodes().iter().map(example).collect();
     let path = write(&dir, "f", &records, false);
     let good = std::fs::read(&path).unwrap();
@@ -238,12 +230,11 @@ fn refuses_corrupt_and_truncated_records() {
         );
     }
     assert!(gzip_errors > 0);
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn refuses_records_that_dont_fit_the_format() {
-    let dir = tempdir("format");
+    let dir = TempDir::new("datasets-format");
     let check = |e: Episode, edit: &dyn Fn(&Episode) -> Vec<u8>, expect: &str| {
         let path = write(&dir, "f", &[edit(&e)], true);
         let steps = e.pngs.len() as u64;
@@ -300,5 +291,4 @@ fn refuses_records_that_dont_fit_the_format() {
         &float_actions,
         "\"actions\" isn't int64",
     );
-    std::fs::remove_dir_all(dir).unwrap();
 }

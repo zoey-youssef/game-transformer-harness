@@ -5,20 +5,13 @@ use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use gth_core::{Core, Error};
 use gth_libretro_sys::*;
+use gth_test_support::{TempDir, serial};
 
 const WIDTH: usize = 320;
 const HEIGHT: usize = 240;
-
-/// One core per process: the tests take turns.
-static SERIAL: Mutex<()> = Mutex::new(());
-
-fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 fn load(content: Option<&Path>) -> Core {
     load_with(content, &[]).expect("load the test core")
@@ -745,7 +738,7 @@ fn script(text: &str) -> gth_config::SearchScript {
 fn ram_search_finds_the_bcd_score_from_a_scripted_session() {
     use gth_config::{Location, MemoryId};
     let _serial = serial();
-    let dir = tempdir("ramsearch-score");
+    let dir = TempDir::new("ramsearch-score");
     let content = dir.join("seed.gthc");
     std::fs::write(&content, b"seed").unwrap();
     // With content the PRNG changes RAM bytes 4..8 every frame, which `equal` drops.
@@ -796,14 +789,12 @@ value = 157
         let values = search.watch(&mut core, &[(A, 3)], 1).unwrap();
         assert_eq!(values, [[Some(158)], [Some(159)], [Some(160)]]);
     }
-    drop(core);
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn ram_search_steps_without_expect_drop_bcd_that_stops_decoding() {
     let _serial = serial();
-    let dir = tempdir("ramsearch-rebase");
+    let dir = TempDir::new("ramsearch-rebase");
     let content = dir.join("seed.gthc");
     std::fs::write(&content, b"seed").unwrap();
     let mut core = load(Some(&content));
@@ -823,15 +814,13 @@ frames = 30
         counts[2],
         "every candidate decodes"
     );
-    drop(core);
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn ram_search_narrows_on_savestate_pairs() {
     use gth_config::{Location, MemoryId};
     let _serial = serial();
-    let dir = tempdir("ramsearch-states");
+    let dir = TempDir::new("ramsearch-states");
     let mut core = load(None);
     core.run_frames(3, A);
     std::fs::write(dir.join("after.state"), core.serialize().unwrap()).unwrap();
@@ -866,8 +855,6 @@ value = 3
         .expect("a missing savestate fails");
     assert!(matches!(error, Error::RamSearch { .. }), "{error}");
     assert!(error.to_string().contains("missing.state"), "{error}");
-    drop(core);
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -901,14 +888,6 @@ fn ram_search_needs_the_memory() {
         (search.watch(&mut core, &[(A, frames)], search.len())).expect_err("too many values");
     assert!(error.to_string().contains("values"), "{error}");
     assert_eq!(core.frames_run(), 0);
-}
-
-/// A new, empty directory under the system's temporary directory, unique to this process.
-fn tempdir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("gth-core-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 #[test]

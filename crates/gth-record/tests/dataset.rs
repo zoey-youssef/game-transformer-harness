@@ -2,30 +2,10 @@
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::Path;
 
 use gth_record::{DatasetMeta, DatasetSamples, ShardMeta, write_dataset};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> TempDir {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("gth-dataset-test-{}-{n}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        TempDir(path)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use gth_test_support::TempDir;
 
 fn members(path: &Path) -> BTreeMap<String, Vec<u8>> {
     let data = std::fs::read(path).unwrap();
@@ -95,7 +75,7 @@ fn chunk(n: u32) -> NonZeroU32 {
 
 #[test]
 fn a_dataset_shard_holds_the_arrays_in_chunks() {
-    let dir = TempDir::new();
+    let dir = TempDir::new("dataset-test");
     let out = dir.0.join("d.npz");
     let meta = DatasetMeta::from_json(META, &out).unwrap();
     let arrays = Arrays::new(5);
@@ -138,7 +118,7 @@ type Change = fn(&mut Arrays);
 
 #[test]
 fn bad_arrays_and_meta_leave_no_shard() {
-    let dir = TempDir::new();
+    let dir = TempDir::new("dataset-test");
     let out = dir.0.join("d.npz");
     let meta = DatasetMeta::from_json(META, &out).unwrap();
     let harness = BTreeMap::new();

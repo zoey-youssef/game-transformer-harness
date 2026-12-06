@@ -655,6 +655,7 @@ dependencies = [
  "crc32fast",
  "flate2",
  "gth-libretro-sys",
+ "gth-test-support",
  "md-5",
  "rawzip",
  "serde",
@@ -682,6 +683,7 @@ name = "gth-datasets"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "gth-test-support",
  "png",
  "thiserror 2.0.21",
 ]
@@ -765,6 +767,8 @@ dependencies = [
 name = "gth-test-support"
 version = "0.1.0"
 dependencies = [
+ "gth-config",
+ "gth-core",
  "serde_json",
 ]
 

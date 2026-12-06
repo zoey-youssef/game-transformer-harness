@@ -2,19 +2,12 @@
 //! is buffered after each frame and drawn in the next, as Psikyo's lists are.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use gth_config::SpriteHw;
 use gth_core::Core;
 use gth_libretro_sys::*;
 use gth_sprites::{Error, MaskCodes, Sprite, SpriteStream, VISIBLE};
-
-/// One core per process: the tests take turns.
-static SERIAL: Mutex<()> = Mutex::new(());
-
-fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-}
+use gth_test_support::serial;
 
 fn load(sprites: &str) -> Core {
     let options = BTreeMap::from([("gth_testcore_sprites".to_owned(), sprites.to_owned())]);

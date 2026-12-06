@@ -39,8 +39,8 @@ ranges (docs/libretro.md, "Test core").
   the test fails (a fixture or `try`/`finally`). A leaked core makes every later load fail
   with "another core is loaded". Rust test binaries are separate processes, but the tests in
   one binary run on parallel threads of one process, so each core-loading test first takes
-  the file's `SERIAL` mutex (`let _serial = serial();`, as in `crates/gth-core/tests/testcore.rs`)
-  and drops its `Core` before releasing it. `gtharness.shards.export_shards` loads its cores
+  `gth_test_support::serial()` (`let _serial = serial();`, below) and drops its `Core` before
+  releasing it. `gtharness.shards.export_shards` loads its cores
   in spawned processes, so it holds none in pytest's; its test hook
   `GTHARNESS_TEST_EXIT_IN_EXPORT` (a recording name) makes that recording's worker die, as a
   crashing core would.
@@ -49,6 +49,25 @@ ranges (docs/libretro.md, "Test core").
   pytest runs (docs/libretro.md, "Loading the test core in tests").
 - `maturin develop` builds debug, so pytest timings are debug numbers. Measure speed after
   `maturin develop --release`, and don't assert timings in tests.
+
+## Shared Rust test helpers
+
+Rust tests share their scaffolding through `crates/gth-test-support` (a dev-dependency only),
+rather than each test file keeping a copy:
+
+| Helper | What it gives |
+|---|---|
+| `testcore_path()` | The built test core's library (docs/libretro.md, "Loading the test core in tests") |
+| `serial()` | The process-wide lock core-loading tests hold while their core lives (one core per process) |
+| `load_testcore(&game, content)` | The test core loaded as `game`, with `content` (or `None`) and the temporary directory as system directory |
+| `testcore_game()`, `testcore_game_with(&[("lives", 8)])` | `games/testcore/game.toml`, optionally with one-byte `le` variables of system RAM added (name, offset) |
+| `games_dir()` | The repo's `games/`, found from `CARGO_MANIFEST_DIR` at run time, never with `env!` (a stale path when worktrees share a `CARGO_TARGET_DIR`) |
+| `TempDir::new("<crate>-<what>")` | A fresh directory `gth-<name>-<pid>-<n>` under the temporary directory, removed on drop; it derefs to its `Path` |
+
+Unit tests use them too (`gth-config`'s use `TempDir`), since a dev-dependency cycle is fine
+for cargo. A test that loads the core with its own options, or checks how loading fails,
+calls `Core::load` with `testcore_path()` itself (as `gth-core`'s and `gth-sprites`' tests
+do). Add a helper here once a second test file needs it.
 
 ## Parallel test processes
 

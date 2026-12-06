@@ -483,7 +483,7 @@ mod tests {
     use std::io::Write;
 
     use super::*;
-    use crate::roms::tests::TempDir;
+    use gth_test_support::TempDir;
 
     /// `len` pseudo-random bytes (xorshift64): stand-ins for ROM data.
     fn random(seed: u64, len: usize) -> Vec<u8> {
@@ -575,7 +575,7 @@ mod tests {
 
     #[test]
     fn an_md5_is_checked_and_reported_when_given() {
-        let dir = TempDir::new("audit-md5");
+        let dir = TempDir::new("config-audit-md5");
         let roms = dir.0.join("roms");
         std::fs::create_dir_all(&roms).unwrap();
         let game = random(3, 2048);
@@ -617,7 +617,7 @@ mod tests {
 
     #[test]
     fn plain_files_are_ok_bad_or_missing() {
-        let dir = TempDir::new("audit-plain");
+        let dir = TempDir::new("config-audit-plain");
         let (roms, system) = (dir.0.join("roms"), dir.0.join("system"));
         std::fs::create_dir_all(roms.join("sub")).unwrap();
         let (game, bios) = (random(1, 4000), random(2, 300));
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn archive_members_are_checked_by_hash_then_by_name() {
-        let dir = TempDir::new("audit-archive");
+        let dir = TempDir::new("config-audit-archive");
         let roms = dir.0.join("roms");
         std::fs::create_dir_all(&roms).unwrap();
         let data: Vec<Vec<u8>> = (10..16).map(|seed| random(seed, 5000)).collect();
@@ -750,7 +750,7 @@ mod tests {
 
     #[test]
     fn members_match_swapped_or_shared_entries() {
-        let dir = TempDir::new("audit-swapped");
+        let dir = TempDir::new("config-audit-swapped");
         let roms = dir.0.join("roms");
         std::fs::create_dir_all(&roms).unwrap();
         let (a, b) = (random(40, 700), random(41, 700));
@@ -785,7 +785,7 @@ mod tests {
     #[test]
     fn an_unreadable_file_doesnt_stop_the_audit() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = TempDir::new("audit-unreadable");
+        let dir = TempDir::new("config-audit-unreadable");
         let roms = dir.0.join("roms");
         std::fs::create_dir_all(&roms).unwrap();
         let game = random(50, 100);
@@ -815,7 +815,7 @@ mod tests {
 
     #[test]
     fn a_merged_clone_is_audited_inside_its_parent() {
-        let dir = TempDir::new("audit-merged");
+        let dir = TempDir::new("config-audit-merged");
         let (roms, system) = (dir.0.join("roms"), dir.0.join("system"));
         std::fs::create_dir_all(roms.join("arcade")).unwrap();
         std::fs::create_dir_all(system.join("fbneo")).unwrap();
@@ -914,7 +914,7 @@ mod tests {
 
     #[test]
     fn split_parents_are_checked_beside_the_content() {
-        let dir = TempDir::new("audit-split");
+        let dir = TempDir::new("config-audit-split");
         let roms = dir.0.join("roms");
         std::fs::create_dir_all(roms.join("arcade")).unwrap();
         let data = random(30, 100);
@@ -944,7 +944,7 @@ mod tests {
 
     #[test]
     fn the_audit_serializes_to_json() {
-        let dir = TempDir::new("audit-json");
+        let dir = TempDir::new("config-audit-json");
         let game_toml = config(&format!("file = \"g.bin\"\n{}", plain(b"abc")), "");
         let json = game_toml.audit(&dir.0, &dir.0).unwrap().to_json();
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();

@@ -5,63 +5,19 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use gth_config::{GameConfig, MemoryId, RetroButton};
 use gth_core::Core;
 use gth_record::{
     Error, FORMAT_VERSION, Recorder, RecorderKind, Recording, RecordingInfo, Replayer,
 };
-
-/// One core per process: the tests take turns.
-static SERIAL: Mutex<()> = Mutex::new(());
-
-fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// A fresh temporary directory, removed on drop.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> TempDir {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("gth-record-test-{}-{n}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        TempDir(path)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn game() -> GameConfig {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games/testcore/game.toml");
-    GameConfig::load(&path).unwrap()
-}
+use gth_test_support::{TempDir, load_testcore, serial, testcore_game};
 
 /// Writes content (it seeds the test core's PRNG, so RAM changes every frame) into `dir`.
 fn content(dir: &Path) -> PathBuf {
     let path = dir.join("testcore.gthc");
     std::fs::write(&path, b"gth-record test content\n").unwrap();
     path
-}
-
-fn load(game: &GameConfig, content: &Path) -> Core {
-    Core::load(
-        gth_test_support::testcore_path(),
-        Some(content),
-        &std::env::temp_dir(),
-        &game.core_options,
-        game.settle_frames,
-    )
-    .unwrap()
 }
 
 fn info(checks_every: u32) -> RecordingInfo {
@@ -91,7 +47,7 @@ impl Rng {
 /// Records `frames` frames of random buttons, in steps of 1 to 6 frames, from the game's
 /// start (its reset script); returns the recording's directory and the final RAM.
 fn record(dir: &Path, frames: u64, checks_every: u32, rng: &mut Rng) -> (PathBuf, Vec<u8>) {
-    record_game(&game(), dir, frames, checks_every, rng)
+    record_game(&testcore_game(), dir, frames, checks_every, rng)
 }
 
 /// [`record`] with `game` in place of the testcore game.
@@ -102,7 +58,7 @@ fn record_game(
     checks_every: u32,
     rng: &mut Rng,
 ) -> (PathBuf, Vec<u8>) {
-    let mut core = load(game, &content(dir));
+    let mut core = load_testcore(game, Some(&content(dir)));
     core.run_inputs(&game.reset_inputs().unwrap());
     let path = dir.join("rec.gthrec");
     let mut recorder = Recorder::create(
@@ -125,14 +81,14 @@ fn record_game(
 }
 
 fn replay(path: &Path, content: &Path) -> gth_record::Result<Replayer> {
-    let game = game();
-    Replayer::new(Recording::open(path)?, load(&game, content))
+    let game = testcore_game();
+    Replayer::new(Recording::open(path)?, load_testcore(&game, Some(content)))
 }
 
 #[test]
 fn five_thousand_random_frames_replay_without_desync() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let (path, ram) = record(&dir.0, 5000, 60, &mut Rng(1));
     let recording = Recording::open(&path).unwrap();
     assert_eq!(recording.meta.frames, 5000);
@@ -159,8 +115,8 @@ fn five_thousand_random_frames_replay_without_desync() {
     assert_eq!(replayer.run_to_end().unwrap(), 5000);
     drop(replayer);
     // The replay ends in the recorded state, not just one that hashes the same at checks.
-    let game = game();
-    let mut core = load(&game, &content(&dir.0));
+    let game = testcore_game();
+    let mut core = load_testcore(&game, Some(&content(&dir.0)));
     let recording = Recording::open(&path).unwrap();
     core.unserialize(&recording.start_state).unwrap();
     for input in &recording.inputs {
@@ -172,7 +128,7 @@ fn five_thousand_random_frames_replay_without_desync() {
 #[test]
 fn run_to_stops_at_a_frame_inside_a_step_with_its_memory() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let (path, _) = record(&dir.0, 300, 60, &mut Rng(2));
     let mut replayer = replay(&path, &content(&dir.0)).unwrap();
     assert_eq!(replayer.run_to(123).unwrap(), 123);
@@ -180,8 +136,8 @@ fn run_to_stops_at_a_frame_inside_a_step_with_its_memory() {
     assert_eq!(replayer.run_to(100).unwrap(), 123, "never runs backwards");
     assert_eq!(replayer.run_to(10_000).unwrap(), 300, "stops at the end");
     drop(replayer);
-    let game = game();
-    let mut core = load(&game, &content(&dir.0));
+    let game = testcore_game();
+    let mut core = load_testcore(&game, Some(&content(&dir.0)));
     let recording = Recording::open(&path).unwrap();
     core.unserialize(&recording.start_state).unwrap();
     for input in &recording.inputs[..123] {
@@ -193,9 +149,9 @@ fn run_to_stops_at_a_frame_inside_a_step_with_its_memory() {
 #[test]
 fn a_sticky_recording_keeps_the_effective_masks_and_replays_without_desync() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let game = game();
-    let mut core = load(&game, &content(&dir.0));
+    let dir = TempDir::new("record-test");
+    let game = testcore_game();
+    let mut core = load_testcore(&game, Some(&content(&dir.0)));
     core.run_inputs(&game.reset_inputs().unwrap());
     let path = dir.0.join("sticky.gthrec");
     let mut recorder =
@@ -266,7 +222,7 @@ fn a_tampered_input_is_detected_at_its_frame() {
         (60, 1990, 1981, 2000),
     ];
     for (checks_every, tampered, first_detected, detected) in cases {
-        let dir = TempDir::new();
+        let dir = TempDir::new("record-test");
         let (path, _) = record(&dir.0, 2000, checks_every, &mut Rng(7));
         tamper(&path, tampered);
         let mut replayer = replay(&path, &content(&dir.0)).unwrap();
@@ -292,7 +248,7 @@ fn a_tampered_input_is_detected_at_its_frame() {
 /// The testcore game with `settle_frames` and the test core's lag option (docs/libretro.md,
 /// "Test core") as given.
 fn game_settled(settle_frames: u32, lag: bool) -> GameConfig {
-    let mut game = game();
+    let mut game = testcore_game();
     game.settle_frames = settle_frames;
     game.core_options.insert(
         "gth_testcore_lag".into(),
@@ -303,7 +259,7 @@ fn game_settled(settle_frames: u32, lag: bool) -> GameConfig {
 
 /// Like [`replay`], with `game`'s core options and settle frames.
 fn replay_game(game: &GameConfig, path: &Path, content: &Path) -> gth_record::Result<Replayer> {
-    Replayer::new(Recording::open(path)?, load(game, content))
+    Replayer::new(Recording::open(path)?, load_testcore(game, Some(content)))
 }
 
 #[test]
@@ -311,7 +267,7 @@ fn settle_frames_make_a_core_with_state_outside_its_savestates_replay() {
     let _serial = serial();
     // The lag option draws the first frame after a load from the frames run before it, which
     // the replay's fresh core hasn't run: without settling, the first check's frame differs.
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let unsettled = game_settled(0, true);
     let (path, _) = record_game(&unsettled, &dir.0, 300, 1, &mut Rng(5));
     match replay_game(&unsettled, &path, &content(&dir.0))
@@ -329,7 +285,7 @@ fn settle_frames_make_a_core_with_state_outside_its_savestates_replay() {
         other => panic!("expected a desync on the first frame, got {other:?}"),
     }
     // Settling one frame after each load (as games/testcore does) makes it replay.
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let settled = game_settled(1, true);
     let (path, _) = record_game(&settled, &dir.0, 300, 1, &mut Rng(5));
     let mut replayer = replay_game(&settled, &path, &content(&dir.0)).unwrap();
@@ -349,7 +305,7 @@ fn settle_frames_make_a_core_with_state_outside_its_savestates_replay() {
 #[test]
 fn version_1_recordings_replay_with_no_settle_frames() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let game = game_settled(0, false);
     let (path, _) = record_game(&game, &dir.0, 200, 60, &mut Rng(9));
     // Rewrite it as version 1 wrote it: no settle_frames in game.toml.
@@ -379,7 +335,7 @@ fn version_1_recordings_replay_with_no_settle_frames() {
 #[test]
 fn other_format_versions_and_inconsistent_files_are_refused() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let (path, _) = record(&dir.0, 100, 60, &mut Rng(3));
     let meta = std::fs::read_to_string(path.join("meta.toml")).unwrap();
     let edit = |from: &str, to: &str| {
@@ -455,7 +411,7 @@ fn other_format_versions_and_inconsistent_files_are_refused() {
 #[test]
 fn files_that_expand_past_their_limits_are_refused() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let (path, _) = record(&dir.0, 100, 60, &mut Rng(4));
     let meta_path = path.join("meta.toml");
     let meta = std::fs::read_to_string(&meta_path).unwrap();
@@ -531,9 +487,9 @@ fn files_that_expand_past_their_limits_are_refused() {
 #[test]
 fn the_recorder_stops_where_open_would_refuse() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     // So many RAM variables that checks.bin reaches its 256 MiB ceiling within 300 frames.
-    let mut game = game();
+    let mut game = testcore_game();
     let var = *game.ram.values().next().unwrap();
     let vars = 100_000;
     for i in game.ram.len()..vars {
@@ -542,7 +498,7 @@ fn the_recorder_stops_where_open_would_refuse() {
     let most = ((256u64 << 20) - 12) / (24 + 9 * vars as u64);
     let most = u32::try_from(most).unwrap();
     let content = content(&dir.0);
-    let mut core = load(&game, &content);
+    let mut core = load_testcore(&game, Some(&content));
     let path = dir.0.join("big.gthrec");
     let mut recorder = Recorder::create(&path, &mut core, &game, Some(&content), info(1)).unwrap();
     recorder.run(&mut core, most - 1, 0).unwrap();
@@ -561,13 +517,13 @@ fn the_recorder_stops_where_open_would_refuse() {
 #[test]
 fn a_core_that_repeats_its_frame_replays_the_same_frames() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let mut game = game();
+    let dir = TempDir::new("record-test");
+    let mut game = testcore_game();
     // The test core sends no new frame while no button is held.
     game.core_options
         .insert("gth_testcore_dupe".into(), "on".into());
     let content = content(&dir.0);
-    let mut core = load(&game, &content);
+    let mut core = load_testcore(&game, Some(&content));
     // Ends on a frame with no button, which repeats the last one drawn (A held).
     core.run_inputs(&game.reset_inputs().unwrap());
     let path = dir.0.join("dupe.gthrec");
@@ -592,9 +548,9 @@ fn a_core_that_repeats_its_frame_replays_the_same_frames() {
 #[test]
 fn a_minute_at_60_fps_is_under_100_kb() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let game = game();
-    let mut core = load(&game, &content(&dir.0));
+    let dir = TempDir::new("record-test");
+    let game = testcore_game();
+    let mut core = load_testcore(&game, Some(&content(&dir.0)));
     let path = dir.0.join("minute.gthrec");
     let mut recorder = Recorder::create(&path, &mut core, &game, None, info(60)).unwrap();
     let mut rng = Rng(11);
@@ -640,11 +596,11 @@ fn npy_data(member: &[u8]) -> &[u8] {
 #[test]
 fn a_recording_exports_to_a_shard_of_its_steps() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let game = game();
+    let dir = TempDir::new("record-test");
+    let game = testcore_game();
     let space = gth_config::ActionSpace::new(&game.buttons);
     let table = space.joypad_table();
-    let mut core = load(&game, &content(&dir.0));
+    let mut core = load_testcore(&game, Some(&content(&dir.0)));
     core.run_inputs(&game.reset_inputs().unwrap());
     let path = dir.0.join("export.gthrec");
     let mut recorder =
@@ -884,7 +840,7 @@ fn a_recording_exports_to_a_shard_of_its_steps() {
     )
     .unwrap();
     assert_eq!(gray.out_len(), 60 * 80);
-    let mut core = load(&game, &content(&dir.0));
+    let mut core = load_testcore(&game, Some(&content(&dir.0)));
     core.set_keep_previous_frame(true);
     let mut replayer = Replayer::new(Recording::open(&path).unwrap(), core).unwrap();
     let (mut pooled_frames, mut unpooled) = (Vec::new(), 0);
@@ -982,9 +938,9 @@ fn out_path(dir: &TempDir) -> PathBuf {
 #[test]
 fn an_export_that_fails_leaves_no_shard() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let game = game();
-    let mut core = load(&game, &content(&dir.0));
+    let dir = TempDir::new("record-test");
+    let game = testcore_game();
+    let mut core = load_testcore(&game, Some(&content(&dir.0)));
     let path = dir.0.join("idle.gthrec");
     let mut recorder = Recorder::create(&path, &mut core, &game, None, info(60)).unwrap();
     recorder.run(&mut core, 10, 0).unwrap();
@@ -993,7 +949,7 @@ fn an_export_that_fails_leaves_no_shard() {
     let out = dir.0.join("bad.npz");
     let mut replayer = Replayer::new(
         Recording::open(&path).unwrap(),
-        load(&game, &content(&dir.0)),
+        load_testcore(&game, Some(&content(&dir.0))),
     )
     .unwrap();
     let options = gth_record::ShardOptions {
@@ -1031,10 +987,10 @@ fn an_export_that_fails_leaves_no_shard() {
 fn a_rewound_recording_replays_as_one_run() {
     use gth_record::{RewindCause, RewindMeta};
     let _serial = serial();
-    let dir = TempDir::new();
-    let game = game();
+    let dir = TempDir::new("record-test");
+    let game = testcore_game();
     let content = content(&dir.0);
-    let mut core = load(&game, &content);
+    let mut core = load_testcore(&game, Some(&content));
     core.run_inputs(&game.reset_inputs().unwrap());
     let path = dir.0.join("rec.gthrec");
     let mut recorder = Recorder::create(&path, &mut core, &game, Some(&content), info(7)).unwrap();
@@ -1097,7 +1053,7 @@ fn a_rewound_recording_replays_as_one_run() {
 
 /// The testcore game with its sprite list on (docs/libretro.md, "Test core").
 fn sprite_game() -> GameConfig {
-    let mut game = game();
+    let mut game = testcore_game();
     game.sprite_hw = Some(gth_config::SpriteHw::Testcore);
     game.core_options
         .insert("gth_testcore_sprites".into(), "on".into());
@@ -1142,7 +1098,7 @@ fn export_sprites(
 #[test]
 fn a_shard_holds_every_frame_s_sprite_list() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let game = sprite_game();
     let frames = u64::from(gth_record::SPRITE_CHUNK_FRAMES) + 300;
     let (path, _) = record_game(&game, &dir.0, frames, 60, &mut Rng(9));
@@ -1161,7 +1117,7 @@ fn a_shard_holds_every_frame_s_sprite_list() {
 
     // The direct replay's lists, read before each frame.
     let recording = Recording::open(&path).unwrap();
-    let mut core = load(&game, &content);
+    let mut core = load_testcore(&game, Some(&content));
     core.unserialize(&recording.start_state).unwrap();
     let stream =
         gth_sprites::SpriteStream::bind(gth_config::SpriteHw::Testcore, &mut core).unwrap();
@@ -1221,12 +1177,12 @@ fn a_shard_holds_every_frame_s_sprite_list() {
 #[test]
 fn a_sprite_export_without_a_sprite_stream_says_why() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let content = content(&dir.0);
     let out = dir.0.join("none.npz");
     let every = gth_record::Steps::Every(NonZeroU32::new(1).unwrap());
 
-    let plain = game();
+    let plain = testcore_game();
     let (path, _) = record_game(&plain, &dir.0, 20, 60, &mut Rng(2));
     let error = export_sprites(&plain, &path, &content, every, &out).unwrap_err();
     assert!(matches!(error, Error::Mismatch { .. }), "{error}");
@@ -1234,7 +1190,7 @@ fn a_sprite_export_without_a_sprite_stream_says_why() {
     assert!(!out.exists() && !dir.0.join("none.npz.partial").exists());
 
     // sprite_hw set, but the core never offered its areas (the sprites option is off).
-    let mut no_areas = game();
+    let mut no_areas = testcore_game();
     no_areas.sprite_hw = Some(gth_config::SpriteHw::Testcore);
     std::fs::remove_dir_all(&path).unwrap();
     let (path, _) = record_game(&no_areas, &dir.0, 20, 60, &mut Rng(2));
@@ -1258,11 +1214,11 @@ fn a_sprite_export_without_a_sprite_stream_says_why() {
 fn a_board_without_a_decoder_says_so_on_any_core() {
     use gth_config::SpriteHw;
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let content = content(&dir.0);
-    for game in [game(), sprite_game()] {
+    for game in [testcore_game(), sprite_game()] {
         let has_areas = game.core_options.contains_key("gth_testcore_sprites");
-        let mut core = load(&game, &content);
+        let mut core = load_testcore(&game, Some(&content));
         assert_eq!(core.has_areas(), has_areas);
         for hw in SpriteHw::ALL {
             let result = gth_sprites::SpriteStream::bind(hw, &mut core);
@@ -1297,7 +1253,7 @@ fn a_board_without_a_decoder_says_so_on_any_core() {
 #[test]
 fn a_shard_holds_each_sample_s_owner_plane() {
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let game = sprite_game();
     let frames = 400;
     let (path, _) = record_game(&game, &dir.0, frames, 60, &mut Rng(5));
@@ -1338,7 +1294,7 @@ fn a_shard_holds_each_sample_s_owner_plane() {
 
     // The direct replay's planes after each frame, with the list read before it.
     let recording = Recording::open(&path).unwrap();
-    let mut core = load(&game, &content);
+    let mut core = load_testcore(&game, Some(&content));
     core.unserialize(&recording.start_state).unwrap();
     let mut stream =
         gth_sprites::SpriteStream::bind(gth_config::SpriteHw::Testcore, &mut core).unwrap();
@@ -1419,7 +1375,7 @@ fn a_shard_holds_each_sample_s_owner_plane() {
 fn an_after_frame_board_labels_each_frame_with_its_own_list() {
     use gth_sprites::ReadTiming;
     let _serial = serial();
-    let dir = TempDir::new();
+    let dir = TempDir::new("record-test");
     let content = content(&dir.0);
     let mut after = sprite_game();
     after
@@ -1454,7 +1410,7 @@ fn an_after_frame_board_labels_each_frame_with_its_own_list() {
     // The direct replay: the after-frame stream binds with its timing, and its list after
     // frame f is the before-frame list of f, not of f + 1 (which the square's moves change).
     let recording = Recording::open(&shards[1].0).unwrap();
-    let mut core = load(&after, &content);
+    let mut core = load_testcore(&after, Some(&content));
     core.unserialize(&recording.start_state).unwrap();
     let stream =
         gth_sprites::SpriteStream::bind(gth_config::SpriteHw::Testcore, &mut core).unwrap();
@@ -1493,9 +1449,9 @@ fn an_after_frame_board_labels_each_frame_with_its_own_list() {
 /// Records `frames` frames from the reset script's end, A (the test core's scoring button)
 /// held on every frame for which `hold` is true, one frame per step as gth-play records.
 fn record_holding(dir: &Path, frames: u64, hold: impl Fn(u64) -> bool) -> PathBuf {
-    let game = game();
+    let game = testcore_game();
     let content = content(dir);
-    let mut core = load(&game, &content);
+    let mut core = load_testcore(&game, Some(&content));
     core.run_inputs(&game.reset_inputs().unwrap());
     let path = dir.join(format!("hold-{frames}.gthrec"));
     let mut recorder = Recorder::create(&path, &mut core, &game, Some(&content), info(5)).unwrap();
@@ -1509,8 +1465,8 @@ fn record_holding(dir: &Path, frames: u64, hold: impl Fn(u64) -> bool) -> PathBu
 #[test]
 fn a_replay_stops_where_the_episode_first_terminates() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let game = game();
+    let dir = TempDir::new("record-test");
+    let game = testcore_game();
     let content = content(&dir.0);
     // A held on every other frame: the score climbs past 20 well inside 200 frames.
     let path = record_holding(&dir.0, 200, |frame| frame % 2 == 0);
@@ -1579,10 +1535,10 @@ fn a_replay_stops_where_the_episode_first_terminates() {
 #[test]
 fn an_option_that_changes_only_the_frames_replays_without_frame_checks() {
     let _serial = serial();
-    let dir = TempDir::new();
-    let game = game();
+    let dir = TempDir::new("record-test");
+    let game = testcore_game();
     let content = content(&dir.0);
-    let mut core = load(&game, &content);
+    let mut core = load_testcore(&game, Some(&content));
     core.run_inputs(&game.reset_inputs().unwrap());
     let path = dir.0.join("framing.gthrec");
     let mut recorder = Recorder::create(&path, &mut core, &game, Some(&content), info(2)).unwrap();
@@ -1597,7 +1553,7 @@ fn an_option_that_changes_only_the_frames_replays_without_frame_checks() {
     let mut changed = game.clone();
     changed.core_options.extend(options.clone());
     let recording = Recording::open(&path).unwrap();
-    let mut replayer = Replayer::new(recording, load(&changed, &content)).unwrap();
+    let mut replayer = Replayer::new(recording, load_testcore(&changed, Some(&content))).unwrap();
     let error = replayer.run_to_end().err().unwrap();
     assert!(error.to_string().contains("frame hash differs"), "{error}");
     drop(replayer);

@@ -1,12 +1,127 @@
-//! Helpers shared by the workspace's tests (a dev-dependency only, never shipped).
+//! Helpers shared by the workspace's tests (a dev-dependency only, never shipped): the test
+//! core's library, the lock that makes a test binary's core-loading tests take turns, the
+//! `testcore` game, and temporary directories (docs/testing.md, "Shared Rust test helpers").
 
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::fs::{File, OpenOptions};
 use std::hash::{DefaultHasher, Hasher};
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
+
+use gth_config::GameConfig;
+use gth_core::Core;
+
+/// One core per process (docs/architecture.md): a test that loads a core holds this for as
+/// long as the core lives (`let _serial = serial();`), so the tests of one binary, which run
+/// on parallel threads, take turns. A test that panicked while holding it doesn't stop the
+/// others.
+pub fn serial() -> MutexGuard<'static, ()> {
+    static SERIAL: Mutex<()> = Mutex::new(());
+    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The repo's `games/`, from the calling test's package directory read at run time: a path
+/// baked in with `env!` goes stale when worktrees share a `CARGO_TARGET_DIR` and cargo reuses
+/// a build from another worktree.
+///
+/// # Panics
+///
+/// If `CARGO_MANIFEST_DIR` isn't set (`cargo test` sets it).
+pub fn games_dir() -> PathBuf {
+    let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo test sets it");
+    Path::new(&manifest).join("../../games")
+}
+
+/// The `testcore` game's config, `games/testcore/game.toml`.
+///
+/// # Panics
+///
+/// If it doesn't load.
+pub fn testcore_game() -> GameConfig {
+    GameConfig::load(&games_dir().join("testcore/game.toml")).expect("load the testcore game")
+}
+
+/// The `testcore` game with these one-byte `le` variables of its system RAM, by name and
+/// offset, added to its `[ram]`.
+///
+/// # Panics
+///
+/// If the config doesn't load or parse.
+pub fn testcore_game_with(vars: &[(&str, u32)]) -> GameConfig {
+    let path = games_dir().join("testcore/game.toml");
+    let text = std::fs::read_to_string(&path).expect("read the testcore game");
+    let vars: String = vars
+        .iter()
+        .map(|(name, offset)| {
+            format!(
+                "[ram.{name}]\nmemory = \"system_ram\"\noffset = {offset}\nsize = 1\n\
+                 encoding = \"le\"\n\n"
+            )
+        })
+        .collect();
+    let text = text.replace("[episode]", &format!("{vars}[episode]"));
+    GameConfig::parse(&text, "testcore").expect("parse the testcore game")
+}
+
+/// The test core loaded as `game` (its core options and settle frames) with `content`, and
+/// the system temporary directory as its system directory. Take [`serial`] first.
+///
+/// # Panics
+///
+/// If the core doesn't load.
+pub fn load_testcore(game: &GameConfig, content: Option<&Path>) -> Core {
+    Core::load(
+        testcore_path(),
+        content,
+        &std::env::temp_dir(),
+        &game.core_options,
+        game.settle_frames,
+    )
+    .expect("load the test core")
+}
+
+/// A fresh, empty directory under the system's temporary directory, removed on drop:
+/// `gth-<name>-<process id>-<n>`, with `n` counting up in the process so tests on parallel
+/// threads get their own. It derefs to its path.
+pub struct TempDir(pub PathBuf);
+
+impl TempDir {
+    /// # Panics
+    ///
+    /// If the directory can't be created.
+    pub fn new(name: &str) -> TempDir {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("gth-{name}-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("create a temporary directory");
+        TempDir(path)
+    }
+}
+
+impl Deref for TempDir {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TempDir {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 /// The test core's dynamic library, built on first use: a copy of `libgth_testcore.so`,
 /// `libgth_testcore.dylib` or `gth_testcore.dll` that nothing overwrites.
@@ -163,10 +278,7 @@ mod tests {
 
     #[test]
     fn copies_the_library_once_per_contents() {
-        let dir =
-            std::env::temp_dir().join(format!("gth-test-support-copy-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TempDir::new("test-support-copy");
         let library = dir.join("libcore.so");
         std::fs::write(&library, b"first").unwrap();
 
@@ -182,7 +294,6 @@ mod tests {
         assert_ne!(second, first);
         assert_eq!(std::fs::read(&first).unwrap(), b"first");
         assert_eq!(std::fs::read(&second).unwrap(), b"second");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
