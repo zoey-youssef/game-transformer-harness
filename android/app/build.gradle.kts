@@ -8,10 +8,15 @@
 //   so the app and the Mac never disagree about a game config by hand.
 // - `bundleCores`: with -Pgth.coresDir=DIR, packages the core builds cores.lock pins for
 //   aarch64-linux-android as lib<name>_libretro.so, and refuses a directory that lacks one,
-//   holds another build, or holds anything else. Without it the APK has no cores: CI builds
-//   it that way and never uploads an APK; a core-bundled APK is built on the Mac only and
-//   never distributed (plan decision D4; docs/android.md, "Cores and licences"). No core
-//   binary is ever in git.
+//   holds another build, or holds anything else. Without it the APK has no cores: CI's
+//   per-push job builds it that way. A core-bundled APK is built on the Mac, or by the
+//   release workflow from the cores' own GitHub releases (docs/android.md, "Cores and
+//   licences", "Releases"). No core binary is ever in git.
+//
+// Version: -Pgth.versionName=MAJOR.MINOR.PATCH (default 0.1.0) sets versionName, and
+// versionCode is derived from it (versionCodeOf), so a release tag android-v<versionName>
+// fixes both and a later version always installs over an earlier one (docs/android.md,
+// "Releases").
 //
 // Signing: -Pgth.debugKeystore=PATH (docs/android.md, "Signing"), required for every build
 // that can go on the phone, i.e. all but -Pgth.native=skip, so that an install always
@@ -35,6 +40,28 @@ val nativeSkipped = providers.gradleProperty("gth.native").orNull == "skip"
 val withTestCore = providers.gradleProperty("gth.testCore").orNull == "true"
 val coresDir = providers.gradleProperty("gth.coresDir")
 val debugKeystore = providers.gradleProperty("gth.debugKeystore")
+val gthVersionName = providers.gradleProperty("gth.versionName").orElse("0.1.0").get()
+
+/**
+ * The versionCode of a MAJOR.MINOR.PATCH versionName: MAJOR * 1_000_000 + MINOR * 1_000 +
+ * PATCH, so it grows with the version and is never edited by hand (docs/android.md,
+ * "Releases"). MINOR and PATCH stay under 1000, and MAJOR under 2000 (versionCode's limit is
+ * 2_100_000_000).
+ */
+fun versionCodeOf(name: String): Int {
+    val parts = Regex("""^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$""").find(name)
+        // A component too big for an Int is out of range below, like any other.
+        ?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: Int.MAX_VALUE }
+    if (parts == null || parts[0] >= 2000 || parts[1] >= 1000 || parts[2] >= 1000) {
+        throw GradleException(
+            "-Pgth.versionName=$name: expected MAJOR.MINOR.PATCH, MAJOR < 2000, MINOR and " +
+                "PATCH < 1000 (docs/android.md, \"Releases\")",
+        )
+    }
+    val code = parts[0] * 1_000_000 + parts[1] * 1_000 + parts[2]
+    if (code < 1) throw GradleException("-Pgth.versionName=$name: 0.0.0 has no versionCode")
+    return code
+}
 
 if (!nativeSkipped && !debugKeystore.isPresent) {
     throw GradleException(
@@ -52,8 +79,8 @@ android {
         applicationId = "io.github.zoeyyoussef.gth"
         minSdk = 26 // AAudio; the cores are built for API 26 (.github/actions/android-ndk)
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = versionCodeOf(gthVersionName)
+        versionName = gthVersionName
         ndk {
             abiFilters += "arm64-v8a" // the only target the cores are built for
         }
@@ -87,7 +114,8 @@ android {
     signingConfigs {
         if (debugKeystore.isPresent) {
             // The debug key's well-known passwords: the file is what keeps installs
-            // updating in place, not a secret (the APK is never distributed).
+            // updating in place. The released APK (docs/android.md, "Releases") is signed
+            // with it in CI, where the file comes from a repository secret.
             create("gth") {
                 storeFile = file(debugKeystore.get())
                 storePassword = "android"

@@ -1,0 +1,552 @@
+name: Android release
+
+# The phone's app as a public GitHub release of this repo (docs/android.md, "Releases").
+# Pushing a tag android-v<MAJOR.MINOR.PATCH> (the owner's only) builds the core-bundled APK
+# (libgth_android.so, plus the core builds cores.lock pins for the phone, from their own
+# releases), signs it with the phone's stable key (repository secret
+# GTH_ANDROID_KEYSTORE_B64) and publishes it as that tag's release, with what each core's
+# licence asks of a redistribution (docs/android.md, "Cores and licences"): every core's
+# complete source at its pinned commit and this repo's at the tag, the licence texts, notes
+# naming each core's licence, source and upstream, and nothing that could be a ROM. The
+# release fails rather than go out with any of that missing. A branch push that changes how
+# the release is built runs the same jobs as a dry run: the default version, a throwaway
+# key, no secrets, and nothing uploaded or released.
+on:
+  push:
+    branches: ['**']
+    tags: ['android-v*']
+  workflow_dispatch:  # a dry run on any branch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  # A release is never cancelled halfway; a branch's dry run is superseded by its next push.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # File names a ROM, BIOS, disc image or savestate could have (case ignored), for the APK
+  # check and both source scans. A file that only looks like one is let through by name, in
+  # the step that finds it, after checking what it is.
+  ROMS: '\.(nes|fds|unf|unif|gen|smd|sms|gg|pce|sgx|cue|chd|iso|a26|bin|rom|zip|7z|state|sfc|smc|gb|gbc|gba|32x|lnx|ws|wsc)$'
+
+jobs:
+  # Decides what this push is: a release (a tag), a dry run (a dispatch, or a branch push that
+  # touches the files below) or nothing. A few seconds on every push, so the build itself runs
+  # only when it can tell something.
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      version: ${{ steps.plan.outputs.version }}
+      code: ${{ steps.plan.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # every tag (for the version check) and main (for the diff)
+
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          # versionCode as android/app/build.gradle.kts derives it (versionCodeOf); the build
+          # job checks the APK has the code computed here.
+          code_of() {
+            [[ "$1" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || return 1
+            local major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
+            # Length first, so bash's 64-bit arithmetic never sees a huge number.
+            (( ${#major} <= 4 && ${#minor} <= 3 && ${#patch} <= 3 && major < 2000 )) || return 1
+            echo $(( major * 1000000 + minor * 1000 + patch ))
+          }
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            # Only the owner's tags release: the jobs get the signing key and a write token.
+            if [ "$ACTOR" != "$OWNER" ]; then
+              echo "$GITHUB_REF_NAME was pushed by $ACTOR, not $OWNER: no release" >&2
+              exit 1
+            fi
+            version=${GITHUB_REF_NAME#android-v}
+            code=$(code_of "$version") && [ "$code" -ge 1 ] || {
+              echo "$GITHUB_REF_NAME: expected android-v<MAJOR.MINOR.PATCH>, MAJOR < 2000," \
+                "MINOR and PATCH < 1000, not 0.0.0 (docs/android.md, \"Releases\")" >&2
+              exit 1
+            }
+            # Each release must install over every earlier one: its versionCode is the highest.
+            for tag in $(git tag -l 'android-v*'); do
+              [ "$tag" = "$GITHUB_REF_NAME" ] && continue
+              other=$(code_of "${tag#android-v}") || {
+                echo "::warning::ignoring $tag, not android-v<MAJOR.MINOR.PATCH>"
+                continue
+              }
+              if [ "$other" -ge "$code" ]; then
+                echo "$GITHUB_REF_NAME (versionCode $code) is not above $tag ($other):" \
+                  "the phone would refuse it as a downgrade" >&2
+                exit 1
+              fi
+            done
+            echo "Release $version, versionCode $code"
+            { echo mode=release; echo "version=$version"; echo "code=$code"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "mode=dry" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A branch push: the files it changes, since main for a branch, since the previous
+          # head for main (whose pushes are merges of reviewed branches).
+          if [ "$GITHUB_REF_NAME" = main ] && [ -n "$BEFORE" ] &&
+              git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$GITHUB_SHA"
+          else
+            range="origin/main...$GITHUB_SHA"
+          fi
+          git diff --name-only "$range" > "$RUNNER_TEMP/changed.txt"
+          # What the release build reads besides the app's sources, which ci.yml's android
+          # jobs already build on every push.
+          if grep -E '^(\.github/workflows/release\.yml|\.github/actions/(android-ndk|harness)/|android/(app/)?build\.gradle\.kts|android/settings\.gradle\.kts|android/gradle\.properties|android/gradle/|android/app/src/main/assets/licences/|cores\.lock)' \
+              "$RUNNER_TEMP/changed.txt"; then
+            echo "mode=dry" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing the release build reads changed in $range: no dry run"
+            echo "mode=skip" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Builds and checks the APK. No write token: it runs cargo, Gradle and the cores' fetch.
+  apk:
+    needs: plan
+    if: needs.plan.outputs.mode != 'skip'
+    name: APK (${{ needs.plan.outputs.mode }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      CODE: ${{ needs.plan.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: The signing key's secret is set
+        if: env.MODE == 'release'
+        env:
+          KEYSTORE_B64: ${{ secrets.GTH_ANDROID_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || {
+            echo "The secret GTH_ANDROID_KEYSTORE_B64 is not set (docs/android.md, \"Releases\")" >&2
+            exit 1
+          }
+
+      # As in ci.yml: the committed wrapper jar is one of Gradle's releases. Third-party
+      # actions are pinned by commit here, since a release's job holds the signing key.
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
+
+      - uses: ./.github/actions/android-ndk
+
+      # Rust, uv and the harness's extension, for `gth cores fetch` below (as in cores.yml).
+      - uses: ./.github/actions/harness
+
+      - name: Install the android target and cargo-ndk
+        run: |
+          rustup target add aarch64-linux-android
+          # The release cargoNdk checks for (android/app/build.gradle.kts, cargoNdkVersion).
+          cargo install cargo-ndk --version 4.1.2 --locked
+
+      # The phone's builds of the cores cores.lock pins for it, each from its own release and
+      # checked against its pinned SHA-256 (docs/cores.md, "Fetching"); checkCores checks
+      # the directory again before Gradle packages it.
+      - name: Fetch the pinned android cores
+        run: |
+          uv run --locked gth cores fetch "$RUNNER_TEMP/data" --target aarch64-linux-android
+          echo "CORES_DIR=$RUNNER_TEMP/data/cores/aarch64-linux-android" >> "$GITHUB_ENV"
+
+      # A release is signed with the phone's key, so it installs over the current app; a dry
+      # run with a throwaway key in the same format. The keystore stays in RUNNER_TEMP.
+      - name: Signing key (release)
+        if: env.MODE == 'release'
+        env:
+          KEYSTORE_B64: ${{ secrets.GTH_ANDROID_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gth.keystore"
+          echo "KEYSTORE=$RUNNER_TEMP/gth.keystore" >> "$GITHUB_ENV"
+
+      - name: Signing key (dry run)
+        if: env.MODE == 'dry'
+        run: |
+          "$JAVA_HOME_21_X64/bin/keytool" -genkeypair -keystore "$RUNNER_TEMP/gth.keystore" \
+            -storepass android -keypass android -alias androiddebugkey -keyalg RSA \
+            -keysize 2048 -validity 1 -dname "CN=gth CI" -noprompt
+          echo "KEYSTORE=$RUNNER_TEMP/gth.keystore" >> "$GITHUB_ENV"
+
+      - name: Gradle build
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          version=()
+          if [ -n "$VERSION" ]; then version=(-Pgth.versionName="$VERSION"); fi
+          ./gradlew --no-daemon -Pgth.debugKeystore="$KEYSTORE" -Pgth.coresDir="$CORES_DIR" \
+            "${version[@]}" assembleDebug
+
+      # What the APK packs (printed for the record), as an allow-list: every file must match
+      # one of the patterns below, so anything else fails. The native libraries are exactly
+      # libgth_android.so and the pinned cores; assets are the game configs, the lock and the
+      # licences; no file anywhere is named like a ROM (docs/android.md, "Releases"). Then:
+      # signed with the key given, and the version the tag names.
+      - name: Check the APK
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/apk.txt"
+          fail() { echo "$*" >&2; exit 1; }
+
+          expected=$( { echo lib/arm64-v8a/libgth_android.so
+            for core in "$CORES_DIR"/*_libretro.so; do
+              echo "lib/arm64-v8a/lib$(basename "$core")"
+            done; } | sort)
+          [ "$(grep '^lib/' "$RUNNER_TEMP/apk.txt" | sort)" = "$expected" ] || {
+            grep '^lib/' "$RUNNER_TEMP/apk.txt" >&2
+            fail "the APK's lib/ isn't exactly these:" $'\n'"$expected"
+          }
+          for asset in cores.lock LICENSE licences/GPL-2.0.txt licences/fbneo.txt \
+              licences/genesis_plus_gx.txt; do
+            grep -qx "assets/$asset" "$RUNNER_TEMP/apk.txt" || fail "the APK lacks assets/$asset"
+          done
+          # Every file, by what it may be: code, the manifest and resources (AndroidX's
+          # drawables and layouts; no res/raw), the libraries above, the assets, and library
+          # metadata (versions, service registrations, Kotlin builtins, AGP's metadata, a v1
+          # signature). A new kind of file fails here until it's listed, after checking it.
+          if grep -vE '^(classes[0-9]*\.dex|AndroidManifest\.xml|resources\.arsc|DebugProbesKt\.bin|lib/arm64-v8a/lib[a-z0-9_]+\.so|assets/(games/[A-Za-z0-9_-]+/game\.toml|cores\.lock|LICENSE|licences/[A-Za-z0-9_.-]+\.txt)|res/(anim|animator|color|drawable|interpolator|layout|xml)(-[a-z0-9]+)*/[a-z0-9_]+(\.9)?\.(xml|png)|META-INF/([A-Za-z0-9_.-]+\.version|services/[A-Za-z0-9_.]+|[A-Za-z0-9_.-]+\.kotlin_module|com/android/build/gradle/app-metadata\.properties|MANIFEST\.MF|[A-Z0-9_-]+\.(SF|RSA|EC|DSA))|kotlin/[a-z/]+\.kotlin_builtins)$' \
+              "$RUNNER_TEMP/apk.txt"; then
+            fail "the APK holds files outside the allow-list"
+          fi
+          # The only images are AndroidX's notification icons; a new image (an app icon, say)
+          # is added here by name, after checking it isn't from a game.
+          if grep -iE '\.(png|jpe?g|webp|gif|bmp)$' "$RUNNER_TEMP/apk.txt" | grep -vE \
+              '^res/drawable-[a-z]+-v4/(ic_call_[a-z_]+|notification_[a-z_]+|notify_panel_[a-z_]+)(\.9)?\.png$'; then
+            fail "the APK holds an image other than AndroidX's notification icons"
+          fi
+          # Kotlin's coroutine debug probes are the one .bin, by name.
+          if grep -iE "$ROMS" "$RUNNER_TEMP/apk.txt" | grep -vx 'DebugProbesKt\.bin'; then
+            fail "the APK holds a file that could be a ROM or a savestate"
+          fi
+
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V |
+            tail -n 1)
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+          signed=$(grep -E 'certificate SHA-256 digest: ' "$RUNNER_TEMP/certs.txt" |
+            sed 's/.*digest: //' | sort -u)
+          key=$("$JAVA_HOME_21_X64/bin/keytool" -exportcert -keystore "$KEYSTORE" \
+            -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          [ "$signed" = "$key" ] || {
+            cat "$RUNNER_TEMP/certs.txt" >&2
+            fail "the APK isn't signed (only) with the key given"
+          }
+
+          "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          head -n 1 "$RUNNER_TEMP/badging.txt"
+          if [ "$MODE" = release ]; then
+            grep -q "^package: name='io.github.zoeyyoussef.gth' versionCode='$CODE' versionName='$VERSION'" \
+              "$RUNNER_TEMP/badging.txt" || fail "expected versionCode $CODE, versionName $VERSION"
+          fi
+
+      - name: Release files
+        if: env.MODE == 'release'
+        run: |
+          mkdir "$RUNNER_TEMP/apk"
+          apk="gth-$VERSION.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk/$apk"
+
+      # Kept a day: publish's input, the same APK the release then holds.
+      - if: env.MODE == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: ${{ runner.temp }}/apk
+          retention-days: 1
+          if-no-files-found: error
+
+  # What each bundled core's licence asks of a redistribution, beside the APK's own notices
+  # (docs/android.md, "Cores and licences"): every core's complete source at the commit
+  # cores.lock pins (GPL-2.0 §3(a) for ALE, fceumm and mednafen_pce_fast; FBNeo's "make public
+  # any changes"; Genesis Plus GX's "complete source" for a modified build), this repo's at
+  # the tag (the build scripts: scripts/build-core.sh builds each core unpatched at its pin),
+  # each licence's text, and no ROM, no donation or sponsor link. Runs beside `apk`, and in
+  # dry runs too, so a pin bump that breaks any of it fails before a tag.
+  sources:
+    needs: plan
+    if: needs.plan.outputs.mode != 'skip'
+    name: Sources and licences (${{ needs.plan.outputs.mode }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # One row per core the APK bundles: its licence as the release notes name it, its notice
+      # under android/app/src/main/assets/licences/ (Licences.kt maps the same), the repo
+      # cores.lock pins it from, the licence file at the pinned commit the notice must match
+      # (verbatim, or `gpl2`: the GPL-2.0 text in another layout, ALE's Markdown copy), and
+      # the project it is a fork of. A core added to or moved in cores.lock fails below until
+      # its row is here.
+      - name: Licence table
+        run: |
+          cat > "$RUNNER_TEMP/licences.tsv" <<'EOF'
+          ale	GPL-2.0	GPL-2.0.txt	https://github.com/zoey-youssef/Arcade-Learning-Environment	LICENSE.md	gpl2	https://github.com/Farama-Foundation/Arcade-Learning-Environment
+          fbneo	FBNeo licence (non-commercial)	fbneo.txt	https://github.com/zoey-youssef/FBNeo	src/license.txt	verbatim	https://github.com/finalburnneo/FBNeo (libretro port: https://github.com/libretro/FBNeo)
+          fceumm	GPL-2.0	GPL-2.0.txt	https://github.com/libretro/libretro-fceumm	Copying	verbatim	https://github.com/libretro/libretro-fceumm
+          genesis_plus_gx	Genesis Plus GX licence (non-commercial)	genesis_plus_gx.txt	https://github.com/zoey-youssef/Genesis-Plus-GX	LICENSE.txt	verbatim	https://github.com/ekeeke/Genesis-Plus-GX (libretro port: https://github.com/libretro/Genesis-Plus-GX)
+          mednafen_pce_fast	GPL-2.0	GPL-2.0.txt	https://github.com/zoey-youssef/beetle-pce-fast-libretro	COPYING	verbatim	https://github.com/libretro/beetle-pce-fast-libretro
+          EOF
+          # The cores the APK bundles: those cores.lock pins a phone build of.
+          python3 - > "$RUNNER_TEMP/pins.tsv" <<'EOF'
+          import tomllib
+          for name, core in tomllib.load(open("cores.lock", "rb"))["cores"].items():
+              if "aarch64-linux-android" in core.get("artifacts", {}):
+                  print(f"{name}\t{core['repo']}\t{core['commit']}")
+          EOF
+          [ -s "$RUNNER_TEMP/pins.tsv" ] || { echo "cores.lock pins no android core" >&2; exit 1; }
+          diff <(cut -f1 "$RUNNER_TEMP/pins.tsv" | sort) <(cut -f1 "$RUNNER_TEMP/licences.tsv" | sort) || {
+            echo "release.yml's licence table and cores.lock's android cores differ (< cores.lock)" >&2
+            exit 1
+          }
+
+      - name: Core sources
+        run: |
+          out="$RUNNER_TEMP/sources"
+          mkdir -p "$out/licences" "$RUNNER_TEMP/src"
+          fail() { echo "$*" >&2; exit 1; }
+          # A source tree's binaries that only look like a ROM ($ROMS), by name, after checking
+          # what they are.
+          allowed='^(ale-[0-9a-f]{12}/tests/resources/random\.bin|fbneo-[0-9a-f]{12}/src/dep/mingw/dxsdk\.7z)$'
+          : > "$out/cores.tsv"
+          while IFS=$'\t' read -r name repo commit; do
+            IFS=$'\t' read -r _ licence notice want_repo licence_file match upstream \
+              < <(awk -F'\t' -v n="$name" '$1 == n' "$RUNNER_TEMP/licences.tsv")
+            [ "$repo" = "$want_repo" ] ||
+              fail "$name: cores.lock pins $repo, release.yml's licence table has $want_repo"
+            short=${commit:0:12}
+            src="$RUNNER_TEMP/src/$name"
+            archive="$name-$short-source.tar.gz"
+            # As scripts/build-core.sh fetches it to build: exactly the pinned commit.
+            git init -q "$src"
+            git -C "$src" fetch -q --depth 1 "$repo" "$commit"
+            [ "$(git -C "$src" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] ||
+              fail "$name: $repo gave a commit other than $commit"
+            # git archive leaves submodules out, so a tree with one wouldn't be the whole source.
+            if git -C "$src" ls-tree -r FETCH_HEAD | awk '$2 == "commit"' | grep .; then
+              fail "$name: $commit has submodules, which its source archive would miss"
+            fi
+            git -C "$src" archive --format=tar.gz --prefix="$name-$short/" -o "$out/$archive" FETCH_HEAD
+            rm -rf "$src"
+            # The archive is the pinned commit (git archive records it in the tar header).
+            [ "$(gzip -dc "$out/$archive" | git get-tar-commit-id)" = "$commit" ] ||
+              fail "$name: $archive isn't $commit"
+            tar -tzf "$out/$archive" > "$RUNNER_TEMP/list.txt"
+            if grep -iE "$ROMS" "$RUNNER_TEMP/list.txt" | grep -vE "$allowed"; then
+              fail "$name: its source holds a file that could be a ROM or a savestate"
+            fi
+            # The APK's notice is the licence at the pinned commit.
+            tar -xzOf "$out/$archive" "$name-$short/$licence_file" > "$RUNNER_TEMP/licence" ||
+              fail "$name: no $licence_file at $commit"
+            case $match in
+              verbatim)
+                cmp "$RUNNER_TEMP/licence" "android/app/src/main/assets/licences/$notice" ||
+                  fail "$name: $licence_file at $commit isn't the APK's notice $notice"
+                ;;
+              gpl2)
+                if ! grep -q 'GNU GENERAL PUBLIC LICENSE' "$RUNNER_TEMP/licence" ||
+                    ! grep -q 'Version 2, June 1991' "$RUNNER_TEMP/licence"; then
+                  fail "$name: $licence_file at $commit isn't GPL-2.0"
+                fi
+                ;;
+              *) fail "$name: unknown match $match" ;;
+            esac
+            cp "android/app/src/main/assets/licences/$notice" "$out/licences/LICENCE-$notice"
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$licence" "LICENCE-$notice" \
+              "$repo" "$commit" "$archive" "$upstream" >> "$out/cores.tsv"
+            echo "$name: $archive ($(du -h "$out/$archive" | cut -f1)), $licence"
+          done < "$RUNNER_TEMP/pins.tsv"
+          mv "$out"/licences/* "$out/" && rmdir "$out/licences"
+
+      # FBNeo's licence makes it "also subject to the terms of the MAME license" it links to, at
+      # a fixed MAME commit: non-commercial, complete source if modified, and its notice in
+      # the documentation. The release carries that text, checked against its hash.
+      - name: The MAME licence FBNeo names
+        run: |
+          grep -q '^fbneo'$'\t' "$RUNNER_TEMP/pins.tsv" || exit 0
+          url=https://raw.githubusercontent.com/mamedev/mame/5cef4e1f91010f0d573bbd662208979fa39e73ec/docs/mamelicense.txt
+          grep -qF "$url" android/app/src/main/assets/licences/fbneo.txt || {
+            echo "FBNeo's licence no longer names $url: check the MAME licence it does" >&2
+            exit 1
+          }
+          curl -fsSL --retry 3 "$url" -o "$RUNNER_TEMP/sources/LICENCE-mame.txt"
+          echo "42f4fd8ab87595919d28824337e53fd0040e9d7354d1da4189701742e1f50465  $RUNNER_TEMP/sources/LICENCE-mame.txt" |
+            sha256sum -c
+
+      # This repo at the commit being released: the harness and the scripts that build the APK
+      # and the cores. Its only files named like a ROM are test-core recordings.
+      - name: This repo's source
+        run: |
+          out="$RUNNER_TEMP/sources"
+          name="game-transformer-harness-${VERSION:-dry}"
+          git archive --format=tar.gz --prefix="$name/" -o "$out/$name-source.tar.gz" HEAD
+          if tar -tzf "$out/$name-source.tar.gz" |
+              grep -iE "$ROMS" |
+              grep -vE "^$name/android/app/src/test/resources/upload/testcore-[^/]+\.gthrec/[a-z_]+\.(bin|state)$"; then
+            echo "this repo holds a file that could be a ROM or a savestate" >&2
+            exit 1
+          fi
+
+      # FBNeo's licence: no asking for donations in any project that uses its code. Neither
+      # this repo nor the owner's account (its .github repo's FUNDING.yml would put a Sponsor
+      # button here) may have a funding file or a donation link.
+      - name: No donation or sponsor links
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          fail() { echo "$*" >&2; exit 1; }
+          for f in FUNDING.yml .github/FUNDING.yml docs/FUNDING.yml; do
+            [ ! -e "$f" ] || fail "$f asks for funding, which FBNeo's licence forbids"
+          done
+          if git grep -I -n -i -E 'patreon\.com|ko-fi\.com|paypal\.(me|com)|buymeacoffee\.com|github\.com/sponsors|opencollective\.com|liberapay\.com'; then
+            fail "a donation or sponsor link, which FBNeo's licence forbids"
+          fi
+          if out=$(gh api "repos/$OWNER/.github/contents/FUNDING.yml" 2>&1); then
+            fail "$OWNER/.github has a FUNDING.yml, which FBNeo's licence forbids"
+          fi
+          grep -q 'HTTP 404' <<< "$out" || fail "couldn't check $OWNER/.github for a FUNDING.yml: $out"
+          echo "No funding file or donation link"
+
+      # Kept a day: publish's input.
+      - if: env.MODE == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-sources
+          path: ${{ runner.temp }}/sources
+          retention-days: 1
+          if-no-files-found: error
+
+  # Publishes what `apk` and `sources` checked; the one job with a write token, and no
+  # checkout or build.
+  publish:
+    needs: [plan, apk, sources]
+    if: needs.plan.outputs.mode == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      CODE: ${{ needs.plan.outputs.code }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: android-apk
+          path: release
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: android-sources
+          path: release
+
+      # Every file the licences ask for, or no release; then the notes and checksums.
+      - name: Release files and notes
+        working-directory: release
+        run: |
+          fail() { echo "$*" >&2; exit 1; }
+          apk="gth-$VERSION.apk"
+          harness="game-transformer-harness-$VERSION-source.tar.gz"
+          mv cores.tsv "$RUNNER_TEMP/cores.tsv"
+          [ -s "$RUNNER_TEMP/cores.tsv" ] || fail "no cores listed"
+          want=("$apk" "$harness")
+          while IFS=$'\t' read -r _ _ notice _ _ archive _; do
+            want+=("$notice" "$archive")
+          done < "$RUNNER_TEMP/cores.tsv"
+          fbneo=false
+          if grep -q '^fbneo'$'\t' "$RUNNER_TEMP/cores.tsv"; then fbneo=true; want+=(LICENCE-mame.txt); fi
+          for f in "${want[@]}"; do [ -s "$f" ] || fail "missing $f"; done
+          # Nothing else: the release is exactly what the jobs checked.
+          diff <(printf '%s\n' "${want[@]}" | sort -u) <(printf '%s\n' * | sort) ||
+            fail "the release's files aren't exactly the expected ones"
+          sha256sum ./* | sed 's| \./| |' > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" .
+          {
+            echo "The Android play app, version $VERSION (versionCode $CODE), built from"
+            echo "\`$GITHUB_SHA\`. Install it on the phone over the current app: open this"
+            echo "page there, tap \`$apk\`, then Update (docs/android.md, \"Releases\")."
+            echo
+            echo "Distributed free of charge: never sold, rented or used commercially, and no"
+            echo "donations are asked for, as the bundled cores' licences require. It holds no"
+            echo "ROM, BIOS or game image; play only games you have the right to."
+            echo
+            echo "## Bundled libretro cores"
+            echo
+            echo "Each is built unmodified from the commit below (\`scripts/build-core.sh\` in"
+            echo "\`$harness\`); its complete source at that commit is attached, and its licence"
+            echo "text is attached and in the app (About)."
+            echo
+            echo "| Core | Licence | Source | Built from | Upstream |"
+            echo "|---|---|---|---|---|"
+            while IFS=$'\t' read -r name licence notice repo commit archive upstream; do
+              echo "| $name | $licence (\`$notice\`) | \`$archive\` | [$repo@${commit:0:12}]($repo/tree/$commit) | $upstream |"
+            done < "$RUNNER_TEMP/cores.tsv"
+            echo
+            echo "This repo's source at \`$GITHUB_SHA\`: \`$harness\`. SHA-256 of every file:"
+            echo "\`SHA256SUMS\`."
+          } > "$RUNNER_TEMP/notes.md"
+          if $fbneo; then {
+            echo
+            echo "## FB Neo licence"
+            echo
+            echo "FB Neo's licence in full. The attached \`LICENCE-fbneo.txt\` (and the app) has"
+            echo "it byte for byte; upstream's file mixes UTF-8 and Latin-1, shown here as text."
+            echo
+            echo '```text'
+            python3 - LICENCE-fbneo.txt <<'EOF'
+          import sys
+          for line in open(sys.argv[1], "rb").read().split(b"\n"):
+              try:
+                  print(line.decode("utf-8"))
+              except UnicodeDecodeError:
+                  print(line.decode("latin-1"))
+          EOF
+            echo '```'
+            echo
+            echo "FB Neo is also subject to the MAME licence it names, attached as"
+            echo "\`LICENCE-mame.txt\` (MAME at \`5cef4e1f9101\`)."
+          } >> "$RUNNER_TEMP/notes.md"; fi
+          cat "$RUNNER_TEMP/notes.md"
+          ls -l
+
+      - name: GitHub release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A rerun after a failed upload replaces the files and notes rather than failing.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" ./* --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Android app $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes.md" ./*
+          fi

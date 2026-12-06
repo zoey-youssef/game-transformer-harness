@@ -62,7 +62,7 @@ flowchart TB
 |---|---|---|
 | Recording | Always, while playing. A recording starts on resume and finishes when the app goes to the background (`pause`), on close, and every 5 minutes (`SPLIT_SECONDS`), where the next starts at once from the current state. The player's own pause (a tap, L3) and a rewind keep it open (`Held`) | `runtime.rs` |
 | Desync checks | Every 60 frames (`CHECKS_EVERY`), fixed, shown read-only in Settings | `config.rs` |
-| Cores | Bundled in a locally built APK that is never distributed. CI builds the APK without cores and uploads no APK | `android/app/build.gradle.kts`, ["Cores and licences"](#cores-and-licences) |
+| Cores | Bundled in the APK: built on the Mac, or by the release workflow, which publishes it as a public release with what each core's licence asks for. CI's per-push job builds the APK without cores and uploads no APK | `android/app/build.gradle.kts`, ["Cores and licences"](#cores-and-licences), ["Releases"](#releases) |
 | Player, license | Required in Settings before the first game; never defaulted | `Settings.kt`, `HomeActivity.play` |
 | Rewind length | Asked per game on its first play, then stored | `HomeActivity.askRewindSeconds` |
 | Screen | Portrait. The game is at the top at full width (or a whole-number scale); the bottom is free for the controller | `PlayActivity.layoutSurface`, ["Display"](#display) |
@@ -376,6 +376,9 @@ build) and play 20 seconds.
   that the APK holds no `.so` at all and is signed with that key, and that `bundleCores`
   refuses a core `cores.lock` doesn't pin and packages a pinned one (a throwaway lock
   pinning a dummy file). It uploads nothing: the APK is never an artifact.
+- **Releases** (`.github/workflows/release.yml`): a tag `android-v<version>` builds the
+  core-bundled APK, signed with the phone's key, and publishes it as a GitHub release
+  (["Releases"](#releases)).
 - **On the Mac**: the core-bundled APK is built and installed locally, below.
 - **Checking the Android-only Rust without an NDK**: `rustup target add
   aarch64-linux-android`, then
@@ -397,6 +400,7 @@ Gradle properties and tasks the app module adds (`android/app/build.gradle.kts`)
 | `-Pgth.native=skip` | No Rust: compiles the Kotlin only (CI) |
 | `-Pgth.testCore=true` | Also builds `gth-testcore` and bundles it as the core `gth_testcore` (the first device check) |
 | `-Pgth.coresDir=DIR` | Bundles the cores ("Cores and licences") |
+| `-Pgth.versionName=MAJOR.MINOR.PATCH` | The app's version (default `0.1.0`); its versionCode is derived from it ("Releases") |
 
 | Task | Does |
 |---|---|
@@ -433,7 +437,10 @@ Put `gth.debugKeystore=/Users/<you>/.config/gth/android-debug.keystore` in
 `~/.gradle/gradle.properties` to leave it off the command line: an absolute path, since
 Gradle doesn't expand `~` or `$HOME` there. `adb install -r` updates the app in place and keeps its files (recordings, resume
 states, settings); a key mismatch makes it fail instead, and the fix is never an uninstall
-while recordings wait for upload. Keep Gradle under the Mac's 6 GB cap
+while recordings wait for upload. Once the phone has a release, a local build of a lower
+version (the default `0.1.0`, say) is a downgrade, which `adb install -r` refuses
+(`INSTALL_FAILED_VERSION_DOWNGRADE`): add `-d` (allowed, since the app is a debug build, and
+it keeps the files too), or build with `-Pgth.versionName` above the release. Keep Gradle under the Mac's 6 GB cap
 (`gradle.properties` sets the daemon's heap) and don't run it beside another heavy build.
 
 ### Cores and licences
@@ -454,13 +461,36 @@ extracts them, and `Storage.linkCores` links them to where the Rust side looks
 `cores.lock`; a recording made with it is unpinned (`core_pinned`), as on the desktop.
 
 A bundled APK contains GPL-2.0 cores (mednafen_pce_fast, fceumm, ALE) and non-commercial
-ones (FBNeo, Genesis Plus GX): it is built on the user's Mac for the user's phone and never
-distributed. The About screen shows the notices and source links all the same. The notices
-in `android/app/src/main/assets/licences/` are verbatim copies of each core's licence file at
-its pinned commit (GPL-2.0 for mednafen_pce_fast, fceumm and ALE; FBNeo's
-`src/license.txt`; Genesis Plus GX's `LICENSE.txt`), and `Licences.byCore` maps each core to
-one. Adding a core to `cores.lock` fails `LicencesTest` until it has a notice; bumping a pin
-means checking the licence file didn't change at the new commit.
+ones (FBNeo, Genesis Plus GX). The release workflow publishes one as a public release of this
+repo (["Releases"](#releases); plan decision D4's "never distributed" is lifted for it, user
+2026-12-06), doing what each licence asks of a redistribution, and refusing to publish
+when any of it is missing:
+
+| Licence asks | Cores | How a release does it, and what checks it |
+|---|---|---|
+| The licence text with the binary (GPL-2.0 §1; FBNeo: "include, verbatim, the full text"; Genesis Plus GX: the notice "in the documentation") | all | The APK's `assets/licences/` (About shows them) and the release's `LICENCE-*.txt`. The `sources` job compares each notice byte for byte with the licence file at the pinned commit (ALE's `LICENSE.md` is the same GPL-2.0 in Markdown: checked to be GPL-2.0) |
+| The complete corresponding source (GPL-2.0 §3(a)), modifications made public (FBNeo), the complete source of a modified build (Genesis Plus GX) | all | `<core>-<commit12>-source.tar.gz`: `git archive` of the pinned commit, checked to be that commit and to have no submodules it would miss; with `game-transformer-harness-<version>-source.tar.gz`, this repo at the tag, whose `scripts/build-core.sh` builds each core from its pin unpatched |
+| Not sold, rented, or used commercially or for profit | FBNeo, Genesis Plus GX | Free of charge, said in the notes. The app has no ads, purchases or paid features |
+| No asking for donations in a project using its code | FBNeo | No funding file or donation link: the `sources` job fails on a `FUNDING.yml` here or in the owner's `.github` repo, or a Patreon, Ko-fi, PayPal, Buy Me a Coffee, GitHub Sponsors, Open Collective or Liberapay link in this repo. The core forks are out of its scope: a funding file they inherit is their upstream's own (ALE's fork has Farama's `FUNDING.yml`), not this project asking, and FBNeo's clause binds the project using its code, this one |
+| No ROM images | FBNeo (and every release) | The APK check and a scan of every source archive for files named like a ROM, disc image or savestate (`ALE`'s `tests/resources/random.bin` and FBNeo's `src/dep/mingw/dxsdk.7z` are listed by name, after checking) |
+
+The release notes list each core, its licence, its source archive, the fork and commit it is
+built from and its upstream, and quote FBNeo's licence in full. FBNeo's licence also makes
+it subject to the MAME licence it links to (MAME's `docs/mamelicense.txt` at `5cef4e1f9101`):
+the same terms as Genesis Plus GX's (not sold or used commercially, complete source for a
+modified build, its notice with the distribution), met the same way; the release attaches
+that text as `LICENCE-mame.txt`, downloaded and checked against its SHA-256. The app's About
+doesn't show it yet (a follow-up for the notices' owner).
+
+The notices in `android/app/src/main/assets/licences/` are byte-for-byte copies of each core's
+licence file at its pinned commit (GPL-2.0 from fceumm's `Copying` and mednafen_pce_fast's
+`COPYING`, used for ALE too; FBNeo's `src/license.txt`, which mixes UTF-8 and Latin-1, so
+About shows two of its copyright signs as replacement characters; Genesis Plus GX's
+`LICENSE.txt`). Copy them with `git show <commit>:<path>`, not through the GitHub API, which
+re-encodes. `Licences.byCore` maps each core to one, and release.yml's licence table maps
+the same plus each core's licence file and upstream. Adding a core to `cores.lock` fails
+`LicencesTest` until it has a notice, and a release until it has a row; bumping a pin
+fails the release if its licence file changed, until the notice is recopied.
 
 A recording keeps `[core.lock]` only when the loaded core is the build `cores.lock` pins
 for `aarch64-linux-android` (`core_pinned` in the game list).
@@ -475,8 +505,11 @@ rather than fall back to the key Android's tools make in `~/.android`, which is 
 silently, whenever it is missing (a new Mac, a cleared home directory).
 
 It is a debug key in the standard format (alias `androiddebugkey`, passwords `android`):
-the file is what matters, not a secret, since the APK never leaves the Mac and the phone.
-Make it once and back it up beside the Mac's other keys:
+the passwords are well known, so the file itself is what matters. It signs the releases too
+(["Releases"](#releases)), so treat it as a secret: anyone with it could sign an APK the phone
+would accept as an update. It lives on the Mac and, base64-encoded, in the repository secret
+`GTH_ANDROID_KEYSTORE_B64`; nowhere else. Make it once and back it up beside the Mac's other
+keys:
 
 ```sh
 mkdir -p ~/.config/gth
@@ -485,8 +518,77 @@ keytool -genkeypair -keystore ~/.config/gth/android-debug.keystore \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=gth debug"
 ```
 
-CI signs with a throwaway key of the same format made on the runner, and needs no secret:
-its APK is discarded.
+CI's per-push job, and the release workflow's dry runs, sign with a throwaway key of the
+same format made on the runner, and need no secret: their APKs are discarded. A release is
+signed with this key, from the secret.
+
+### Releases
+
+The phone updates from a public GitHub release of this repo, without a cable.
+`.github/workflows/release.yml`:
+
+```mermaid
+flowchart LR
+  tag["owner pushes tag android-v1.2.3"] --> plan["plan: versionCode 1002003, above every other android-v tag"]
+  plan --> apk["apk: libgth_android.so (cargo-ndk), gth cores fetch --target aarch64-linux-android, Gradle assembleDebug signed from GTH_ANDROID_KEYSTORE_B64, APK check"]
+  plan --> sources["sources: each core's source at its pin, this repo's, licence and no-ROM and no-donation checks"]
+  apk --> publish["publish: release android-v1.2.3, only if every file is there"]
+  sources --> publish
+```
+
+- **Version.** The tag names it: `android-v<MAJOR.MINOR.PATCH>` builds with
+  `-Pgth.versionName=MAJOR.MINOR.PATCH`, and Gradle derives versionCode =
+  MAJOR × 1 000 000 + MINOR × 1 000 + PATCH (`versionCodeOf` in
+  `android/app/build.gradle.kts`; MINOR and PATCH under 1000, MAJOR under 2000). Nothing is
+  edited by hand, and a rebuild of a tag gives the same code. The workflow refuses a tag
+  whose code isn't above every other `android-v*` tag's, since the phone refuses a
+  downgrade, and checks the APK carries the code and name the tag gives.
+- **What the APK packs**, checked before anything is published: `libgth_android.so`, exactly
+  the core builds `cores.lock` pins for `aarch64-linux-android` (fetched from their releases
+  and checked against the pins, then again by `checkCores`), assets limited to
+  `games/*/game.toml`, `cores.lock`, `LICENSE` and `licences/*.txt`, the code and AndroidX's
+  resources (its only images are AndroidX's notification icons, listed by name), and no
+  file named like a ROM or a savestate. The check is an allow-list: every file in the APK
+  must match one of its patterns (no `res/raw`, only metadata in `META-INF/`). No ROM, BIOS, savestate or game image is ever in it:
+  screenshots and resume states are made on the phone and stay there. A new kind of file
+  fails the check until the workflow lists it.
+- **What a release holds**, and nothing else (`publish` checks the list):
+  `gth-<version>.apk`; `<core>-<commit12>-source.tar.gz` for each bundled core and
+  `game-transformer-harness-<version>-source.tar.gz`; `LICENCE-GPL-2.0.txt`,
+  `LICENCE-fbneo.txt`, `LICENCE-genesis_plus_gx.txt`, `LICENCE-mame.txt` (with FBNeo);
+  `SHA256SUMS`; and notes listing each
+  core's licence, source, commit and upstream, with FBNeo's licence in full (["Cores and
+  licences"](#cores-and-licences)).
+- **Who can release.** Only tags pushed by the repo's owner; another actor's tag fails in
+  `plan`. `apk` and `sources` run with a read-only token and without the checkout's
+  credentials; only `publish`, which runs no build, can write. Their outputs pass to it as
+  Actions artifacts kept a day.
+- **Signing.** The APK must be signed with the key the phone's app has (["Signing"](#signing)),
+  checked by comparing the APK's certificate with the key's. The secret is set once, by the
+  user, from the Mac:
+  `base64 -i ~/.config/gth/android-debug.keystore | gh secret set GTH_ANDROID_KEYSTORE_B64 -R zoey-youssef/game-transformer-harness`.
+  Without it a release fails at its first step. A release is a debug build
+  (`assembleDebug`): the phone's app is signed with that stable debug key, and `adb install
+  -d` can downgrade it. The cost: it is debuggable, so anyone with adb on the unlocked phone
+  can `run-as` the app and read its recordings and settings.
+- **Cutting one**, from an up-to-date main whose CI is green:
+  `git tag android-v<version> origin/main && git push origin android-v<version>` (over
+  ssh). The release appears under the repo's Releases when the workflow finishes. A failed
+  run can be rerun; a release that exists already gets its files and notes replaced.
+- **Dry runs.** A branch push that changes what the release reads (`release.yml`, the
+  android-ndk and harness actions, the Gradle build files or wrapper, the licence notices, `cores.lock`)
+  runs `apk` and `sources` with the default version, a throwaway key and no secrets, and
+  publishes nothing; so does a manual dispatch (`gh workflow run release.yml --ref
+  <branch>`). Other pushes stop after the few-second `plan` job.
+- **Installing on the phone.** Open
+  `https://github.com/zoey-youssef/game-transformer-harness/releases` in the phone's
+  browser, tap `gth-<version>.apk` under the release, and open the download. The first time,
+  Android asks to allow installs from the browser ("Install unknown apps"); allow it. It then
+  offers **Update**: same key and a higher versionCode, so it installs over the current app
+  and keeps its recordings, resume states and settings. Play Protect may warn about an app
+  from outside the Play Store; continue. If it says the app isn't compatible or conflicts
+  with an installed one, the APK's key differs: don't uninstall while recordings wait for
+  upload (["Signing"](#signing)).
 
 ## Upload
 

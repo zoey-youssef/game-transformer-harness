@@ -72,6 +72,13 @@ cargo check -p gth-play --no-default-features   # without its desktop feature (d
   when the lock or the build script changes, and publishes them from main only
   (docs/cores.md). Its harness setup (`.github/actions/harness`) repeats CI's setup-uv and uv
   versions, with third-party actions pinned by commit: bump them in both.
+- The release workflow (`.github/workflows/release.yml`) turns an `android-v<version>` tag
+  pushed by the repo's owner into a public GitHub release: the core-bundled APK signed with
+  the phone's key, every bundled core's source at its pin and this repo's, and the licence
+  texts, refusing to publish if any check fails (docs/android.md, "Releases"). Branch pushes
+  that touch what it reads (itself, the actions it uses, the Gradle build, the licence
+  notices, `cores.lock`) run it as a dry run that uploads nothing. A core added to `cores.lock` for the phone needs a
+  row in its licence table.
 
 ## Build directory
 
