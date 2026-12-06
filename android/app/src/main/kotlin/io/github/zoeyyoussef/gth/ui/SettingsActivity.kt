@@ -11,7 +11,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import io.github.zoeyyoussef.gth.GthApp
 import io.github.zoeyyoussef.gth.Native
 import io.github.zoeyyoussef.gth.RewindLength
 import io.github.zoeyyoussef.gth.Settings
@@ -195,21 +194,8 @@ class SettingsActivity : Activity() {
 
     /** Deletes [gameId]'s resume state, after asking: the player's place is lost. */
     private fun confirmStartOver(gameId: String) {
-        AlertDialog.Builder(this)
-            .setTitle("Start $gameId over?")
-            .setMessage(
-                "Its next game starts from the beginning instead of where you stopped. " +
-                    "Recordings are kept.",
-            )
-            .setPositiveButton("Start over") { _, _ ->
-                // On the worker every open and close runs on, so the game isn't open.
-                GthApp.gameWorker.execute {
-                    storage.deleteResume(gameId)
-                    runOnUiThread { if (!isDestroyed) showPerGame() }
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        // The game isn't open here: Settings is never shown over a game.
+        StartOver.confirm(this, gameId) { showPerGame() }
     }
 
     private fun button(text: String, action: () -> Unit): Button {

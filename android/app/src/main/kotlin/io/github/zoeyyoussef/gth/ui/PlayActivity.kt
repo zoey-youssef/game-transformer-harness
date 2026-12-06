@@ -176,6 +176,29 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         }
     }
 
+    /**
+     * The pause menu's "Start over", as Settings' (the same [StartOver]): finishes the
+     * recording and queues it for upload, closes the game, deletes its resume state, and
+     * plays it again from the beginning in a fresh screen, recording again.
+     */
+    private fun confirmStartOver() {
+        val gameId = intent.getStringExtra(EXTRA_GAME) ?: return
+        val close = {
+            if (handle != 0L) {
+                Native.pause(handle) // finishes the recording
+                drainEvents() // queues it now: close drops unread events
+                close()
+            }
+        }
+        StartOver.confirm(this, gameId, close) {
+            if (!isFinishing) {
+                // The same game and rewind length; its open queues behind the deletion.
+                startActivity(intent)
+                finish()
+            }
+        }
+    }
+
     // --- Layout ---------------------------------------------------------------------------
 
     private fun buildLayout(): View {
@@ -205,6 +228,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         menu.addView(menuTitle)
         menu.addView(menuButton("Resume") { if (handle != 0L) Native.resume(handle) })
         menu.addView(menuButton("Rewind") { if (handle != 0L) Native.rewind(handle) })
+        menu.addView(menuButton("Start over") { if (handle != 0L) confirmStartOver() })
         menu.addView(menuButton("Quit") { finish() })
         // Below the game, where the thumb is when the controller is put down.
         root.addView(
