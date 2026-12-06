@@ -1,7 +1,8 @@
 //! `_native.export_shard`, `_native.write_dataset_shard`, `_native.decode_frames`,
 //! `_native.decode_sprites` and `_native.decode_sprite_masks`: training shards (docs/recording-format.md, "Training shards"),
 //! written by `gth_record::export` (or `gth_record::write_dataset` for imported datasets) and
-//! read back by `gtharness.shards`.
+//! read back by `gtharness.shards`, with the format's version, member names and sprite
+//! record layout.
 
 use std::num::NonZeroU32;
 use std::path::PathBuf;
@@ -11,7 +12,7 @@ use numpy::{
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict};
+use pyo3::types::{PyBytes, PyDict, PyTuple};
 
 use crate::core::{color, filter as interpolation_filter, rotation};
 use crate::errors;
@@ -226,7 +227,41 @@ fn decode_sprite_masks<'py>(
     Ok(into_frames_array(py, buffer, samples, height, width, 2))
 }
 
+/// The member holding frame chunk `index` (`gth_record::chunk_name`).
+#[pyfunction]
+fn chunk_name(index: u32) -> String {
+    gth_record::chunk_name(index)
+}
+
+/// The member holding sprite chunk `index` (`gth_record::sprite_chunk_name`).
+#[pyfunction]
+fn sprite_chunk_name(index: u32) -> String {
+    gth_record::sprite_chunk_name(index)
+}
+
+/// The member holding frame chunk `index`'s owner planes
+/// (`gth_record::sprite_mask_chunk_name`).
+#[pyfunction]
+fn sprite_mask_chunk_name(index: u32) -> String {
+    gth_record::sprite_mask_chunk_name(index)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    // The shard format's names and sprite records (docs/recording-format.md), from gth-record.
+    module.add("SHARD_VERSION", gth_record::SHARD_VERSION)?;
+    module.add("SHARD_META", gth_record::SHARD_META)?;
+    module.add("SPRITE_RECORD_SIZE", gth_record::SPRITE_RECORD_SIZE)?;
+    module.add(
+        "SPRITE_RECORD_FIELDS",
+        PyTuple::new(module.py(), gth_record::SPRITE_RECORD_FIELDS)?,
+    )?;
+    module.add("SPRITE_FLIP_X", gth_record::SPRITE_FLIP_X)?;
+    module.add("SPRITE_FLIP_Y", gth_record::SPRITE_FLIP_Y)?;
+    module.add("SPRITE_VISIBLE", gth_record::SPRITE_VISIBLE)?;
+    module.add("SPRITE_ZOOMED", gth_record::SPRITE_ZOOMED)?;
+    module.add_function(wrap_pyfunction!(chunk_name, module)?)?;
+    module.add_function(wrap_pyfunction!(sprite_chunk_name, module)?)?;
+    module.add_function(wrap_pyfunction!(sprite_mask_chunk_name, module)?)?;
     module.add_function(wrap_pyfunction!(export_shard, module)?)?;
     module.add_function(wrap_pyfunction!(write_dataset_shard, module)?)?;
     module.add_function(wrap_pyfunction!(decode_frames, module)?)?;

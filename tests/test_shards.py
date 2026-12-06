@@ -19,7 +19,10 @@ from gtharness.record import Record
 from gtharness.rewards import score_delta
 from gtharness.shards import (
     _EXIT_HOOK,
+    READ_VERSIONS,
+    SHARD_VERSION,
     SPRITE_DTYPE,
+    SPRITE_FLIP_X,
     SPRITE_VISIBLE,
     Shard,
     ShardOptions,
@@ -33,6 +36,30 @@ from gtharness.train import Windows
 
 FRAMESKIP = 3
 STEPS = 150
+
+
+def test_the_harness_reads_the_version_rust_writes():
+    assert max(READ_VERSIONS) == SHARD_VERSION
+
+
+def test_sprite_records_read_as_rust_encodes_them():
+    """`SPRITE_DTYPE` comes from `gth_sprites::RECORD_FIELDS`; the bytes are the vector
+    `gth_sprites`' `records_are_packed_little_endian` checks `Sprite::encode` against."""
+    assert SPRITE_DTYPE.itemsize == _native.SPRITE_RECORD_SIZE == 18
+    raw = bytes([0xFD, 0xFF, 0x02, 0x01, 32, 0, 0x04, 0x03, 0x45, 0x23, 0x01, 0, 31, 0, 2, 8, 3, 5])
+    record = np.frombuffer(raw, dtype=SPRITE_DTYPE)[0]
+    assert record.item() == (
+        -3,
+        0x0102,
+        32,
+        0x0304,
+        0x12345,
+        31,
+        2,
+        8,
+        3,
+        SPRITE_FLIP_X | SPRITE_VISIBLE,
+    )
 
 
 def options(**changes) -> ShardOptions:

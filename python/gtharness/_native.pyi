@@ -59,6 +59,18 @@ def decode_sprites(data: bytes, records: int, path: str | os.PathLike[str]) -> b
 def decode_sprite_masks(
     data: bytes, samples: int, height: int, width: int, path: str | os.PathLike[str]
 ) -> npt.NDArray[np.uint8]: ...
+def chunk_name(index: int) -> str: ...
+def sprite_chunk_name(index: int) -> str: ...
+def sprite_mask_chunk_name(index: int) -> str: ...
+
+SHARD_VERSION: int
+SHARD_META: str
+SPRITE_RECORD_SIZE: int
+SPRITE_RECORD_FIELDS: tuple[tuple[str, str], ...]
+SPRITE_FLIP_X: int
+SPRITE_FLIP_Y: int
+SPRITE_VISIBLE: int
+SPRITE_ZOOMED: int
 
 class Core:
     def __new__(
@@ -121,6 +133,16 @@ class Core:
     def closed(self) -> bool: ...
 
 def check_recording(recording_dir: str | os.PathLike[str]) -> None: ...
+def is_recording_dir_name(name: str) -> bool: ...
+
+RECORDING_SUFFIX: str
+RECORDING_FILES: tuple[str, ...]
+GAME_TOML: str
+START_STATE: str
+INPUTS_BIN: str
+CHECKS_BIN: str
+META_TOML: str
+MAX_DIR_NAME_BYTES: int
 
 class Replayer:
     def __new__(

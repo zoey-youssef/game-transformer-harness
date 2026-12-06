@@ -135,7 +135,7 @@ def _summary(credits: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _check_meta(path: Path, protocol: EvalProtocol) -> dict[str, Any]:
     """The recording's ``meta.toml``, after the checks it alone settles."""
-    meta_path = path / "meta.toml"
+    meta_path = path / _native.META_TOML
     try:
         meta = tomllib.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:

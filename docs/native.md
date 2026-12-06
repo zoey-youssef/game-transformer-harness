@@ -16,6 +16,14 @@ Read this before adding or changing anything it exports.
   `rom_dir`, `user_config_path`, `export_shard`, `write_dataset_shard`, `decode_frames`,
   `decode_sprites`, `decode_sprite_masks`, `read_rlu_slice`) are used from `_native` directly,
   by the package's own modules (`env.py`, `cli.py`, `ramsearch.py`, `shards.py`) and tests.
+- Format constants have one source in Rust and reach Python as `_native` attributes, never as
+  Python copies: a recording's names (`RECORDING_SUFFIX`, `RECORDING_FILES`, `GAME_TOML`,
+  `START_STATE`, `INPUTS_BIN`, `CHECKS_BIN`, `META_TOML`, `MAX_DIR_NAME_BYTES`,
+  `is_recording_dir_name`) and the shard format's (`SHARD_VERSION`, `SHARD_META`,
+  `chunk_name`, `sprite_chunk_name`, `sprite_mask_chunk_name`, `SPRITE_RECORD_SIZE`,
+  `SPRITE_RECORD_FIELDS`, `SPRITE_FLIP_X`, ...). Modules use them directly, or through a
+  module constant defined from them (`shards.SHARD_VERSION`, `shards.SPRITE_DTYPE`,
+  `receive.FILE_NAMES`).
 - Test hooks, which let pytest drive a convention before a real binding uses it, have
   underscore names and live in `gth-py/src/testing.rs`. Only `tests/` calls them.
 - PyO3 converts a returned `Vec<u8>` to `bytes`, not a list: a getter returning a list of small

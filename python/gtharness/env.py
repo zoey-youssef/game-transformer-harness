@@ -540,7 +540,7 @@ class RetroEnv(gym.Env[Observation, Action]):
     def _start_recording(self, record: Record) -> None:
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         number = next(_RECORDING_NUMBERS)
-        name = f"{self._game_id}-{stamp}-{os.getpid()}-{number:04d}.gthrec"
+        name = f"{self._game_id}-{stamp}-{os.getpid()}-{number:04d}{_native.RECORDING_SUFFIX}"
         if self._core_lock is False:
             self._core_lock = cores.pinned_lock(cores.LOCK, self._config.core, self._core_path)
         self._core.start_recording(

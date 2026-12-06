@@ -1,5 +1,6 @@
 //! `_native.Replayer`: a `gth_record::Replayer` with an observation pipeline, so a recording's
-//! frames are re-rendered at any size, crop and rotation (docs/recording-format.md).
+//! frames are re-rendered at any size, crop and rotation (docs/recording-format.md), and a
+//! recording directory's names.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -7,7 +8,7 @@ use std::path::PathBuf;
 use numpy::PyArray3;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::PyBytes;
+use pyo3::types::{PyBytes, PyTuple};
 
 use crate::config::GameConfig;
 use crate::core::{native_frame, pipeline, render};
@@ -220,7 +221,27 @@ fn check_recording(py: Python<'_>, recording_dir: PathBuf) -> errors::Result<()>
     Ok(())
 }
 
+/// Whether `name` may name a recording directory that comes from outside
+/// (`gth_record::is_recording_dir_name`): `gth receive` checks every name it is given with it.
+#[pyfunction]
+fn is_recording_dir_name(name: &str) -> bool {
+    gth_record::is_recording_dir_name(name)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    // A recording directory's names (docs/recording-format.md, "Layout"), from gth-record.
+    module.add("RECORDING_SUFFIX", gth_record::RECORDING_SUFFIX)?;
+    module.add(
+        "RECORDING_FILES",
+        PyTuple::new(module.py(), gth_record::RECORDING_FILES)?,
+    )?;
+    module.add("GAME_TOML", gth_record::GAME_TOML)?;
+    module.add("START_STATE", gth_record::START_STATE)?;
+    module.add("INPUTS_BIN", gth_record::INPUTS_BIN)?;
+    module.add("CHECKS_BIN", gth_record::CHECKS_BIN)?;
+    module.add("META_TOML", gth_record::META_TOML)?;
+    module.add("MAX_DIR_NAME_BYTES", gth_record::MAX_DIR_NAME_BYTES)?;
+    module.add_function(wrap_pyfunction!(is_recording_dir_name, module)?)?;
     module.add_class::<Replayer>()?;
     module.add_function(wrap_pyfunction!(check_recording, module)?)?;
     Ok(())

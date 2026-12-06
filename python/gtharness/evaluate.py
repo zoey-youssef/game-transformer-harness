@@ -712,7 +712,7 @@ def _check_row(
             isinstance(recording, str)
             and not Path(recording).is_absolute()
             and ".." not in Path(recording).parts
-            and (out / recording / "meta.toml").is_file(),
+            and (out / recording / _native.META_TOML).is_file(),
             where,
             "recording must name a finished recording in the results directory",
         )

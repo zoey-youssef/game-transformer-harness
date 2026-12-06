@@ -184,8 +184,11 @@ reads it.
 | 500 | `internal` | the receiver failed (logged on the Mac); retried |
 
 **`dir_name`** is kept as the phone names it, because rewind clips name their parent by
-directory name (`[branch] parent`, `[[rewind]] clip`). It must match
-`[A-Za-z0-9][A-Za-z0-9._-]*\.gthrec` in full, contain no `..` and be at most 128 bytes.
+directory name (`[branch] parent`, `[[rewind]] clip`). It must be one plain path component
+ending in the recording suffix, by the rule of `gth_record::is_recording_dir_name`
+(`crates/gth-record/src/files.rs` states it, with `RECORDING_SUFFIX` and
+`MAX_DIR_NAME_BYTES`), which the receiver calls through `_native`; the five file names are
+`gth_record::RECORDING_FILES`, in upload order.
 
 ### Caps
 

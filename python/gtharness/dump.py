@@ -348,7 +348,7 @@ def scan_row(source: Any, frame: int) -> dict[str, str]:
 
 def _recording_meta(recording: Path) -> dict[str, Any]:
     try:
-        return tomllib.loads((recording / "meta.toml").read_text(encoding="utf-8"))
+        return tomllib.loads((recording / _native.META_TOML).read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise ConfigError(f"{recording}: cannot read meta.toml: {error}") from error
 
@@ -368,7 +368,7 @@ def open_replay(
     meta = _recording_meta(path)
     try:
         config = _native.GameConfig.parse(
-            (path / "game.toml").read_text(encoding="utf-8"), str(path / "game.toml")
+            (path / _native.GAME_TOML).read_text(encoding="utf-8"), str(path / _native.GAME_TOML)
         )
     except OSError as error:
         raise ConfigError(f"{path}: cannot read game.toml: {error}") from error

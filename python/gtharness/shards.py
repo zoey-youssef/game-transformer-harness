@@ -34,7 +34,7 @@ from gtharness._isolated import describe_error, run
 from gtharness.env import INTERPOLATIONS, ORIENTATIONS, core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 
-SHARD_VERSION = 5
+SHARD_VERSION = _native.SHARD_VERSION
 """The shard format version the harness writes (`gth_record::SHARD_VERSION`)."""
 READ_VERSIONS = (1, 2, 3, 4, 5)
 """The shard versions `Shard` reads: version 4 is version 5 without sprite masks (no
@@ -43,23 +43,14 @@ its meta), version 2 is version 3 with RGB frames and no max-pool (no
 ``maxpool``, ``grayscale`` or ``channels``), and version 1 is version 2 without sprite
 lists."""
 
-SPRITE_DTYPE = np.dtype(
-    [
-        ("x", "<i2"),
-        ("y", "<i2"),
-        ("width", "<u2"),
-        ("height", "<u2"),
-        ("code", "<u4"),
-        ("palette", "<u2"),
-        ("cols", "u1"),
-        ("rows", "u1"),
-        ("priority", "u1"),
-        ("flags", "u1"),
-    ]
-)
-"""One sprite record (docs/recording-format.md, "Sprite labels"), 18 bytes, packed."""
-SPRITE_FLIP_X, SPRITE_FLIP_Y, SPRITE_VISIBLE, SPRITE_ZOOMED = 1, 2, 4, 8
-"""Bits of a record's ``flags``."""
+SPRITE_DTYPE = np.dtype(list(_native.SPRITE_RECORD_FIELDS))
+"""One sprite record (docs/recording-format.md, "Sprite labels"), packed: the fields and types
+of `gth_sprites::RECORD_FIELDS`, `_native.SPRITE_RECORD_SIZE` bytes."""
+SPRITE_FLIP_X = _native.SPRITE_FLIP_X
+SPRITE_FLIP_Y = _native.SPRITE_FLIP_Y
+SPRITE_VISIBLE = _native.SPRITE_VISIBLE
+SPRITE_ZOOMED = _native.SPRITE_ZOOMED
+"""Bits of a record's ``flags`` (`gth_sprites::FLIP_X`, ...)."""
 
 SampleFilter = Literal["all", "playing"]
 LABELS = ("direction", "buttons", "ram", "episode_frame", "segment", "confidence")
@@ -233,10 +224,10 @@ def _task(
 ) -> dict[str, Any]:
     """The arguments of `_native.export_shard` for ``recording``."""
     try:
-        meta = tomllib.loads((recording / "meta.toml").read_text(encoding="utf-8"))
+        meta = tomllib.loads((recording / _native.META_TOML).read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise ConfigError(f"{recording}: not a complete recording: {error}") from error
-    config = _native.GameConfig.load(recording / "game.toml")
+    config = _native.GameConfig.load(recording / _native.GAME_TOML)
     what = f"{recording.name} ({meta.get('game_id')})"
     if options.sprites and config.sprite_hw is None:
         raise ConfigError(
@@ -250,7 +241,7 @@ def _task(
         "core_path": Path(core_path) if core_path else core_library(data_dir, config.core),
         "content_path": content,
         "system_dir": data_dir / "system",
-        "out_path": out / f"{recording.name.removesuffix('.gthrec')}.npz",
+        "out_path": out / f"{recording.name.removesuffix(_native.RECORDING_SUFFIX)}.npz",
         "obs_height": height,
         "obs_width": width,
         "crop": config.crop if options.crop == "game" else options.crop,
@@ -281,7 +272,7 @@ class Shard:
         self.path = Path(path)
         self._npz = np.load(self.path, allow_pickle=False)
         try:
-            self.meta: dict[str, Any] = json.loads(self._npz["meta.json"])
+            self.meta: dict[str, Any] = json.loads(self._npz[_native.SHARD_META])
             if self.meta.get("shard_version") not in READ_VERSIONS:
                 raise HarnessError(
                     f"{self.path}: shard version {self.meta.get('shard_version')}, but this"
@@ -333,7 +324,7 @@ class Shard:
     def frames(self, chunk: int) -> npt.NDArray[np.uint8]:
         """Frame chunk ``chunk`` as ``uint8[n, height, width, channels]``, decoded."""
         samples = self.chunk_range(chunk)
-        data = self._npz[f"frames_{chunk:05}.zst"]
+        data = self._npz[_native.chunk_name(chunk)]
         return _native.decode_frames(data, len(samples), *self.obs_shape, self.path)
 
     def label(self, name: str) -> np.ndarray:
@@ -398,7 +389,9 @@ class Shard:
         frames = self.sprite_chunk_range(chunk)
         offsets = self.sprite_offsets
         records = int(offsets[frames.stop] - offsets[frames.start])
-        data = _native.decode_sprites(self._npz[f"sprites_{chunk:05}.zst"], records, self.path)
+        data = _native.decode_sprites(
+            self._npz[_native.sprite_chunk_name(chunk)], records, self.path
+        )
         return np.frombuffer(data, dtype=SPRITE_DTYPE)
 
     def sprites(self, frame: int) -> npt.NDArray[np.void]:
@@ -434,7 +427,7 @@ class Shard:
         _ = self.sprite_mask_codes  # raises when the shard holds none
         samples = self.chunk_range(chunk)
         width, height = self.sprite_screen
-        data = self._npz[f"spritemask_{chunk:05}.zst"]
+        data = self._npz[_native.sprite_mask_chunk_name(chunk)]
         planes = _native.decode_sprite_masks(data, len(samples), height, width, self.path)
         return planes.view("<u2")[..., 0]
 

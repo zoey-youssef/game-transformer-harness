@@ -95,6 +95,15 @@ def test_directory_names_are_one_plain_component():
         assert refused.value.body() == {"error": str(refused.value), "code": "bad-dir-name"}
 
 
+def test_a_name_json_can_carry_but_rust_cannot_is_refused():
+    # A lone surrogate survives json.loads but isn't a Rust string; it is refused (422),
+    # not a crash (500). Not in the shared vectors: serde_json refuses it.
+    name = json.loads('"\\udc80.gthrec"')
+    with pytest.raises(Refused) as refused:
+        receive.check_dir_name(name)
+    assert (refused.value.status, refused.value.code) == (422, "bad-dir-name")
+
+
 def test_only_the_five_recording_files_have_names_and_caps():
     assert receive.FILE_NAMES[-1] == "meta.toml", "uploaded last, as it is written last"
     assert set(receive.MAX_FILE_BYTES) == set(receive.FILE_NAMES)

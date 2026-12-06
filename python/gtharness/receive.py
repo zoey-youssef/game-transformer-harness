@@ -64,18 +64,18 @@ DEFAULT_PORT = 47873
 PACKAGE = "io.github.zoeyyoussef.gth"
 """The app's package, for ``adb shell run-as`` when pairing."""
 
-FILE_NAMES = ("game.toml", "start.state", "inputs.bin", "checks.bin", "meta.toml")
-"""A recording directory's files (docs/recording-format.md), all required. The phone uploads
+FILE_NAMES = _native.RECORDING_FILES
+"""A recording directory's files (`gth_record::RECORDING_FILES`), all required. The phone uploads
 them in this order: ``meta.toml`` last, as the recorder writes it last."""
 
 MAX_FILE_BYTES = {
-    "game.toml": 256 * 1024,
-    "meta.toml": 64 * 1024,
+    _native.GAME_TOML: 256 * 1024,
+    _native.META_TOML: 64 * 1024,
     # A start state is the core's savestate, zstd: FBNeo's are the largest, a few MB.
-    "start.state": 64 * 1024 * 1024,
+    _native.START_STATE: 64 * 1024 * 1024,
     # 5 minutes at 60 fps is 18,000 frames; a recording is refused above MAX_FRAMES anyway.
-    "inputs.bin": 16 * 1024 * 1024,
-    "checks.bin": 64 * 1024 * 1024,
+    _native.INPUTS_BIN: 16 * 1024 * 1024,
+    _native.CHECKS_BIN: 64 * 1024 * 1024,
 }
 """The largest body a PUT of each file may have, checked against ``Content-Length`` before a
 byte is written. Compressed sizes; decompression has its own caps in ``Recording::open``."""
@@ -84,14 +84,14 @@ MAX_FRAMES = 1_000_000
 """A ``meta.frames`` above this is refused at commit, before any replay (a phone recording
 is split every 5 minutes, about 18,000 frames)."""
 
-MAX_DIR_NAME_BYTES = 128
+MAX_DIR_NAME_BYTES = _native.MAX_DIR_NAME_BYTES
+"""The longest recording directory name accepted (`gth_record::MAX_DIR_NAME_BYTES`)."""
 
 MAX_COMMIT_BYTES = 16 * 1024
 """The largest commit body read (a manifest is under 1 KiB): checked against
 ``Content-Length`` before the body is read or parsed."""
 
 _KEY = re.compile(r"[0-9a-f]{64}")
-_DIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.gthrec")
 
 
 class Refused(Exception):
@@ -136,15 +136,12 @@ def check_file_name(name: str) -> str:
 def check_dir_name(name: str) -> str:
     """``name`` if it may name a recording directory, else :class:`Refused`. The client's
     name is kept (rewind clips name their parent by directory name: ``[branch] parent``,
-    ``[[rewind]] clip``), so it is checked, never trusted: one path component of plain
-    characters ending in ``.gthrec``, no ``..``, at most 128 bytes. The same rule applies to
-    the names a recording's ``meta.toml`` gives for its parent and its clips."""
-    ok = (
-        _DIR_NAME.fullmatch(name) is not None
-        and ".." not in name
-        and len(name.encode()) <= MAX_DIR_NAME_BYTES
-    )
-    if not ok:
+    ``[[rewind]] clip``), so it is checked, never trusted, by the rule of
+    `gth_record::is_recording_dir_name` (one plain path component; its doc comment states
+    the rule). The same rule applies to the names a recording's ``meta.toml`` gives for its
+    parent and its clips. A non-ASCII name fails it, and is refused before reaching Rust:
+    JSON can carry a lone surrogate, which isn't a Rust string."""
+    if not name.isascii() or not _native.is_recording_dir_name(name):
         raise Refused(422, "bad-dir-name", f"not a recording directory name: {name!r}")
     return name
 
@@ -555,7 +552,7 @@ class Receiver:
             for name in FILE_NAMES:
                 if file_hexdigest(staging / name, "sha256") != manifest.files[name]:
                     raise Refused(422, "bad-recording", f"{name}'s SHA-256 isn't the manifest's")
-            meta_bytes = (staging / "meta.toml").read_bytes()
+            meta_bytes = (staging / _native.META_TOML).read_bytes()
             # 4, before opening: what meta.toml says bounds what opening it costs.
             game_id = _check_meta(meta_bytes, self.game_ids)
             # 3. It opens as a recording: hashes, counts, decompression caps.
@@ -563,7 +560,7 @@ class Receiver:
                 check_recording(staging)
             except HarnessError as error:
                 raise Refused(422, "bad-recording", _without_path(error, staging)) from None
-            matches = self._game_config_matches(game_id, staging / "game.toml")
+            matches = self._game_config_matches(game_id, staging / _native.GAME_TOML)
             # 5 and 6. The name is free, and every destination lies under the inbox.
             destinations = [
                 self._received(manifest.dir_name),
@@ -606,7 +603,7 @@ class Receiver:
             if (record.get("outcome") or {}).get("status") in (Status.VERIFIED, Status.DESYNCED):
                 return self._report(key, record)
             # Compared again: the checkout (or the app) may have been updated since.
-            uploaded = self._received(dir_name) / "game.toml"
+            uploaded = self._received(dir_name) / _native.GAME_TOML
             matches = uploaded.is_file() and self._game_config_matches(record["game_id"], uploaded)
             if matches != record["game_config_matches"]:
                 record["game_config_matches"] = matches
@@ -658,7 +655,7 @@ class Receiver:
             missing = config.missing_bios(system)
             if missing:
                 return unverifiable(f"BIOS files missing from {system}: {missing}")
-            meta = tomllib.loads((recording / "meta.toml").read_text(encoding="utf-8"))
+            meta = tomllib.loads((recording / _native.META_TOML).read_text(encoding="utf-8"))
             content = find_content(config, game_id, self.rom_dir) if "content" in meta else None
         except (HarnessError, OSError) as error:
             return unverifiable(str(error))
