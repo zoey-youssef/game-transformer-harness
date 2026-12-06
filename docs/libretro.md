@@ -265,8 +265,20 @@ in one process, so every test that loads the core closes it, even when it fails 
 fixture or the `retro_env` context manager in `tests/test_env.py`): a leaked core makes every
 later load fail with "another core is loaded".
 
-On Windows a DLL that a process has loaded can't be overwritten, so nothing may rebuild the
-core while a test has it loaded. The helper builds once per process, before the first load,
-and `cargo test` runs test binaries one at a time, each finding the build fresh (a no-op).
-Don't run core-loading test binaries in parallel processes (as `cargo nextest` does) while
-the core's sources change.
+Even a no-op `cargo build` links the library into place again (a new file at the same path),
+so a process that loads it while another process builds can find it missing or half
+written: "CoreLoad … dlopen failed", or a hang in `dlopen`. And on Windows a DLL that a
+process has loaded can't be overwritten. So the helper builds once per process, under an
+exclusive lock on `gth-testcore-build-<user>.lock` in the system's temporary directory (one
+for every checkout, since worktrees can share a `CARGO_TARGET_DIR`), and, still under the
+lock, copies the library to `gth-test-support/<hash of its contents>/` beside it, under the same
+file name. A cargo run outside the lock (another worktree building into the same target
+dir) can still replace the library during that read, so the read is retried until it gets
+the whole file unchanged (10 tries, then a panic naming the library). That copy, which
+nothing overwrites, is the path it returns, so core-loading test
+binaries can run in parallel processes (as `cargo nextest` does, or across worktrees). Old
+copies stay until `cargo clean`. `scripts/stress-testcore.py` runs many copies of one test
+binary at once to check this (docs/testing.md, "Parallel test processes").
+
+The pytest fixture loads cargo's own path, not a copy: don't run Rust core-loading tests
+beside pytest in the same checkout.

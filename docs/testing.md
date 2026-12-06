@@ -44,10 +44,28 @@ ranges (docs/libretro.md, "Test core").
   in spawned processes, so it holds none in pytest's; its test hook
   `GTHARNESS_TEST_EXIT_IN_EXPORT` (a recording name) makes that recording's worker die, as a
   crashing core would.
-- Don't rebuild the test core while a test has it loaded (Windows can't overwrite a loaded
-  DLL); docs/libretro.md, "Loading the test core in tests".
+- Rust tests load a copy of the test core that nothing overwrites, so test binaries can run
+  in parallel processes; pytest loads cargo's own build, so don't rebuild the test core while
+  pytest runs (docs/libretro.md, "Loading the test core in tests").
 - `maturin develop` builds debug, so pytest timings are debug numbers. Measure speed after
   `maturin develop --release`, and don't assert timings in tests.
+
+## Parallel test processes
+
+`cargo test` runs one test binary at a time, but tests often run in several processes at
+once: across worktrees, or under `cargo nextest`. `gth_test_support::testcore_path()` makes
+that safe (docs/libretro.md, "Loading the test core in tests"). To check a change to how
+tests build or load the core, run many copies of a core-loading test binary at once:
+
+```sh
+uv run python scripts/stress-testcore.py -p gth-core --test testcore --copies 20 --rounds 3
+```
+
+It builds the binary, runs `--copies` copies together for each round, and exits 0 only when
+none failed or outlived `--timeout` (seconds per round, default 300). Before the helper
+locked its build and loaded a copy, about one copy in 30 failed with "CoreLoad … dlopen
+failed". CI's host jobs run it on gth-android's `rom_sweep_watch` (20 copies, 2 rounds, a few
+seconds), so a change that breaks this fails CI.
 
 ## CPU tests in CI
 

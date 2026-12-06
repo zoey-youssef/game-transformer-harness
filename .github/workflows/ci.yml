@@ -65,6 +65,13 @@ jobs:
       - name: cargo test
         run: uv run --locked cargo test --workspace --locked
 
+      # Test processes running at once must not break each other's core loading
+      # (docs/testing.md, "Parallel test processes"); a fast core-loading binary, many copies.
+      - name: parallel test processes
+        run: >-
+          uv run --locked python scripts/stress-testcore.py -p gth-android
+          --test rom_sweep_watch --copies 20 --rounds 2 --timeout 300
+
       - name: maturin develop
         run: uv run --locked maturin develop --uv --locked
 
