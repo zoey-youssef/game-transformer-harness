@@ -1,0 +1,117 @@
+"""The Mac's side of the upload join test (docs/upload.md, "Testing the join"): the real
+receiver for the app's real upload client, which `UploadJoinTest.kt` runs on the JVM.
+`scripts/upload-join.sh` starts this script, waits for its ready file, runs the Kotlin test
+and stops it with SIGTERM, which ends the server as Ctrl-C ends ``gth receive serve``. Not a
+pytest test (pytest collects only ``test_*.py``).
+
+It records one fresh recording of the test core (no ROM: the test core's content is test
+data written here), pins that test core build in a cores lock of its own (the checkout's
+cores.lock pins no test core), pairs with ``receive.pair`` as ``gth receive pair`` does, and
+serves with ``receive.serve``, the function ``gth receive serve`` runs, on loopback. Only the
+lock and the content's location differ from ``gth receive serve``.
+
+Argument: a work directory, empty or missing. It writes there:
+
+- ``pairing.json``, what ``gth receive pair --adb`` would write into the app;
+- ``ready.json``, written last: ``{"recording": <the recording's directory>, "inbox": <the
+  receiver's inbox>}``. The server starts listening just after; the client retries until it
+  does.
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import signal
+import socket
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from gtharness import _native, cores, receive
+from gtharness.env import GAMES_DIR, RetroEnv
+from gtharness.record import Record
+from gtharness.rewards import score_delta
+from testcore_files import build_testcore, write_testcore_files
+
+
+def record(testcore: Path, data: Path, out: Path) -> Path:
+    """One short recording of random play on the test core, a check every frame."""
+    env = RetroEnv.from_game(
+        "testcore",
+        data,
+        frameskip=3,
+        obs_size=(60, 80),
+        action_format="flat",
+        reward=score_delta,
+        sticky_prob=0.0,
+        max_episode_frames=None,
+        noop_max=0,
+        later_episodes="reload",
+        maxpool=False,
+        grayscale=False,
+        core_path=testcore,
+        record=Record(
+            directory=out, recorder="scripted", player="test", license="CC0-1.0", checks_every=1
+        ),
+    )
+    rng = np.random.default_rng(7)
+    try:
+        env.reset()
+        for _ in range(60):
+            env.step(int(rng.integers(env.config.n_actions)))
+    finally:
+        env.close()
+    [recording] = env.recordings
+    return recording
+
+
+def lock_pinning(name: str, library: Path) -> _native.CoresLock:
+    """A cores lock pinning ``library`` as the core ``name`` for this machine's target."""
+    sha256 = hashlib.sha256(library.read_bytes()).hexdigest()
+    text = (
+        'build = "test/glibc-0"\n'
+        'android_build = "ndk-0/api-0"\n\n'
+        f"[cores.{name}]\n"
+        'repo = "https://example.invalid/core"\n'
+        'commit = "0123456789abcdef0123456789abcdef01234567"\n'
+        'library_version = "0"\n\n'
+        f'[cores.{name}.artifacts]\n"{cores.TARGET}" = "{sha256}"\n'
+    )
+    return _native.CoresLock.parse(text, "upload join lock")
+
+
+def free_port() -> int:
+    """A loopback port nothing listens on now (the pairing names the port before serving)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def main() -> int:
+    work = Path(sys.argv[1]).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    testcore = build_testcore()
+    data, roms = write_testcore_files(work)
+    os.environ["GTH_ROM_DIR"] = str(roms)  # for the recorder; the receiver gets rom_dir
+    core = data / "cores" / _native.library_file("gth_testcore", cores.TARGET)
+    core.parent.mkdir(parents=True)
+    shutil.copyfile(testcore, core)
+    recording = record(testcore, data, work / "recorded")
+
+    config = work / "config"
+    port = free_port()
+    pairing = receive.pair(config, port, adb=False, host="127.0.0.1")
+    (work / "pairing.json").write_text(pairing.to_json(), encoding="utf-8")
+    inbox = work / "inbox"
+    receiver = receive.Receiver(inbox, data, roms, GAMES_DIR, lock_pinning("gth_testcore", core))
+    ready = json.dumps({"recording": str(recording), "inbox": str(inbox)})
+    (work / "ready.json.tmp").write_text(ready, encoding="utf-8")
+    (work / "ready.json.tmp").replace(work / "ready.json")
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # KeyboardInterrupt
+    return receive.serve(receiver, config, "127.0.0.1", port)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

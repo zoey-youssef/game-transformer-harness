@@ -280,3 +280,43 @@ jobs:
             cat "$RUNNER_TEMP/bundled.txt" >&2
             exit 1
           }
+
+  # The upload protocol end to end (docs/upload.md, "Testing the join"): the app's upload
+  # client (UploadJoinTest, on the JVM) against the real receiver (tests/upload_join.py) on
+  # loopback, until it answers `verified`. A job of its own because it needs both the Python
+  # env (Rust, uv, maturin) and Gradle; it runs beside the others, off CI's longest path.
+  upload-join:
+    name: upload join (Kotlin client, Python receiver)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # This job runs gradlew too: check the committed wrapper jar first, as android-app does.
+      - uses: gradle/actions/wrapper-validation@v6
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: upload-join
+
+      - uses: astral-sh/setup-uv@v10.4.0  # no major tag after v7: bump by hand
+        with:
+          version: "0.13.10"  # the uv that wrote uv.lock; bump both together
+          enable-cache: true
+
+      - name: Python env (uv.lock)
+        run: uv sync --locked
+
+      - name: maturin develop
+        run: uv run --locked maturin develop --uv --locked
+
+      # The runner's own JDK 21 and Android SDK; no keystore, since nothing is signed.
+      - name: Upload join test
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          scripts/upload-join.sh --no-daemon -Pgth.native=skip

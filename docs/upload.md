@@ -218,6 +218,26 @@ Both sides test the same ones (`tests/test_receive.py`, `ProtocolTest.kt`):
   `a..b.gthrec`, `name.gthrec.tmp`, `name`, the empty string, and 122 `a`s followed by
   `.gthrec` (129 bytes).
 
+### Testing the join
+
+The vectors above keep the two sides' constants equal; the join test checks that they
+actually talk. `scripts/upload-join.sh` (CI's `upload-join` job, on every push) starts the
+real receiver on loopback (`tests/upload_join.py`: a fresh test-core recording, the pairing
+from `receive.pair`, `receive.serve` with a cores lock pinning the test core) and runs
+`UploadJoinTest.kt` on the JVM: `UploadWorker.step` over `HttpsUploadClient`, with the
+`pairing.json` the receiver wrote, pass after pass until the receiver answers `verified`, then
+the phone's deletion. Only WorkManager and mDNS discovery are left out (the address is the
+pairing's). Outside the script the Kotlin test skips; the script fails unless the test's JUnit
+report shows it ran and passed, so a skip can't pass for a join. Locally, with the Python env
+and JDK 21:
+
+```sh
+JAVA_HOME=$(/usr/libexec/java_home -v 21) scripts/upload-join.sh -Pgth.native=skip
+```
+
+A field renamed on one side only (say the commit's `dir_name`, with the Kotlin tests updated
+to match) passes every Kotlin unit test and fails this one (`bad-manifest`).
+
 ## Files on the Mac
 
 Under `--inbox`:

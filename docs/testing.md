@@ -12,6 +12,7 @@ TheaterPC only.
 | A crate against a loaded core | `crates/<crate>/tests/testcore.rs`, loading `gth-testcore` through `gth_test_support::testcore_path()` | `cargo test` |
 | The Android app's native half on the test core (the game thread, without JNI or a phone), and that `Native.kt` and `jni.rs` declare the same functions | `crates/gth-android/tests/testcore.rs`, `contract.rs` (docs/android.md, "Tests") | `cargo test` |
 | The Android app's Kotlin that needs no phone (event and game-list parsing, the upload protocol's client side) | `android/app/src/test/` (JVM unit tests) | Gradle, in CI's `android-app` job |
+| The upload client against the real receiver, end to end (docs/upload.md, "Testing the join") | `UploadJoinTest.kt` (skips unless run by the script), `tests/upload_join.py` (the receiver; not collected by pytest) | `scripts/upload-join.sh`, in CI's `upload-join` job |
 | `_native` bindings (`gth-py`, which has no Rust tests) | `tests/test_native_*.py` | pytest |
 | The Python package: env, recording, shards, training windows, dataset importers, CLI, captures, game configs, benchmark, evaluation protocols, policies, evaluation runner, metrics, the upload receiver | `tests/test_env.py`, `test_record.py`, `test_shards.py`, `test_windows.py`, `test_import_dqn_replay.py`, `test_import_rl_unplugged.py`, `test_cli.py`, `test_capture.py`, `test_games.py`, `test_bench.py`, `test_protocol.py`, `test_policies.py`, `test_evaluate.py`, `test_metrics.py`, `test_receive.py` | pytest |
 | A game on its real core and the user's ROM (skips without them) | `tests/test_<game-id>.py`, e.g. `test_gunhed.py` | pytest |
@@ -59,6 +60,10 @@ CI's `android` job runs no Android code: it cross-builds for `aarch64-linux-andr
 `gth-android`, `gth-play`, `gth-core` and `gth-record` for the target, checks the libraries'
 and binaries' ELF headers, and uploads `gth-verify` and `libgth_testcore.so` as the
 `gth-android-tools` artifact, for running on a phone over `adb` (docs/development.md).
+
+CI's `upload-join` job (Linux) joins the two sides of the upload protocol: the app's Kotlin
+client on the JVM against the real `gth receive` server on loopback, on a test-core
+recording it makes itself (docs/upload.md, "Testing the join").
 
 ## ROM tests
 
