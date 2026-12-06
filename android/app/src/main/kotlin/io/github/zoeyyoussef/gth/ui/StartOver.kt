@@ -15,9 +15,14 @@ object StartOver {
      * Asks; on yes runs [close] on the UI thread, which must queue the game's close on
      * [GthApp.gameWorker] when it is open (the close saves the resume state). The state is
      * deleted on that worker, behind the close and before any later open, and then [then]
-     * runs on the UI thread, unless [activity] is gone by then.
+     * runs on the UI thread, unless [activity] is gone by then. Returns the shown dialog.
      */
-    fun confirm(activity: Activity, gameId: String, close: () -> Unit = {}, then: () -> Unit) {
+    fun confirm(
+        activity: Activity,
+        gameId: String,
+        close: () -> Unit = {},
+        then: () -> Unit,
+    ): AlertDialog =
         AlertDialog.Builder(activity)
             .setTitle("Start $gameId over?")
             .setMessage(
@@ -34,5 +39,4 @@ object StartOver {
             }
             .setNegativeButton("Cancel", null)
             .show()
-    }
 }

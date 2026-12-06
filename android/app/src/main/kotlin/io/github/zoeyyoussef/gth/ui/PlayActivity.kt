@@ -2,6 +2,7 @@ package io.github.zoeyyoussef.gth.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -37,6 +38,7 @@ import io.github.zoeyyoussef.gth.PauseTitle
 import io.github.zoeyyoussef.gth.Settings
 import io.github.zoeyyoussef.gth.Storage
 import io.github.zoeyyoussef.gth.SurfaceSize
+import io.github.zoeyyoussef.gth.Tap
 import io.github.zoeyyoussef.gth.upload.UploadQueue
 import java.io.File
 
@@ -78,6 +80,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
     private val refused = HashMap<Int, String>()
     /** The screen's size in dp when last seen: a change while playing is a fold or unfold. */
     private var screenDp = 0 to 0
+    /** The last dialog shown (Start over's confirmation, an error): taps are its while up. */
+    private var dialog: Dialog? = null
 
     private val poll = object : Runnable {
         override fun run() {
@@ -190,7 +194,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
                 close()
             }
         }
-        StartOver.confirm(this, gameId, close) {
+        dialog = StartOver.confirm(this, gameId, close) {
             if (!isFinishing) {
                 // The same game and rewind length; its open queues behind the deletion.
                 startActivity(intent)
@@ -213,15 +217,17 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         surface.holder.addCallback(this)
         // Sized from the first Video event; until then nothing is shown.
         root.addView(surface, FrameLayout.LayoutParams(MATCH_PARENT, 1, Gravity.TOP))
-        // A tap anywhere opens the pause menu. A hold, not a pause: the recording stays
-        // open, so the menu's Rewind works (onPause still finishes it).
-        root.setOnClickListener { if (handle != 0L && !paused) Native.hold(handle) }
+        // A tap anywhere outside the menu pauses or resumes ([Tap]). The pause is a hold:
+        // the recording stays open, so the menu's Rewind works (onPause still finishes it).
+        root.setOnClickListener { onTap() }
 
         menu = LinearLayout(this)
         menu.orientation = LinearLayout.VERTICAL
         menu.gravity = Gravity.CENTER_HORIZONTAL
         menu.setBackgroundColor(Color.argb(0xcc, 0, 0, 0))
         menu.setPadding(48, 48, 48, 48)
+        // Takes the touches between its buttons, so a tap that misses one doesn't resume.
+        menu.isClickable = true
         menuTitle = TextView(this)
         menuTitle.textSize = 18f
         menuTitle.setTextColor(Color.WHITE)
@@ -247,6 +253,14 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         )
         showMenu("Loading…")
         return root
+    }
+
+    private fun onTap() {
+        when (Tap.of(handle != 0L, paused, dialog?.isShowing == true)) {
+            Tap.HOLD -> Native.hold(handle)
+            Tap.RESUME -> Native.resume(handle)
+            Tap.NOTHING -> {}
+        }
     }
 
     private fun menuButton(label: String, action: () -> Unit): Button {
@@ -550,7 +564,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
 
     private fun fail(message: String) {
         if (isFinishing || isDestroyed) return
-        AlertDialog.Builder(this)
+        dialog = AlertDialog.Builder(this)
             .setMessage(message)
             .setCancelable(false)
             .setPositiveButton("Back") { _, _ -> finish() }
