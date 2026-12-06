@@ -33,6 +33,7 @@ import io.github.zoeyyoussef.gth.GthApp
 import io.github.zoeyyoussef.gth.Native
 import io.github.zoeyyoussef.gth.NativeEvent
 import io.github.zoeyyoussef.gth.NativeException
+import io.github.zoeyyoussef.gth.PauseTitle
 import io.github.zoeyyoussef.gth.Settings
 import io.github.zoeyyoussef.gth.Storage
 import io.github.zoeyyoussef.gth.SurfaceSize
@@ -64,6 +65,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
     private lateinit var uploads: UploadQueue
     private var handle = 0L
     private var paused = true
+    /** The pause menu as the events left it, with why play stopped ([PauseTitle]). */
+    private var pauseMenu = PauseTitle.HIDDEN
     private var resumed = false
     private var scaleMode = Settings.SCALE_FULL_WIDTH
     private var video: NativeEvent.Video? = null
@@ -134,7 +137,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         } else {
             // In the background (Home was pressed during the load): never start a game
             // nobody is watching. It waits, paused, for the player to come back.
-            showMenu("Paused")
+            showMenu(PauseTitle.PAUSED)
         }
     }
 
@@ -228,6 +231,13 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         button.isFocusable = false
         button.setOnClickListener { action() }
         return button
+    }
+
+    /** Shows or hides the pause menu after [event], with the title [PauseTitle] gives. */
+    private fun updateMenu(event: NativeEvent) {
+        pauseMenu = PauseTitle.next(pauseMenu, event)
+        val title = pauseMenu.shown
+        if (title != null) showMenu(title) else menu.visibility = View.GONE
     }
 
     private fun showMenu(title: String) {
@@ -435,7 +445,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
                 }
                 is NativeEvent.Paused -> {
                     paused = event.paused
-                    if (event.paused) showMenu("Paused") else menu.visibility = View.GONE
+                    updateMenu(event)
                 }
                 is NativeEvent.RecordingStarted -> recMark.visibility = View.VISIBLE
                 is NativeEvent.RecordingFinished -> {
@@ -444,7 +454,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
                 }
                 is NativeEvent.Rewound -> {
                     uploads.enqueue(File(event.clip))
-                    showMenu("Rewound: resume when ready")
+                    updateMenu(event)
                 }
                 is NativeEvent.ResumeDiscarded ->
                     toast("Starting from the beginning: ${event.reason}")

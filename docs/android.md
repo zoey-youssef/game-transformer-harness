@@ -139,7 +139,7 @@ assert the same literal lines, so a change on one side fails a test.
 | `paused` | `paused` | shows or hides the pause menu |
 | `recording_started` | `dir` | (a REC mark: B3) |
 | `recording_finished` | `dir`: a complete recording | queues it for upload |
-| `rewound` | `from`, `to` (frames), `cause` (`lives` or `manual`), `clip`: a complete recording | queues the clip, shows "rewound" |
+| `rewound` | `from`, `to` (frames), `cause` (`lives` or `manual`), `clip`: a complete recording; a `paused` follows | queues the clip; the pause menu's title says why, and the `paused` after it keeps that title (`PauseTitle.next`, tested in `PauseTitleTest`) |
 | `resume_discarded` | `reason` | tells the player the game starts from the beginning |
 | `stats` | `frames`, `late_frames`, `audio_underruns` since open; sent with every pause | (E1's numbers) |
 | `warning` | `message` | shows it; play goes on |

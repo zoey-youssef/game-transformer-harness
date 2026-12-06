@@ -370,8 +370,12 @@ encoding = "le"
   when the config is parsed; for `sle` that is its most negative value (8 `sle` bytes fit
   with `scale = 1` only).
 - Names are identifiers. Use `score`, `lives`, `bombs`, `stage` and `credits` for those
-  meanings, so rewards and tools work across games; add others as needed. `gth-play` rewinds
-  when `lives` goes down (docs/human-play.md, "Rewind"), so it must fall on every lost life.
+  meanings, so rewards and tools work across games; add others as needed. `gth-play` and the
+  phone app rewind when `lives` goes down by one, or `game_over` goes from 0 to 1
+  (docs/human-play.md, "Rewind"), so `lives` must fall by one on every lost life that
+  doesn't end the game. `playing`, a flag that is 1 while the player is in
+  control and anything else (0 under a banner, at game over) otherwise, limits that to
+  play: give it to a game whose `lives` changes outside play (Zanac's).
 
 RAM variables are for rewards, episode ends and logging, never for the policy: game RAM is
 never part of an observation (architecture.md, "Observations and RAM"). `RetroEnv` passes

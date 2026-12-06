@@ -50,22 +50,33 @@ fn games_dir() -> PathBuf {
 
 /// The testcore game, with its lives byte as `lives` when `lives`.
 fn game(lives: bool) -> GameConfig {
-    let path = games_dir().join("testcore/game.toml");
-    let mut text = std::fs::read_to_string(&path).unwrap();
-    if lives {
-        text = text.replace(
-            "[episode]",
-            "[ram.lives]\nmemory = \"system_ram\"\noffset = 8\nsize = 1\nencoding = \"le\"\n\n\
-             [episode]",
-        );
-    }
-    let game = GameConfig::parse(&text, "testcore").unwrap();
+    let game = game_with(if lives { &[("lives", 8)] } else { &[] });
     assert_eq!(game.ram.contains_key("lives"), lives);
     game
 }
 
+/// The testcore game with these one-byte `le` variables of its system RAM.
+fn game_with(vars: &[(&str, u32)]) -> GameConfig {
+    let path = games_dir().join("testcore/game.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let vars: String = vars
+        .iter()
+        .map(|(name, offset)| {
+            format!(
+                "[ram.{name}]\nmemory = \"system_ram\"\noffset = {offset}\nsize = 1\n\
+                 encoding = \"le\"\n\n"
+            )
+        })
+        .collect();
+    let text = text.replace("[episode]", &format!("{vars}[episode]"));
+    GameConfig::parse(&text, "testcore").unwrap()
+}
+
 fn session(out: &Path, rewind_frames: u64, lives: bool) -> Session {
-    let game = game(lives);
+    session_of(out, rewind_frames, game(lives))
+}
+
+fn session_of(out: &Path, rewind_frames: u64, game: GameConfig) -> Session {
     let core = Core::load(
         gth_test_support::testcore_path(),
         None,
@@ -87,6 +98,7 @@ fn session(out: &Path, rewind_frames: u64, lives: bool) -> Session {
 }
 
 const SELECT: u16 = 1 << 2;
+const A: u16 = 1 << 8;
 const L: u16 = 1 << 10;
 
 /// Inputs that change the state every frame: moves and score (A), varying with `seed`.
@@ -254,6 +266,48 @@ fn a_lives_drop_rewinds_and_its_clip_replays_to_the_death() {
     .unwrap();
     core.unserialize(&clip_recording.start_state).unwrap();
     assert_eq!(core.read_ram_vars(&clip_recording.game.ram).unwrap(), ram);
+}
+
+/// The test core's lives byte wraps when Select is held at 255, as power-on RAM the game
+/// clears does (Zanac's `lives` goes 255 to 0 on its fifth frame): no death, so no rewind,
+/// else that recording rewinds to its start on every resume (`lost_a_life`).
+#[test]
+fn a_drop_of_more_than_one_life_does_not_rewind() {
+    let _serial = serial();
+    let out = TempDir::new();
+    let mut session = session(&out.0, 45, true);
+    session.toggle_recording().unwrap();
+    // 255 lives, then the wrap to 0: no rewind.
+    assert_eq!(play(&mut session, vec![SELECT; 256]), []);
+    // A real death still rewinds.
+    assert_eq!(play(&mut session, [SELECT, SELECT]), []);
+    let events = play(&mut session, [L]);
+    let [event] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(rewound(event).2, RewindCause::Lives);
+    session.close().unwrap();
+}
+
+/// With a `playing` variable, a life lost while it isn't 1 doesn't rewind. The test core
+/// has no play flag, so the score's last byte stands in: 1 after one frame of A.
+#[test]
+fn a_life_lost_outside_play_does_not_rewind() {
+    let _serial = serial();
+    let out = TempDir::new();
+    let mut session = session_of(&out.0, 45, game_with(&[("lives", 8), ("playing", 3)]));
+    assert_eq!(session.rewind_mode(), RewindMode::Auto);
+    session.toggle_recording().unwrap();
+    // Two lives and one lost with `playing` 0: no rewind.
+    assert_eq!(play(&mut session, [SELECT, SELECT, 0, L, 0]), []);
+    // `playing` 1, and the last life lost: a rewind.
+    assert_eq!(play(&mut session, [A, 0]), []);
+    let events = play(&mut session, [L]);
+    let [event] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(rewound(event).2, RewindCause::Lives);
+    session.close().unwrap();
 }
 
 // Runs the gth-play binary, which needs the desktop feature.

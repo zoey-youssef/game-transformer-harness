@@ -46,7 +46,7 @@ pub enum RewindMode {
     Off,
     /// The rewind hotkey only, with the reason there is no automatic rewind.
     ManualOnly(String),
-    /// On a drop of the game's `lives` variable, and on the hotkey.
+    /// On a lost life (see [`lost_a_life`]), and on the hotkey.
     Auto,
 }
 
@@ -84,6 +84,10 @@ pub struct Session {
     paused: bool,
     /// The game's `lives` variable, when the core's memory holds it.
     lives: Option<RamVar>,
+    /// The game's `playing` variable, when it has one (and `lives` is watched).
+    playing: Option<RamVar>,
+    /// The game's `game_over` variable, when it has one (and `lives` is watched).
+    game_over: Option<RamVar>,
     /// Why there is no `lives` to watch, when there isn't.
     no_lives: Option<String>,
     /// The running recording's rewind state.
@@ -97,8 +101,8 @@ struct Rewinding {
     /// Savestates `(frames, state)` of the recording, oldest first, one every
     /// [`SNAPSHOT_EVERY`] frames and one at its start.
     ring: VecDeque<(u64, Vec<u8>)>,
-    /// The `lives` value after the last frame, when watched and readable.
-    lives: Option<i64>,
+    /// The `lives`, `playing` and `game_over` values after the last frame.
+    watch: Watch,
     /// Clips made from the recording, to number their names.
     clips: u32,
 }
@@ -117,19 +121,38 @@ impl Session {
         settings: RecordSettings,
     ) -> Session {
         let mut core = core;
+        let playing = game.ram.get("playing").copied();
+        let game_over = game.ram.get("game_over").copied();
         let (lives, no_lives) = match game.ram.get("lives") {
             None => (
                 None,
                 Some("the game has no `lives` RAM variable".to_owned()),
             ),
             Some(var) => {
-                let one = BTreeMap::from([("lives".to_owned(), *var)]);
-                match core.check_ram_vars(&one) {
-                    Ok(()) => (Some(*var), None),
-                    Err(error) => (None, Some(format!("cannot read `lives`: {error}"))),
+                // `playing` and `game_over` too: watching `lives` without the variables the
+                // game says decide a death would rewind when it shouldn't, or not when it
+                // should (see `lost_a_life`). Each is checked alone, so the error names it.
+                let unreadable = [
+                    ("lives", Some(*var)),
+                    ("playing", playing),
+                    ("game_over", game_over),
+                ]
+                .into_iter()
+                .filter_map(|(name, var)| Some((name, var?)))
+                .find_map(|(name, var)| {
+                    let one = BTreeMap::from([(name.to_owned(), var)]);
+                    core.check_ram_vars(&one)
+                        .err()
+                        .map(|error| format!("cannot read `{name}`: {error}"))
+                });
+                match unreadable {
+                    None => (Some(*var), None),
+                    Some(why) => (None, Some(why)),
                 }
             }
         };
+        let playing = playing.filter(|_| lives.is_some());
+        let game_over = game_over.filter(|_| lives.is_some());
         Session {
             core,
             game,
@@ -140,6 +163,8 @@ impl Session {
             slot: None,
             paused: false,
             lives,
+            playing,
+            game_over,
             no_lives,
             rewind: None,
             events: Vec::new(),
@@ -188,7 +213,7 @@ impl Session {
     /// Returns whether a frame ran. A failed recording write ends the recording, which
     /// stays incomplete, and is returned as the error; play goes on.
     ///
-    /// While recording, a drop of `lives` after the frame rewinds (see
+    /// While recording, a life lost in the frame ([`lost_a_life`]) rewinds (see
     /// [`rewind`](Self::rewind)); its event waits in [`take_events`](Self::take_events), as
     /// does an [`Event::Warning`] if the rewind or a ring savestate fails: the frame has run
     /// either way. Only a failed recording write is the error.
@@ -209,10 +234,11 @@ impl Session {
             return Ok(true);
         }
         // Lives first, so a failed savestate can't delay a death by a frame.
-        let lives = self.read_lives();
+        let watch = self.read_watch();
+        let watches_playing = self.playing.is_some();
         let rewinding = self.rewinding();
-        let dropped = matches!((rewinding.lives, lives), (Some(was), Some(now)) if now < was);
-        rewinding.lives = lives;
+        let dropped = lost_a_life(rewinding.watch, watch, watches_playing);
+        rewinding.watch = watch;
         if dropped {
             match self.rewind_by(RewindCause::Lives) {
                 // The core is back at the branch: no savestate of the death frame.
@@ -256,10 +282,14 @@ impl Session {
             .expect("a recording with rewinds on has its rewind state")
     }
 
-    /// `lives` now, when watched and its bytes decode.
-    fn read_lives(&mut self) -> Option<i64> {
-        let var = self.lives.as_ref()?;
-        self.core.read_ram("lives", var).ok()
+    /// `lives` and `playing` now, each when watched and its bytes decode.
+    fn read_watch(&mut self) -> Watch {
+        let mut read = |name, var: Option<RamVar>| self.core.read_ram(name, &var?).ok();
+        Watch {
+            lives: read("lives", self.lives),
+            playing: read("playing", self.playing),
+            game_over: read("game_over", self.game_over),
+        }
     }
 
     /// Ends the running recording without finishing it (it stays incomplete).
@@ -341,10 +371,10 @@ impl Session {
                 "cannot rewind the recording, which stops and stays incomplete: {error}"
             ));
         }
-        let lives = self.read_lives();
+        let watch = self.read_watch();
         let rewinding = self.rewinding();
         rewinding.ring.retain(|(frame, _)| *frame <= branch);
-        rewinding.lives = lives;
+        rewinding.watch = watch;
         // The replays' samples aren't the player's to hear.
         self.core.take_audio(&mut Vec::new());
         self.paused = true;
@@ -549,10 +579,10 @@ impl Session {
                 .core
                 .serialize()
                 .map_err(|error| format!("cannot snapshot the start for rewinds: {error}"))?;
-            let lives = self.read_lives();
+            let watch = self.read_watch();
             self.rewind = Some(Rewinding {
                 ring: VecDeque::from([(0, state)]),
-                lives,
+                watch,
                 clips: 0,
             });
         }
@@ -571,6 +601,41 @@ impl Session {
             None => Ok(None),
         }
     }
+}
+
+/// The RAM variables a frame's death is read from, after a frame; `None` when not watched or
+/// not decodable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Watch {
+    pub lives: Option<i64>,
+    pub playing: Option<i64>,
+    pub game_over: Option<i64>,
+}
+
+/// Whether the frame between `before` and `after` lost a life, so an automatic rewind is due
+/// (docs/human-play.md, "Rewind"): `lives` went down by exactly one, or `game_over` went
+/// from 0 to 1; and, for a game with a `playing` variable (`watches_playing`), `playing`
+/// was 1 before the frame.
+///
+/// `game_over` catches a game that ends with lives left, or loses more than one at once:
+/// Atari Gravitar's `lives` goes 2 to 0 when the fuel runs out. Only the ALE games name it,
+/// and ALE writes it, so it holds no power-on RAM.
+///
+/// Both conditions keep the rule to play. A core's RAM at power-on holds what the game
+/// hasn't written yet (fceumm fills it with 0xFF, FBNeo's Psikyo games hold other values),
+/// and the game then clears it: Zanac's `lives` goes 255 to 0 five frames after power-on,
+/// Gunbird's 202 to 0, which no death does. `playing` is read before the frame because a
+/// game may stop play on the frame of its last death (Zanac's goes to 0 with `lives`), and
+/// it must be exactly 1, because the same power-on RAM holds a nonzero `playing` (Zanac's
+/// is 0xFF). A game without `playing` counts every drop of one, including any in its title
+/// or attract demo.
+pub fn lost_a_life(before: Watch, after: Watch, watches_playing: bool) -> bool {
+    let one_down = matches!(
+        (before.lives, after.lives),
+        (Some(was), Some(now)) if now.checked_add(1) == Some(was)
+    );
+    let game_ended = before.game_over == Some(0) && after.game_over == Some(1);
+    (one_down || game_ended) && (!watches_playing || before.playing == Some(1))
 }
 
 fn file_name(path: &Path) -> String {
@@ -628,6 +693,71 @@ pub fn utc_stamp(unix_seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn watch(lives: i64, playing: Option<i64>) -> Watch {
+        Watch {
+            lives: Some(lives),
+            playing,
+            game_over: None,
+        }
+    }
+
+    fn ale(lives: i64, game_over: i64) -> Watch {
+        Watch {
+            lives: Some(lives),
+            playing: None,
+            game_over: Some(game_over),
+        }
+    }
+
+    #[test]
+    fn game_over_going_to_one_is_a_lost_life() {
+        // Atari Gravitar out of fuel: 2 lives to 0 as the game ends.
+        assert!(lost_a_life(ale(2, 0), ale(0, 1), false));
+        // A drop of one with the game going on, and the last life with the game ending,
+        // are one death each.
+        assert!(lost_a_life(ale(3, 0), ale(2, 0), false));
+        assert!(lost_a_life(ale(1, 0), ale(0, 1), false));
+        // Over already, or not over: no death.
+        assert!(!lost_a_life(ale(0, 1), ale(0, 1), false));
+        assert!(!lost_a_life(ale(3, 0), ale(3, 0), false));
+        // Only 0 to 1 counts: an unread or other value is not ALE's flag.
+        assert!(!lost_a_life(ale(2, 2), ale(0, 1), false));
+        assert!(!lost_a_life(watch(2, None), ale(0, 1), false));
+    }
+
+    #[test]
+    fn a_life_is_lost_when_lives_go_down_by_one() {
+        assert!(lost_a_life(watch(3, None), watch(2, None), false));
+        assert!(lost_a_life(watch(1, None), watch(0, None), false));
+        assert!(!lost_a_life(watch(2, None), watch(2, None), false));
+        assert!(
+            !lost_a_life(watch(2, None), watch(3, None), false),
+            "a life gained"
+        );
+        // Power-on RAM the game clears: Zanac's 0xFF, Gunbird's 202.
+        assert!(!lost_a_life(watch(255, None), watch(0, None), false));
+        assert!(!lost_a_life(watch(202, None), watch(0, None), false));
+        assert!(!lost_a_life(watch(3, None), watch(1, None), false));
+        let unread = Watch::default();
+        assert!(!lost_a_life(unread, watch(2, None), false));
+        assert!(!lost_a_life(watch(3, None), unread, false));
+    }
+
+    #[test]
+    fn with_playing_a_life_is_lost_only_in_play() {
+        // Zanac from power-on: `lives` and `playing` 0xFF, then cleared on frame 5.
+        assert!(!lost_a_life(watch(255, Some(255)), watch(0, Some(0)), true));
+        assert!(!lost_a_life(watch(1, Some(255)), watch(0, Some(255)), true));
+        // A drop outside play (a banner, a demo), or with `playing` unreadable.
+        assert!(!lost_a_life(watch(3, Some(0)), watch(2, Some(0)), true));
+        assert!(!lost_a_life(watch(3, None), watch(2, Some(1)), true));
+        // Deaths: play goes on, or (the last one) stops on the same frame.
+        assert!(lost_a_life(watch(3, Some(1)), watch(2, Some(1)), true));
+        assert!(lost_a_life(watch(1, Some(1)), watch(0, Some(0)), true));
+        // `playing` decides only for a game that has it.
+        assert!(lost_a_life(watch(3, Some(0)), watch(2, Some(0)), false));
+    }
 
     #[test]
     fn utc_stamps() {

@@ -116,8 +116,20 @@ credit's recording that plays better than you did in one go, plus the deaths as 
 examples. No bomb is used for you: bomb after a rewind yourself if it makes sense.
 
 - **A death** is the game's `lives` RAM variable (`[ram.lives]`, docs/games.md) going down
-  between two frames. It is read by the player only, to decide when to rewind; nothing read
-  from RAM goes into the observations. A game without `lives` (or whose `lives` the core's
+  by exactly one between two frames, or its `game_over` going from 0 to 1 (the ALE games
+  name it: Atari Gravitar's `lives` goes 2 to 0 when the fuel runs out), while the game
+  plays: for a game with a `playing`
+  variable, only when `playing` was 1 on the frame before (`session::lost_a_life`). Both
+  keep out what a core's RAM holds before the game writes it: from power-on, fceumm's RAM is
+  all 0xFF and FBNeo's Psikyo boards hold other values, and the game clears them in its
+  first frames (Zanac's `lives` goes 255 to 0 on frame 5, Gunbird's 202 to 0 on frame 12).
+  Counted as a death, that rewound a game started over to its first frame on every resume.
+  `playing` is read before the frame since a game may end play on its last death's frame
+  (Zanac's does), and must be exactly 1 since power-on RAM holds a nonzero one (Zanac's is
+  0xFF too). A game without `playing` counts every drop of one, so a death in its title
+  demo, if a recording runs there, rewinds too; give a game whose `lives` changes outside
+  play a `playing` variable. `lives`, `playing` and `game_over` are read by the player only, to decide
+  when to rewind; nothing read from RAM goes into the observations. A game without `lives` (or whose `lives` the core's
   memory doesn't hold) rewinds on the hotkey only, and `gth-play` says so at start:
   `rewind: MANUAL ONLY ...` and why. `--rewind-seconds 0` turns both off. On Gunhed,
   `lives` counts the spare ships, so losing the last ship (`lives` 0, then game over) is no
