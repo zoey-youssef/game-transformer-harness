@@ -20,7 +20,8 @@ TheaterPC only.
 
 Shared pytest fixtures are in `tests/conftest.py`: `testcore_path` (the built test core), `rom`
 and `core` (below), `testcore_data` (the files `games/testcore/game.toml` names, written to a
-temporary directory), `zstd_raw_frame` (bytes as a zstd frame, for rewriting a recording's
+temporary directory; both wrap plain functions in `tests/testcore_files.py`, which scripts
+outside pytest can import), `zstd_raw_frame` (bytes as a zstd frame, for rewriting a recording's
 files), `rlu_file` (a synthetic RL Unplugged Atari file: TFRecord, `tf.train.Example`
 episodes and gray PNGs, written in plain Python), `sprite_coverage` (the sprite boards' coverage
 check, docs/recording-format.md, "Sprite labels"), and the checks the FBNeo ROM tests share: `replay_and_cold_load` (a recording replays

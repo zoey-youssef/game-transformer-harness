@@ -49,6 +49,7 @@ module-name = "gtharness._native"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--import-mode=importlib"]
+pythonpath = ["tests"]  # for tests/testcore_files.py, shared with tests/upload_join.py
 
 [tool.ruff]
 line-length = 100

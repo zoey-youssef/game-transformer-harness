@@ -3,12 +3,9 @@
 core (docs/testing.md, "ROM tests"), the replay and savestate checks the FBNeo ROM tests share,
 the sprite boards' coverage check and the test core's game files."""
 
-import json
-import os
 import struct
 import subprocess
 import sys
-import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,37 +17,17 @@ from gtharness import _native, bench, cores
 from gtharness.env import GAMES_DIR, RetroEnv, core_library
 from gtharness.record import Record
 from gtharness.shards import SPRITE_VISIBLE, Shard
+from testcore_files import build_testcore, write_testcore_files
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 """The checkout's git-ignored data directory, where `gth cores fetch data` puts the cores."""
-LIBRARY = {"win32": "gth_testcore.dll", "darwin": "libgth_testcore.dylib"}.get(
-    sys.platform, "libgth_testcore.so"
-)
 
 
 @pytest.fixture(scope="session")
 def testcore_path() -> Path:
-    """The test core's library, built once per session before any test loads it. The same
-    rule as gth_test_support::testcore_path: build with cargo and take the path from cargo's
-    JSON messages, which works with any CARGO_TARGET_DIR. Cargo runs directly (not nested in
-    `cargo run`), so no outer cargo holds the build lock on Windows."""
-    cargo = os.environ.get("CARGO", "cargo")
-    result = subprocess.run(
-        [cargo, "build", "--locked", "-p", "gth-testcore", "--message-format=json"],
-        cwd=ROOT,
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    for line in result.stdout.splitlines():
-        message = json.loads(line) if line.startswith("{") else {}
-        if message.get("reason") == "compiler-artifact":
-            for file in message.get("filenames", []):
-                if Path(file).name == LIBRARY:
-                    return Path(file)
-    raise AssertionError(f"cargo didn't report {LIBRARY}")
+    """The test core's library, built once per session before any test loads it."""
+    return build_testcore()
 
 
 @pytest.fixture
@@ -365,27 +342,13 @@ def sprite_coverage() -> SpriteCoverage:
     return SpriteCoverage()
 
 
-# games/testcore/game.toml's files: not ROMs, so tests write them.
-TESTCORE_CONTENT = b"gth-testcore content: seeds the test core's PRNG\n"
-TESTCORE_BIOS = b"gth-testcore stand-in BIOS: the test core reads none\n"
-
-
 @pytest.fixture
 def testcore_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A data directory with the test core game's BIOS files, and GTH_ROM_DIR pointing at a
-    ROM directory with its content (renamed, so it is found by SHA-1) and parent set."""
-    roms = tmp_path / "roms" / "sub"
-    roms.mkdir(parents=True)
-    (roms / "renamed.gthc").write_bytes(TESTCORE_CONTENT)
-    with zipfile.ZipFile(roms / "gth_testcore_parent.zip", "w", zipfile.ZIP_DEFLATED) as parent:
-        parent.writestr("parent.bin", TESTCORE_BIOS)
-    monkeypatch.setenv("GTH_ROM_DIR", str(tmp_path / "roms"))
-    system = tmp_path / "data" / "system"
-    (system / "gth").mkdir(parents=True)
-    (system / "gth_testcore_bios.bin").write_bytes(TESTCORE_BIOS)
-    with zipfile.ZipFile(system / "gth" / "gth_testcore_bios.zip", "w") as bios:
-        bios.writestr("bios.bin", TESTCORE_BIOS)
-    return tmp_path / "data"
+    ROM directory with its content and parent set (`write_testcore_files`)."""
+    data, roms = write_testcore_files(tmp_path)
+    monkeypatch.setenv("GTH_ROM_DIR", str(roms))
+    return data
 
 
 @pytest.fixture
