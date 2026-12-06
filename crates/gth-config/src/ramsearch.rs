@@ -97,6 +97,7 @@ impl View {
             encoding: self.encoding,
             swap16: self.swap16,
             scale: 1,
+            equals: None,
         }
     }
 }

@@ -104,6 +104,10 @@ pub struct RamVar {
     pub swap16: bool,
     /// The decoded value is multiplied by this (a score stored in tens has `scale = 10`).
     pub scale: u32,
+    /// Makes the variable a flag: it reads 1 when the (scaled) value equals this, else 0. A
+    /// game's mode byte gives `playing` or `game_over` this way when no byte is exactly 1 at
+    /// those times (Zanac's `playing` is its mode byte at 15, docs/games.md).
+    pub equals: Option<i64>,
 }
 
 /// The TOML form: `memory` + `offset`, or `address`.
@@ -122,6 +126,8 @@ struct RawRamVar {
     swap16: bool,
     #[serde(default = "one")]
     scale: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    equals: Option<i64>,
 }
 
 fn one() -> u32 {
@@ -152,6 +158,7 @@ impl TryFrom<RawRamVar> for RamVar {
             encoding: raw.encoding,
             swap16: raw.swap16,
             scale: raw.scale,
+            equals: raw.equals,
         };
         // A signed variable's largest magnitude is its most negative value, which may reach
         // i64::MIN (one past i64::MAX).
@@ -162,6 +169,23 @@ impl TryFrom<RawRamVar> for RamVar {
                 "{} {:?} bytes x scale {} can reach {max}, which doesn't fit an i64",
                 var.size, var.encoding, var.scale
             ));
+        }
+        if let Some(equals) = var.equals {
+            // A value the variable can never take would make a flag that always reads 0
+            // (`playing` 0 counts no death at all).
+            let scale = i128::from(var.scale);
+            let (low, high) = match var.encoding {
+                Encoding::Sle => (-(max as i128), (max as i128) - scale),
+                _ => (0, max as i128),
+            };
+            let value = i128::from(equals);
+            if !(low..=high).contains(&value) || value % scale != 0 {
+                return Err(format!(
+                    "equals = {equals} is no value of {} {:?} bytes x scale {} ({low} to {high}, \
+                     in steps of {scale})",
+                    var.size, var.encoding, var.scale
+                ));
+            }
         }
         Ok(var)
     }
@@ -181,6 +205,7 @@ impl From<RamVar> for RawRamVar {
             encoding: var.encoding,
             swap16: var.swap16,
             scale: var.scale,
+            equals: var.equals,
         }
     }
 }
@@ -198,11 +223,20 @@ impl RamVar {
         }
     }
 
-    /// Decodes the variable's `size` bytes. Fails on a BCD nibble or a `digits` byte above 9
-    /// (or, for a variable
-    /// built without validation, a value that doesn't fit an `i64` after scaling: validation
-    /// rejects any variable whose largest value wouldn't).
+    /// Decodes the variable's `size` bytes: its value, or with `equals` 1 when the value
+    /// equals it and 0 otherwise. Fails on a BCD nibble or a `digits` byte above 9 (or, for a
+    /// variable built without validation, a value that doesn't fit an `i64` after scaling:
+    /// validation rejects any variable whose largest value wouldn't).
     pub fn decode(&self, input: &[u8]) -> Result<i64, String> {
+        let value = self.decode_value(input)?;
+        Ok(match self.equals {
+            Some(equals) => i64::from(value == equals),
+            None => value,
+        })
+    }
+
+    /// The scaled value of the variable's bytes, before `equals`.
+    fn decode_value(&self, input: &[u8]) -> Result<i64, String> {
         assert_eq!(input.len(), self.size, "caller reads `size` bytes");
         let mut buffer = [0u8; 8];
         let bytes = &mut buffer[..self.size];
@@ -267,6 +301,7 @@ mod tests {
             encoding,
             swap16,
             scale,
+            equals: None,
         }
     }
 
@@ -350,12 +385,64 @@ mod tests {
                 encoding: Encoding::Sle,
                 swap16: false,
                 scale,
+                equals: None,
             })
         };
         assert!(parse(8, 1).is_ok(), "i64::MIN fits");
         assert!(parse(8, 2).unwrap_err().contains("doesn't fit an i64"));
         assert!(parse(4, 1 << 31).is_ok(), "-2^31 x 2^31 = -2^62");
         assert!(parse(4, u32::MAX).is_ok());
+    }
+
+    #[test]
+    fn equals_reads_a_flag() {
+        // Zanac's mode byte: 15 in a game, 8 in the attract demo, 0xFF at power-on.
+        let mode: RamVar =
+            toml::from_str("address = 0x51\nsize = 1\nencoding = \"le\"\nequals = 15").unwrap();
+        assert_eq!(mode.equals, Some(15));
+        assert_eq!(mode.decode(&[15]), Ok(1));
+        assert_eq!(mode.decode(&[8]), Ok(0));
+        assert_eq!(mode.decode(&[0xFF]), Ok(0));
+        // It compares the scaled value, and still fails on bytes that don't decode.
+        let tens = RamVar {
+            equals: Some(120),
+            ..var(1, Encoding::Bcd, false, 10)
+        };
+        assert_eq!(tens.decode(&[0x12]), Ok(1));
+        assert!(tens.decode(&[0x1A]).is_err());
+        // It round-trips, and a variable without it serializes without it.
+        let text = toml::to_string(&mode).unwrap();
+        assert!(text.contains("equals = 15"), "{text}");
+        let plain = toml::to_string(&var(1, Encoding::Le, false, 1)).unwrap();
+        assert!(!plain.contains("equals"), "{plain}");
+    }
+
+    #[test]
+    fn rejects_an_equals_the_variable_cant_take() {
+        let parse = |text: &str| toml::from_str::<RamVar>(text).map_err(|e| e.to_string());
+        let byte = "address = 0\nsize = 1\n";
+        assert!(parse(&format!("{byte}encoding = \"le\"\nequals = 255")).is_ok());
+        assert!(parse(&format!("{byte}encoding = \"le\"\nequals = 0")).is_ok());
+        let error = parse(&format!("{byte}encoding = \"le\"\nequals = 256")).unwrap_err();
+        assert!(error.contains("equals = 256 is no value"), "{error}");
+        assert!(parse(&format!("{byte}encoding = \"le\"\nequals = -1")).is_err());
+        assert!(parse(&format!("{byte}encoding = \"bcd\"\nequals = 99")).is_ok());
+        assert!(parse(&format!("{byte}encoding = \"bcd\"\nequals = 100")).is_err());
+        // Signed: -128 to 127.
+        assert!(parse(&format!("{byte}encoding = \"sle\"\nequals = -128")).is_ok());
+        assert!(parse(&format!("{byte}encoding = \"sle\"\nequals = 127")).is_ok());
+        assert!(parse(&format!("{byte}encoding = \"sle\"\nequals = 128")).is_err());
+        assert!(parse(&format!("{byte}encoding = \"sle\"\nequals = -129")).is_err());
+        // With a scale, only its multiples.
+        let tens = format!("{byte}encoding = \"le\"\nscale = 10\n");
+        assert!(parse(&format!("{tens}equals = 2550")).is_ok());
+        let error = parse(&format!("{tens}equals = 15")).unwrap_err();
+        assert!(error.contains("in steps of 10"), "{error}");
+        assert!(parse(&format!("{tens}equals = 2560")).is_err());
+        // 8 bytes: the whole i64 range.
+        let wide = "address = 0\nsize = 8\nencoding = \"sle\"\n";
+        assert!(parse(&format!("{wide}equals = {}", i64::MIN)).is_ok());
+        assert!(parse(&format!("{wide}equals = {}", i64::MAX)).is_ok());
     }
 
     #[test]

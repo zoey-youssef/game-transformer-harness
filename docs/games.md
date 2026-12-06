@@ -35,7 +35,8 @@ table and RAM variable key (the other forms of `reset` and `content`, a savestat
    `[buttons]` maps the game's controls onto the four slots (docs/actions.md); `[reset]` gets
    from power-on to the first controllable frame with a script, or names a savestate.
 5. **RAM variables and the episode end** (below). Each is validated in three stages:
-   - parsing rejects a bad name, encoding or size, a `scale` that can overflow, and a
+   - parsing rejects a bad name, encoding or size, a `scale` that can overflow, an `equals`
+     the variable can't take (outside its range, or not a multiple of `scale`), and a
      `terminate` condition naming a variable that doesn't exist;
    - making a `RetroEnv` checks every variable's bytes against the core's memory and memory
      map, so a memory the core doesn't expose, or bytes outside it or outside one map region,
@@ -354,6 +355,7 @@ size = 4                  # bytes, 1-8
 encoding = "bcd"          # bcd | le | be | sle | digits
 swap16 = false            # optional, default false
 scale = 10                # optional, default 1
+equals = 15               # optional: read as a flag, 1 when the value is 15, else 0
 
 [ram.lives]
 address = 0xF80012        # an address in the core's memory map, instead of memory + offset
@@ -375,6 +377,11 @@ encoding = "le"
   whose largest value times `scale` doesn't fit an `i64` (8 `le` bytes, say) is rejected
   when the config is parsed; for `sle` that is its most negative value (8 `sle` bytes fit
   with `scale = 1` only).
+- `equals` makes the variable a flag: it reads 1 when its value (after `scale`) equals
+  `equals`, and 0 otherwise, wherever variables are read (`info["ram"]`, episode
+  conditions, the players' rewinds). Use it for a flag the game keeps as one value of a mode
+  byte, when no byte is exactly 1 at those times. A byte that doesn't decode (bad BCD)
+  still fails the read.
 - Names are identifiers. Use `score`, `lives`, `bombs`, `stage` and `credits` for those
   meanings, so rewards and tools work across games; add others as needed. `gth-play` and the
   phone app rewind when `lives` goes down by one, or `game_over` goes from 0 to 1
