@@ -48,7 +48,7 @@ import java.util.concurrent.Executors
 /**
  * The Play screen (docs/android.md, "Screens" and "Threading"): a `SurfaceView` for the
  * game, pinned to the top of a portrait screen so the bottom stays free for the
- * controller, and a pause menu over it. All it does is pass things to [Native]:
+ * controller, and a pause menu over the top of the picture. All it does is pass things to [Native]:
  *
  * - the surface (`surfaceChanged` / `surfaceDestroyed`);
  * - controller keys and axes (`dispatchKeyEvent` / `dispatchGenericMotionEvent`);
@@ -238,25 +238,35 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         // the recording stays open, so the menu's Rewind works (onPause still finishes it).
         root.setOnClickListener { onTap() }
 
+        // A compact panel, the title over one row of buttons (about 100 dp: a third of a
+        // 4:3 picture at full width), on a light scrim, so the frozen frame stays visible.
         menu = LinearLayout(this)
         menu.orientation = LinearLayout.VERTICAL
         menu.gravity = Gravity.CENTER_HORIZONTAL
-        menu.setBackgroundColor(Color.argb(0xcc, 0, 0, 0))
-        menu.setPadding(48, 48, 48, 48)
+        menu.setBackgroundColor(Color.argb(0x99, 0, 0, 0))
+        menu.setPadding(dp(8), dp(8), dp(8), dp(4))
         // Takes the touches between its buttons, so a tap that misses one doesn't resume.
         menu.isClickable = true
         menuTitle = TextView(this)
         menuTitle.textSize = 18f
         menuTitle.setTextColor(Color.WHITE)
-        menu.addView(menuTitle)
-        menu.addView(menuButton("Resume") { if (handle != 0L) Native.resume(handle) })
-        menu.addView(menuButton("Rewind") { if (handle != 0L) Native.rewind(handle) })
-        menu.addView(menuButton("Start over") { if (handle != 0L) confirmStartOver() })
-        menu.addView(menuButton("Quit") { finish() })
-        // Below the game, where the thumb is when the controller is put down.
+        menuTitle.gravity = Gravity.CENTER
+        // Clear of the REC mark at the top right, and centred, so the same on the left.
+        menuTitle.setPadding(dp(REC_CLEARANCE_DP), 0, dp(REC_CLEARANCE_DP), dp(4))
+        menu.addView(menuTitle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val buttons = LinearLayout(this)
+        buttons.orientation = LinearLayout.HORIZONTAL
+        buttons.addView(menuButton("Resume") { if (handle != 0L) Native.resume(handle) })
+        buttons.addView(menuButton("Rewind") { if (handle != 0L) Native.rewind(handle) })
+        buttons.addView(menuButton("Start over") { if (handle != 0L) confirmStartOver() })
+        buttons.addView(menuButton("Quit") { finish() })
+        menu.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // Over the top of the game, as the surface is, on its translucent background: with
+        // the controller clipped to the phone's lower half, anything below the picture is
+        // hidden behind it. Added after the surface, so it draws over the frozen frame.
         root.addView(
             menu,
-            FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM),
+            FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP),
         )
         recMark = TextView(this)
         recMark.text = "● REC"
@@ -280,14 +290,22 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         }
     }
 
+    /** One of the menu's row of four: an equal share of the width, wrapping if narrower. */
     private fun menuButton(label: String, action: () -> Unit): Button {
         val button = Button(this)
         button.text = label
+        button.isAllCaps = false
+        button.minWidth = 0
+        button.minimumWidth = 0
+        button.setPadding(dp(4), button.paddingTop, dp(4), button.paddingBottom)
+        button.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         // Buttons take touches only: a focused button would swallow the controller's keys.
         button.isFocusable = false
         button.setOnClickListener { action() }
         return button
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /** Shows or hides the pause menu after [event], with the title [PauseTitle] gives. */
     private fun updateMenu(event: NativeEvent) {
@@ -332,7 +350,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
     /**
      * Full screen, with the bars back for a moment on a swipe from the edge. The window
      * draws under the cutout and the bars (which Android 15 enforces for this targetSdk
-     * anyway); [applyInsets] keeps the picture and the menu clear of them.
+     * anyway); [applyInsets] keeps the picture and the menu clear of the cutout, and the
+     * bars may come over them on a swipe.
      */
     // TODO(B3): on the phone, check the picture clears the camera cutout and a swipe
     // brings the bars back over the game without moving it.
@@ -359,11 +378,10 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
     }
 
     /**
-     * Pads the root by the cutout (the picture stays clear of the camera), and the menu's
-     * bottom by the navigation bar even while it is hidden, so a swipe that shows the bar
-     * never covers the Quit button.
+     * Pads the root by the cutout, so the picture and the menu over it stay clear of the
+     * camera. The navigation bar needs nothing: the picture may run under it (a swipe
+     * shows it over the game), and the menu is at the top.
      */
-    @Suppress("DEPRECATION")
     private fun applyInsets(insets: WindowInsets): WindowInsets {
         // Every DisplayCutout call stays inside the check: lint's NewApi doesn't follow a
         // nullable value out of it.
@@ -376,12 +394,6 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
                 0,
             )
         }
-        val navigation = if (Build.VERSION.SDK_INT >= 30) {
-            insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
-        } else {
-            insets.stableInsetBottom
-        }
-        menu.setPadding(48, 48, 48, 48 + navigation)
         // The padding changes the space but not the root's size, which the layout
         // listener watches.
         video?.let { layoutSurface(it) }
@@ -673,6 +685,8 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
         private const val SCREENSHOT_AFTER_MS = 20_000L
         /** Home shows it about 120 dp wide: this is enough for the densest screens. */
         private const val SCREENSHOT_WIDTH = 480
+        /** Room either side of the menu's title for the REC mark (about 50 dp wide). */
+        private const val REC_CLEARANCE_DP = 56
 
         /** The intent that plays [gameId] with the player's rewind length for it. */
         fun newIntent(context: Context, gameId: String, rewindSeconds: Float): Intent =
