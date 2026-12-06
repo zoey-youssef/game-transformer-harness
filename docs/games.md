@@ -57,6 +57,12 @@ table and RAM variable key (the other forms of `reset` and `content`, a savestat
    lives fall and the episode ends where it should, then replays the recording to the end
    (a desync raises); and one test per search script that it still narrows to the config's
    address.
+8. **Sweep**: record the game's numbers in the ROM sweep (`--record --game <id>`,
+   docs/testing.md, "ROM sweep"), which checks the rewind rules on its RAM variables and its
+   shown picture (`orientation`, `crop`) from then on. A warning it gives is a rule gap: fix
+   the config, or pin the warning in `known_warnings` with the reason and raise it as a bug.
+   Run the sweep again whenever a config changes its `[ram]`, `[reset]`, `[episode]`,
+   `orientation` or `crop`.
 
 A game can land in stages: until its RAM variables are found, a stub with only `[content]`
 final (one button, a one-frame reset script, no `[ram]`, `terminate = "0"`) parses and lets

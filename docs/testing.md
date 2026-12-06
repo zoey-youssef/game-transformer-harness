@@ -17,6 +17,7 @@ TheaterPC only.
 | The Python package: env, recording, shards, training windows, dataset importers, CLI, captures, game configs, benchmark, evaluation protocols, policies, evaluation runner, metrics, the upload receiver | `tests/test_env.py`, `test_record.py`, `test_shards.py`, `test_windows.py`, `test_import_dqn_replay.py`, `test_import_rl_unplugged.py`, `test_cli.py`, `test_capture.py`, `test_games.py`, `test_bench.py`, `test_protocol.py`, `test_policies.py`, `test_evaluate.py`, `test_metrics.py`, `test_receive.py` | pytest |
 | A game on its real core and the user's ROM (skips without them) | `tests/test_<game-id>.py`, e.g. `test_gunhed.py` | pytest |
 | A real core on content the test writes itself, no ROM (skips without `data/cores/`, as on CI; `test_sms_load.py` also skips if the core isn't the pinned build) | `tests/test_sms_load.py` (`.sms` on `genesis_plus_gx`), `tests/test_ale_core.py` | pytest |
+| Every game's rewind rules and shown picture on its real core and the user's ROM, against recorded numbers (local only) | the ROM sweep, `crates/gth-android/examples/rom_sweep/` (below, "ROM sweep") | `cargo run --example rom_sweep` |
 | A real core checked against ppu's dump tools (skips without ppu's checkout in `GTH_PPU_DIR`, the ROM or the pinned core) | `tests/test_dump.py` (docs/dump.md, "Checks") | pytest |
 
 Shared pytest fixtures are in `tests/conftest.py`: `testcore_path` (the built test core), `rom`
@@ -102,6 +103,89 @@ GTH_ROM_DIR=~/roms uv run pytest tests/test_gunhed.py -rs   # -rs prints why a t
 
 The Atari ROM tests (`tests/test_ale.py`) take their ROMs from ale-py's bundled directory
 (docs/roms.md, "Atari ROMs") as `GTH_ROM_DIR`.
+
+## ROM sweep
+
+`crates/gth-android/examples/rom_sweep/` runs every game in `games/` (but `testcore`, which
+CI covers) on its real core and the user's ROM, and checks the rules the players rewind by
+and the picture the phone shows. Run it, or have a test-runner run it, after changing a RAM
+rule (`lost_a_life` and what `Session` watches, docs/human-play.md, "Rewind"), a game's
+`[ram]`, `[reset]`, `[episode]`, `orientation` or `crop`, the display maths
+(`gth_android::display`) or a core pin. CI can't run it: it has no ROMs.
+
+```sh
+cargo run -p gth-android --example rom_sweep -- --data-dir <main checkout>/data \
+    --rom-dir ~/roms --rom-dir <ale-py venv>/lib/python3.*/site-packages/ale_py/roms
+```
+
+`--data-dir` is the main checkout's `data/`, which holds `cores/` (fetched, docs/cores.md)
+and `system/`; a worktree has none, so give its absolute path. Give one `--rom-dir` per ROM
+directory (the Atari ROMs are ale-py's, docs/roms.md, "Atari ROMs"); `--game <id>`
+(repeatable) runs some games only; `--jobs N` (default 4) runs that many games at once. It
+prints a table, one row per game, and a summary line: how many games ran, and why it failed
+(how many failed, how many skipped and why, stale expectations). The whole sweep takes a few
+seconds on the Mac.
+
+**Exit status:** 0 only when every selected game ran and passed. 1 when a game failed, was
+skipped, or has a stale expectation, or when a `--rom-dir` isn't a directory or the
+`--data-dir` has no `cores/` (checked first, since either would skip every game). 2 on a bad
+argument or another setup error.
+
+Why an example and not a test: the rules and the display maths are Rust (a Python copy could
+drift from them), and `cargo test` can't skip with a reason; the sweep lists its skips
+instead. CI's `cargo test` and clippy build it, so it keeps compiling.
+
+**What it does.** Each game runs in a child process of its own (one core per process): from
+power-on the reset script, then seeded random input (the d-pad and the game's own buttons,
+never Start or Select, each held for 4 to 20 frames) until the episode's `terminate` holds or
+36000 frames have run. On every frame from power-on it applies `lost_a_life` to the
+variables a `Session` watches, as the players do. `Session` keeps that selection private,
+so the sweep has a copy (`rom_sweep/watch.rs`); `crates/gth-android/tests/rom_sweep_watch.rs`
+runs in CI and pins the copy to `Session` on the test core. At frame 600 (or the reset's end,
+if later) it shows the frame through the phone's `Display`. A game without RAM variables (a
+stub) stops there.
+
+**What fails a game:**
+
+- a difference from its recorded numbers in `crates/gth-android/examples/rom_sweep.toml`: the
+  frames deaths were counted at, the game-over frame, the first frame `playing` is 1, the
+  shown size (cropped and rotated) and the aspect the phone shows it at, and whether it gets
+  automatic rewind. So a config turned back to `orientation = 0` fails on the shown size;
+- a death counted before the reset script ends (power-on RAM, docs/human-play.md);
+- `lives` falling in play (with `playing` 1 before the frame, or always for a game without
+  `playing`) without a death counted;
+- a game with `lives` without automatic rewind (one of its variables can't be read);
+- a warning that isn't in the game's `known_warnings`, or a known warning that no longer
+  happens (below).
+
+**Skips fail the sweep too:** a game whose ROM is in no `--rom-dir`, whose core isn't in
+`<data>/cores/`, or whose core isn't the build `cores.lock` pins (the recorded frames hold
+for that build) is listed as `SKIPPED`. A sweep that skipped a game hasn't checked it, so run
+only the games you have (`--game`) when some ROMs are missing, and say which in the report.
+
+**Warnings** are rule gaps: `lives` falling outside play, and an episode that ends with no
+death counted on its last frame. Each known one is pinned by hand in the game's entry, with
+its exact text and why it happens:
+
+```toml
+[[zanac.known_warnings]]
+warning = "lives fell 3 -> 2 at frame 250 with `playing` 0: not counted"
+reason = "A bug, not a pass: ..."
+```
+
+Two are pinned today, both bugs to fix: Zanac's ship can die under the AREA banner, where
+`playing` is 0; Gunhed's last death ends the game through `mode` without changing `lives`.
+When a rule fix removes one, the sweep fails until its pin is removed too.
+
+**Stale expectations:** an entry in `rom_sweep.toml` whose game has no
+`games/<id>/game.toml` fails the sweep (`STALE`), whichever games run.
+
+**Recording.** `--record` writes what ran as the new expectations (games that didn't run
+keep theirs, stale entries are removed, `known_warnings` stay as they were). Record after a
+change that should move them (a new game, a rule change, a core bump), read the diff of
+`rom_sweep.toml` and say in the commit why each number moved. To see why a game fails,
+`--data-dir <data> --child <id> <rom dir> <seed>` runs it alone and prints its report;
+`--trace` adds every change of `lives`, `playing` and `game_over` on stderr.
 
 ## GPU tests
 
