@@ -13,9 +13,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from gtharness._hashing import file_hexdigest
 from gtharness.evaluate import check_results, evaluate
 from gtharness.policies import GameInfo, ObsRequirements, check_identity
-from gtharness.policies.jat import CODE_SHA256, JatPolicy, sha256_file
+from gtharness.policies.jat import CODE_SHA256, JatPolicy
 from gtharness.protocol import loads
 
 # 84x84 gray, max-pooled 4-frame stacks at frame skip 4 and ALE's 18 actions: what JAT needs.
@@ -238,7 +239,7 @@ def test_the_real_model_plays_the_test_core(
         results = check_results(out)
         run = results["run"]
         assert {seed["checkpoint_sha256"] for seed in run["policy"]["seeds"].values()} == {
-            sha256_file(Path(REAL) / "model.safetensors")
+            file_hexdigest(Path(REAL) / "model.safetensors", "sha256")
         }
         assert run["steps"] > 0 and np.isfinite(run["policy_ms_per_step"])
         episodes.append(results["episodes"])

@@ -14,7 +14,6 @@ schema.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib
 import json
 import multiprocessing
@@ -35,6 +34,7 @@ import numpy as np
 from gtharness import _native, bench
 from gtharness import protocol as protocol_module
 from gtharness._args import add_core_path, add_data_dir, add_games_dir, add_rom_dir
+from gtharness._hashing import file_hexdigest
 from gtharness.env import GAMES_DIR, RetroEnv, core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 from gtharness.policies import GameInfo, Policy, check_identity
@@ -205,8 +205,7 @@ def content_sha1(config: _native.GameConfig, found: Path) -> str:
         return content["sha1"]
     if config.content_in_parent:
         found = found.with_name(content["parents"][0]["file"])
-    with open(found, "rb") as archive:
-        return hashlib.file_digest(archive, "sha1").hexdigest()
+    return file_hexdigest(found, "sha1")
 
 
 def evaluate(

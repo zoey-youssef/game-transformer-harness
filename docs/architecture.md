@@ -43,6 +43,7 @@ The Python package `gtharness` (in `python/gtharness/`) orchestrates:
 | `receive.py` | `gth receive`: the Mac's receiver for the Android app's uploads (docs/upload.md): the protocol's checks and wire types, the HTTPS server, pairing (`gth receive pair`) and verify-on-arrival by replay (`gth receive serve`) |
 | `cli.py` | The `gth` command (`gth audit`, docs/roms.md; `gth ram-search`; `gth export-shards`; `gth cores`; `gth bench`; `gth capture`; `gth evaluate`; `gth reference-scores`; `gth import-dqn-replay`; `gth import-rlu`; `gth receive`) |
 | `_args.py` | The command-line options several commands share (`data_dir`, `--rom-dir`, `--core-path`, `--games-dir`), one function each, so their help and defaults read the same everywhere |
+| `_hashing.py` | `file_hexdigest`, a file's digest read in blocks (content SHA-1s, checkpoint and upload SHA-256s) |
 | `errors.py` | The exceptions, re-exported from `_native` (docs/native.md, "Errors") |
 | `_native.pyi` | Type stubs of the extension module (docs/native.md) |
 

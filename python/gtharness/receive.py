@@ -47,6 +47,7 @@ from cryptography.x509.oid import NameOID
 
 from gtharness import _native, cores
 from gtharness._args import add_rom_dir
+from gtharness._hashing import file_hexdigest
 from gtharness.env import GAMES_DIR, find_content
 from gtharness.errors import ConfigError, DesyncError, HarnessError
 from gtharness.record import check_recording
@@ -484,7 +485,7 @@ class Receiver:
                     return True
                 raise Refused(409, "conflict", "the recording is committed with other content")
             try:
-                staged = _sha256_file(target)
+                staged = file_hexdigest(target, "sha256")
             except FileNotFoundError:
                 return False
             if staged != sha256:
@@ -551,7 +552,7 @@ class Receiver:
             if report.missing_files:
                 return report
             for name in FILE_NAMES:
-                if _sha256_file(staging / name) != manifest.files[name]:
+                if file_hexdigest(staging / name, "sha256") != manifest.files[name]:
                     raise Refused(422, "bad-recording", f"{name}'s SHA-256 isn't the manifest's")
             meta_bytes = (staging / "meta.toml").read_bytes()
             # 4, before opening: what meta.toml says bounds what opening it costs.
@@ -787,14 +788,6 @@ def _without_path(error: Exception, directory: Path) -> str:
     """``error``'s message with the staging directory's path left out: the phone has no use
     for the Mac's paths."""
     return str(error).replace(f"{directory}{os.sep}", "").replace(str(directory), "the upload")
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as file:
-        while chunk := file.read(1 << 20):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _sync_dirs(*directories: Path) -> None:

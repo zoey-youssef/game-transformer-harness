@@ -16,7 +16,6 @@ runner's ``uint8[4, 84, 84, 1]`` stack into that ``[84, 84, 4]`` image.
 
 from __future__ import annotations
 
-import hashlib
 import os
 from pathlib import Path
 from typing import Any, Protocol
@@ -24,9 +23,10 @@ from typing import Any, Protocol
 import numpy as np
 import numpy.typing as npt
 
+from gtharness._hashing import file_hexdigest
 from gtharness.policies import GameInfo, ObsRequirements
 
-__all__ = ["CODE_SHA256", "FRAME_STACK", "JatPolicy", "sha256_file"]
+__all__ = ["CODE_SHA256", "FRAME_STACK", "JatPolicy"]
 
 FRAME_STACK = 4
 """Frames in one JAT image observation: its image encoder takes four channels."""
@@ -52,15 +52,6 @@ loading runs that code, and it isn't the model this adapter was written against.
 
 ACTION_SETS = ("atari_full", "atari_minimal")
 DEVICES = ("cpu", "mps", "cuda")
-
-
-def sha256_file(path: str | os.PathLike[str]) -> str:
-    """The file's SHA-256, lowercase hex."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as file:
-        while block := file.read(1 << 20):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 class Backend(Protocol):
@@ -140,7 +131,7 @@ class JatPolicy:
             path = directory / name
             if not path.is_file():
                 raise FileNotFoundError(f"{directory}: no {name}: not a JAT hub snapshot")
-            if sha256_file(path) != wanted:
+            if file_hexdigest(path, "sha256") != wanted:
                 raise ValueError(
                     f"{path}: SHA-256 differs from revision 911dd7447b1c's, which this"
                     " adapter drives (CODE_SHA256)"
@@ -148,7 +139,7 @@ class JatPolicy:
         weights = directory / "model.safetensors"
         if not weights.is_file():
             raise FileNotFoundError(f"{directory}: no model.safetensors")
-        self.checkpoint_sha256 = sha256_file(weights)
+        self.checkpoint_sha256 = file_hexdigest(weights, "sha256")
         self.obs_requirements = ObsRequirements(
             size=(84, 84),
             grayscale=True,
