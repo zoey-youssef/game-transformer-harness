@@ -342,6 +342,13 @@ class Slow:
     def act(self, obs):
         import time
         time.sleep(600)
+
+class Exits(Chunks):
+    """Gives up with ``sys.exit(message)``, which ends the policy's process."""
+
+    def reset(self, seed, game):
+        import sys
+        sys.exit("the policy gave up")
 '''
 
 
@@ -510,6 +517,24 @@ def test_a_failing_policy_fails_the_run_without_run_json(
     assert not (out / "run.json").exists()
     with pytest.raises(ConfigError, match="not a finished evaluation"):
         check_results(out)
+
+
+def test_a_policy_that_calls_sys_exit_reports_its_message(
+    testcore_path: Path, testcore_data: Path, tmp_path: Path, policy_module: str
+):
+    with pytest.raises(
+        EvaluationFailed, match=r"policy seed 3, env seed 0: SystemExit: the policy gave up$"
+    ):
+        evaluate(
+            protocol(),
+            f"{policy_module}:Exits",
+            tmp_path / "out",
+            testcore_data,
+            policy_kwargs={},
+            record=None,
+            jobs=1,
+            core_path=testcore_path,
+        )
 
 
 def test_the_first_failure_stops_the_run_at_once(

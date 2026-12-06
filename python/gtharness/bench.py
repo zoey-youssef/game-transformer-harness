@@ -27,7 +27,6 @@ import sys
 import time
 import zlib
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -36,6 +35,7 @@ import numpy as np
 
 from gtharness import _native, cores
 from gtharness._args import add_data_dir, add_games_dir, add_rom_dir
+from gtharness._isolated import run as run_isolated
 from gtharness.env import GAMES_DIR, RetroEnv, core_library, find_content
 from gtharness.errors import ConfigError, DesyncError
 from gtharness.record import Record
@@ -471,15 +471,9 @@ def determinism(target: Target, frames: int, out_dir: Path, seed: int) -> dict[s
     """Records ``frames`` frames of random actions (frameskip 4) into ``out_dir``, then
     replays the recording in a fresh process, so state a core keeps between loads in one
     process can't hide a difference."""
-    recorded = _isolated(_record_worker, target, frames, 4, out_dir, seed)
-    replayed = _isolated(replay_check, target, Path(recorded["recording"]))
+    recorded = run_isolated(_record_worker, target, frames, 4, out_dir, seed, daemon=False)
+    replayed = run_isolated(replay_check, target, Path(recorded["recording"]), daemon=False)
     return recorded | replayed
-
-
-def _isolated(function: Callable[..., Any], *args: Any) -> Any:
-    """``function(*args)`` in a spawned process of its own."""
-    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-        return pool.submit(function, *args).result()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -506,13 +500,14 @@ def default_processes() -> list[int]:
 def bench(target: Target, settings: Settings, report: Callable[[str], None]) -> dict[str, Any]:
     """Every measurement of ``target``, as a JSON-able dict."""
     report(f"{target.name}: single process")
-    speed = _isolated(
+    speed = run_isolated(
         _speed_worker,
         target,
         settings.frameskips,
         settings.obs_size,
         settings.steps,
         settings.rounds,
+        daemon=False,
     )
     parallel: dict[int, list[dict[str, Any]]] = {}
     for frameskip in settings.frameskips:
@@ -522,8 +517,8 @@ def bench(target: Target, settings: Settings, report: Callable[[str], None]) -> 
                 parallel_fps(target, frameskip, settings.obs_size, processes, settings.seconds)
             )
     report(f"{target.name}: savestates")
-    savestate = _isolated(
-        _savestate_worker, target, settings.obs_size, settings.savestate_repeats, 600
+    savestate = run_isolated(
+        _savestate_worker, target, settings.obs_size, settings.savestate_repeats, 600, daemon=False
     )
     report(f"{target.name}: determinism, {settings.determinism_frames} frames")
     out = settings.out_dir / target.name

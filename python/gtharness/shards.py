@@ -16,12 +16,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import multiprocessing
 import os
 import sys
 import tomllib
 from collections.abc import Iterator, Sequence
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -29,8 +28,9 @@ from typing import Any, Literal
 import numpy as np
 import numpy.typing as npt
 
-from gtharness import _native
+from gtharness import _isolated, _native
 from gtharness._args import add_core_path, add_data_dir, add_rom_dir
+from gtharness._isolated import describe_error, run
 from gtharness.env import INTERPOLATIONS, ORIENTATIONS, core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 
@@ -204,7 +204,12 @@ def export_shards(
     # A fresh process per recording (spawn): a libretro core keeps global state and only one
     # may be loaded per process, and a core that crashes takes down only its own recording.
     with ThreadPoolExecutor(max_workers=min(jobs, len(tasks))) as threads:
-        return list(threads.map(_run_isolated, tasks))
+        try:
+            return list(threads.map(_run_isolated, tasks))
+        except BaseException:  # Ctrl-C reaches only this process: stop the exports too.
+            threads.shutdown(wait=False, cancel_futures=True)
+            _isolated.kill_all()
+            raise
 
 
 def _run_isolated(task: dict[str, Any]) -> ExportResult:
@@ -212,13 +217,10 @@ def _run_isolated(task: dict[str, Any]) -> ExportResult:
     process dying, into the result's error, removing the partial shard it may leave."""
     recording, shard = Path(task["recording_dir"]), Path(task["out_path"])
     try:
-        with ProcessPoolExecutor(
-            max_workers=1, mp_context=multiprocessing.get_context("spawn")
-        ) as pool:
-            return ExportResult(recording, shard, pool.submit(_export_one, task).result(), None)
+        return ExportResult(recording, shard, run(_export_one, task, daemon=False), None)
     except Exception as error:  # Every failure belongs to this recording alone.
         Path(f"{shard}.partial").unlink(missing_ok=True)
-        return ExportResult(recording, shard, None, f"{type(error).__name__}: {error}")
+        return ExportResult(recording, shard, None, describe_error(error))
 
 
 def _task(

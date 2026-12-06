@@ -35,6 +35,7 @@ from gtharness import _native, bench
 from gtharness import protocol as protocol_module
 from gtharness._args import add_core_path, add_data_dir, add_games_dir, add_rom_dir
 from gtharness._hashing import file_hexdigest
+from gtharness._isolated import Isolated, ProcessDied, describe_error
 from gtharness.env import GAMES_DIR, RetroEnv, core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 from gtharness.policies import GameInfo, Policy, check_identity
@@ -345,48 +346,40 @@ def _run_all(
     The first failure (an exception, or the process dying) raises `EvaluationFailed` naming
     ``describe(argument)`` at once: no further call starts and the running ones are
     terminated, so a broken policy or game is reported in seconds, not after the run."""
-    context = multiprocessing.get_context("spawn")
     results: list[Any] = [None] * len(arguments)
     queue = deque(enumerate(arguments))
-    running: dict[Any, tuple[int, Any]] = {}
+    running: dict[Isolated, int] = {}
     try:
         while queue or running:
             while queue and len(running) < jobs:
                 index, argument = queue.popleft()
-                receive, send = context.Pipe(duplex=False)
-                process = context.Process(target=_child, args=(send, function, argument))
-                process.start()
-                send.close()  # so a dead child reads as end of file
-                running[receive] = (index, process)
-            for receive in multiprocessing.connection.wait(list(running)):
-                index, process = running.pop(receive)
+                # Not daemonic: a policy may start processes of its own.
+                call = Isolated(function, argument, daemon=False)
+                running[call] = index
+            ready = multiprocessing.connection.wait([h for c in running for h in c.handles])
+            for call in [c for c in running if any(h in ready for h in c.handles)]:
+                index = running.pop(call)
                 try:
-                    status, value = receive.recv()
-                except EOFError:
-                    process.join()
-                    status, value = "error", f"its process exited with code {process.exitcode}"
-                receive.close()
-                process.join()
-                prefix = describe(arguments[index])
-                if status != "ok":
-                    raise EvaluationFailed(f"{prefix}: {value}" if prefix else value)
+                    value = call.result()
+                except ProcessDied as died:
+                    failure = str(died)
+                except Exception as error:  # The call's own: reported, as a policy's would be.
+                    failure = describe_error(error)
+                else:
+                    failure = None
+                finally:
+                    # Not waiting for the child's exit: a slow teardown mustn't hold up the
+                    # next pair or the other answers.
+                    call.close(wait=False)
+                if failure is not None:
+                    prefix = describe(arguments[index])
+                    raise EvaluationFailed(f"{prefix}: {failure}" if prefix else failure)
                 results[index] = value
                 done(arguments[index], value)
     finally:
-        for receive, (_, process) in running.items():
-            process.terminate()
-            process.join()
-            receive.close()
+        for call in running:
+            call.close()
     return results
-
-
-def _child(send: Any, function: Callable[[Any], Any], argument: Any) -> None:
-    try:
-        message = ("ok", function(argument))
-    except BaseException as error:  # reported, then the process ends
-        message = ("error", f"{type(error).__name__}: {error}")
-    send.send(message)
-    send.close()
 
 
 def _check_policies(

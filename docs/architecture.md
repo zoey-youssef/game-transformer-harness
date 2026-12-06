@@ -44,6 +44,7 @@ The Python package `gtharness` (in `python/gtharness/`) orchestrates:
 | `cli.py` | The `gth` command (`gth audit`, docs/roms.md; `gth ram-search`; `gth export-shards`; `gth cores`; `gth bench`; `gth capture`; `gth evaluate`; `gth reference-scores`; `gth import-dqn-replay`; `gth import-rlu`; `gth receive`) |
 | `_args.py` | The command-line options several commands share (`data_dir`, `--rom-dir`, `--core-path`, `--games-dir`), one function each, so their help and defaults read the same everywhere |
 | `_hashing.py` | `file_hexdigest`, a file's digest read in blocks (content SHA-1s, checkpoint and upload SHA-256s) |
+| `_isolated.py` | `run` and `Isolated`: a call in a spawned process of its own ("One core per process", below), its exception re-raised in the parent (`ChildError` with the original's type, message and traceback when it can't be, or for `SystemExit`); `ProcessDied`, `IsolatedTimeout`; `describe_error`; each child leads its own process group, killed on close |
 | `errors.py` | The exceptions, re-exported from `_native` (docs/native.md, "Errors") |
 | `_native.pyi` | Type stubs of the extension module (docs/native.md) |
 
@@ -153,7 +154,14 @@ A process loads at most one libretro core, and a second load is an error:
 - libretro callbacks carry no user pointer, so the host has to keep the running core in a
   process-global.
 - Cores keep their own global state, so two instances of a core in one process would share it.
-- Parallel environments are separate processes.
+- Parallel environments are separate processes. Python commands that load cores for a batch
+  of work (bench, export-shards, evaluate, receive's verifies) run each piece through
+  `gtharness._isolated` (`run`, or `Isolated` to wait on several): a fresh spawned process
+  whose exception is re-raised in the parent, or `ProcessDied` if it crashed. Each child leads
+  a process group of its own, so closing a call also kills the processes it started; Ctrl-C
+  reaches only the parent, which kills its calls (`kill_all`, or closing them), and each child
+  kills its own group when its parent dies (SIGHUP, SIGTERM, SIGKILL). A call must not read
+  the terminal: outside the foreground group it would stop on SIGTTIN.
 
 How `gth-core` keeps that safe (`crates/gth-core/src/host.rs`, `core.rs`):
 

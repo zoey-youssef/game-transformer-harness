@@ -20,7 +20,6 @@ import hashlib
 import hmac
 import ipaddress
 import json
-import multiprocessing
 import os
 import queue
 import re
@@ -48,6 +47,8 @@ from cryptography.x509.oid import NameOID
 from gtharness import _native, cores
 from gtharness._args import add_rom_dir
 from gtharness._hashing import file_hexdigest
+from gtharness._isolated import ChildError, IsolatedTimeout, ProcessDied, describe_error
+from gtharness._isolated import run as run_isolated
 from gtharness.env import GAMES_DIR, find_content
 from gtharness.errors import ConfigError, DesyncError, HarnessError
 from gtharness.record import check_recording
@@ -669,26 +670,15 @@ class Receiver:
         }
         frames = meta.get("frames")
         timeout = replay_timeout(frames if isinstance(frames, int) else MAX_FRAMES)
-        context = multiprocessing.get_context("spawn")
-        receiving, sending = context.Pipe(duplex=False)
-        process = context.Process(target=_replay_child, args=(task, sending), daemon=True)
+        # Daemonic, so stopping the receiver doesn't wait for a verify in progress.
         try:
-            process.start()
-            sending.close()
-            # True once the child answered or died; False when the time is up.
-            if not receiving.poll(timeout):
-                return unverifiable(f"the replay took over {timeout:.0f} s: stopped")
-            result: dict[str, Any] = receiving.recv()
-        except EOFError:
-            process.join(5)
-            return unverifiable(f"the replay's process died (exit code {process.exitcode})")
-        finally:
-            if process.pid is not None:  # Started.
-                if process.is_alive():  # Timed out, or exiting once it has sent its outcome.
-                    process.kill()
-                process.join()
-            receiving.close()
-            sending.close()
+            result: dict[str, Any] = run_isolated(_replay_child, task, daemon=True, timeout=timeout)
+        except IsolatedTimeout:
+            return unverifiable(f"the replay took over {timeout:.0f} s: stopped")
+        except ProcessDied as died:
+            return unverifiable(f"the replay's process died (exit code {died.exitcode})")
+        except ChildError as error:  # A SystemExit: _replay_child returns every Exception.
+            return unverifiable(f"the replay failed: {describe_error(error)}")
         if "error" in result:
             return unverifiable(f"the replay failed: {result['error']}")
         return result
@@ -716,14 +706,12 @@ def replay_timeout(frames: int) -> float:
     return 60.0 + frames / 3600 * 10
 
 
-def _replay_child(task: dict[str, Any], connection: Any) -> None:
-    """The verify's own process: sends :func:`_replay_one`'s outcome, or the error."""
+def _replay_child(task: dict[str, Any]) -> dict[str, Any]:
+    """The verify's own process: :func:`_replay_one`'s outcome, or the error."""
     try:
-        result = _replay_one(task)
+        return _replay_one(task)
     except Exception as error:  # The core failed to load, or the recording to open.
-        result = {"error": f"{type(error).__name__}: {error}"}
-    connection.send(result)
-    connection.close()
+        return {"error": f"{type(error).__name__}: {error}"}
 
 
 def _replay_one(task: dict[str, Any]) -> dict[str, Any]:

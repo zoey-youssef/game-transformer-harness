@@ -250,7 +250,7 @@ def test_a_worker_that_dies_fails_only_its_recording(
     out = tmp_path / "shards"
     results = export_shards(paths, out, testcore_data, options(), jobs=2, core_path=testcore_path)
     assert [r.error is None for r in results] == [True, False, True]
-    assert results[1].error is not None and "BrokenProcessPool" in results[1].error
+    assert results[1].error == "ProcessDied: its process exited with code 3"
     assert sorted(p.name for p in out.iterdir()) == sorted(
         r.shard.name for r in results if r.error is None
     )
