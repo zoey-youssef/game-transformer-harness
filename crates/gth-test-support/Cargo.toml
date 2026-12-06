@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 gth-config = { path = "../gth-config" }
 gth-core = { path = "../gth-core" }
-serde_json = "1.0.154"
+serde_json.workspace = true
 
 [lints]
 workspace = true

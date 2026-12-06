@@ -10,6 +10,20 @@ license = "MIT"
 repository = "https://github.com/zoey-youssef/game-transformer-harness"
 publish = false
 
+[workspace.dependencies]
+# Versions used by two or more crates; each crate says `x.workspace = true`.
+cpal = "0.18.2"
+flate2 = "1.1.11"
+libloading = "0.9.1"
+rawzip = "0.5.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha1 = "0.11.0"
+thiserror = "2.0.21"
+toml = "1.2.3"
+# Pinned with `=`: zstd writes every recording, so `cargo update` mustn't move it (docs/development.md).
+zstd = "=0.14.3"
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 

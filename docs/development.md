@@ -41,7 +41,7 @@ cargo check -p gth-play --no-default-features   # without its desktop feature (d
   (any plain `cargo build`, `cargo metadata` or `cargo fetch`) and commit it with the change.
 - New dependencies and version bumps take a release at least two weeks old, so a broken or
   malicious release has time to be noticed and yanked. `zstd`, which writes every recording,
-  is pinned with `=` in `gth-record`'s `Cargo.toml` so a routine `cargo update` can't move
+  is pinned with `=` in the root `Cargo.toml`'s `[workspace.dependencies]` (where versions shared by two or more crates live) so a routine `cargo update` can't move
   it; its `zstd-safe` and `zstd-sys` stay pinned by `Cargo.lock` (`--locked`).
 - `gth-py` has no Rust tests (`test = false`): it is glue, and pytest tests it through Python.
 - CI (`.github/workflows/ci.yml`) runs the commands above on Linux, macOS (arm64) and

@@ -15,8 +15,8 @@ workspace = true
 gth-config = { path = "../gth-config" }
 gth-frame = { path = "../gth-frame" }
 gth-libretro-sys = { path = "../gth-libretro-sys" }
-libloading = "0.9.1"
-thiserror = "2.0.21"
+libloading.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 gth-test-support = { path = "../gth-test-support" }

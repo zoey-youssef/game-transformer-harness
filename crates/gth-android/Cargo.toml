@@ -24,13 +24,13 @@ gth-play = { path = "../gth-play", default-features = false }
 gth-record = { path = "../gth-record" }
 # Builds on every target (a desktop JVM has JNI too), so the exports are checked by host CI.
 jni = "0.22.4"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-toml = "1.2.3"
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The versions gth-play's cpal already brings on Android, so nothing new enters Cargo.lock.
-cpal = "0.18.2"
+cpal.workspace = true
 ndk = { version = "0.9.0", features = ["api-level-26", "nativewindow"] }
 ndk-context = "0.1.1"
 

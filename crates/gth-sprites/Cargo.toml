@@ -14,7 +14,7 @@ workspace = true
 [dependencies]
 gth-config = { path = "../gth-config" }
 gth-core = { path = "../gth-core" }
-thiserror = "2.0.21"
+thiserror.workspace = true
 
 [dev-dependencies]
 gth-test-support = { path = "../gth-test-support" }
