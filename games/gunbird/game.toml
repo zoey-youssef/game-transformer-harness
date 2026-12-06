@@ -3,12 +3,13 @@
 # a836e52 (src/burn/drv/psikyo/d_psikyo.cpp, gunbirdRomDesc), SHA-1s from MAME 0.289
 # (src/mame/psikyo/psikyo.cpp), whose CRC-32 matches for every member (docs/roms.md, "Content
 # tables"). Not listed: 3020.u19, 3021.u69, never dumped (NODUMP in both drivers, so no set
-# holds them). [reset] and [episode] are final (games/gunbird/README.md, "Reset"); the
-# orientation is still a stub (the game is vertical, the frame isn't turned yet).
+# holds them). [reset], [episode] and the orientation are final (games/gunbird/README.md,
+# "Reset" and "Orientation").
 
 core = "fbneo"
 settle_frames = 1         # FBNeo dupes a fresh process's first frame: verified (docs/games.md)
-orientation = 0           # stub: the frame comes unturned (320x224, the screen's left at the top)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
 sprite_hw = "psikyo"      # sprite-list labels (docs/recording-format.md, "Sprite labels")
 
 [content]

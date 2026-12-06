@@ -4,8 +4,15 @@ Psikyo's vertical shooter (arcade, 1995), the World set (`s1945.zip`). It runs o
 the config; this file says where each part that is final comes from, so it can be checked
 again (for example after a core bump). The reset starts a one-player game and the episode
 ends at GAME OVER, so the env, `gth evaluate` and `gth-play --record-from-reset` start in play.
-The orientation is still a stub: the frame comes unturned (320x224, the vertical screen's left
-at the top).
+The orientation is 270 (below).
+
+## Orientation
+
+`orientation = 270`: FBNeo draws the vertical screen on its side (320x224, the upright
+screen's left at the top), and turning it 270 degrees clockwise gives the upright 224x320
+screen. Checked on 2026-12-05 with the pinned core by rendering attract-mode frames at 0, 90
+and 270: only at 270 does the text (credits, GAME OVER, INSERT COINS) read upright; at 90 it
+is upside down. The ship position in `[ram]` (below) is in this upright screen's pixels.
 
 ## Buttons
 

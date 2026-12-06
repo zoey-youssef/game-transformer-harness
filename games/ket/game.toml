@@ -1,14 +1,15 @@
 # Ketsui: Kizuna Jigoku Tachi (2003/01/01. Master Ver.), Cave (IGS PGM).
-# Only [content] is final: names, sizes and CRC-32s from FBNeo a836e52
+# [content] and the orientation are final. Content: names, sizes and CRC-32s from FBNeo a836e52
 # (src/burn/drv/pgm/d_pgm.cpp, ketRomDesc and the BIOS table it adds), SHA-1s from MAME 0.289
 # (src/mame/igs/pgm.cpp), whose CRC-32 matches for every member (docs/roms.md, "Content
 # tables"). Not listed: ket_igs027a.bin, never dumped (NODUMP in both drivers, so no set
 # holds it). The rest is a stub, so the config parses and the ROM audit can check the
-# content, until G5 sets the orientation, buttons, reset and RAM variables.
+# content, until G5 sets the buttons, reset and RAM variables.
 
 core = "fbneo"
 settle_frames = 1         # FBNeo dupes a fresh process's first frame: verified (docs/games.md)
-orientation = 0           # stub until G5
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
 
 [content]
 file = "ket.zip"

@@ -112,8 +112,8 @@ file's header comment what is still a stub.
 ### Example: Psikyo (FBNeo arcade)
 
 `games/gunbird` and `games/s1945` run live episodes: the reset starts a one-player game and
-`lives == 0` ends it (each game's README, "Reset"). Their orientation is still a stub (the
-vertical screen comes unturned):
+`lives == 0` ends it (each game's README, "Reset"). Both are vertical, at `orientation = 270`
+(each game's README, "Orientation"):
 
 - **Reset**: from power-on, 600 idle frames (a coin counts from about frame 100), Select (the
   coin) for 8, Start for 8, then the shot for 8 to take the default character or plane on
@@ -196,7 +196,7 @@ change (docs/recording-format.md, "Versioning").
 |---|---|---|
 | `core` | yes | The core's name in `cores.lock` (below). |
 | `settle_frames` | yes | Frames the core runs after each savestate load before loading it again (below, "Settle frames"): 0 for most cores. |
-| `orientation` | yes | Clockwise degrees to turn the frame: 0, or 90 / 270 for vertical (tate) games. |
+| `orientation` | yes | Clockwise degrees to turn the frame: 0, or 90 / 270 for vertical (tate) games. Decide by rendering a frame with text (attract mode) at 90 and 270 and keeping the one that reads upright; FBNeo draws its vertical games on their side, the upright screen's left at the top, which is 270 for every vertical game here (Psikyo, Toaplan GP9001, PGM). |
 | `crop` | no | `[x, y, width, height]` of the core's frame to keep, before rotation, in core pixels. Omitted: the whole frame. |
 | `[content]` | yes | The file the core loads, its `parents` and `in_parent` (below). |
 | `[[bios]]` | no | Files the core needs in the system directory, same form as `content`; `file` may be a relative path (`fbneo/pgm.zip`). |
