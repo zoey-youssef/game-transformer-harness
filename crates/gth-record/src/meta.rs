@@ -60,6 +60,33 @@ pub struct Meta {
     /// recording's timeline are kept (a later rewind to an earlier frame drops them).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rewind: Vec<RewindMeta>,
+    /// The credits the recording played on, when not all of it was the first: the credit at
+    /// its start and the frames before each continue. `None`: credit 1 throughout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<CreditMeta>,
+}
+
+/// `[credit]`: which credit (1 for the first, 2 after one continue, ...) each frame was
+/// played on (docs/recording-format.md, "Credits").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreditMeta {
+    /// The credit at the first frame: more than 1 for a recording started from a savestate
+    /// taken after a continue.
+    pub start: u32,
+    /// The frames recorded before each continue, ascending: frame `n` (counted from 0) is
+    /// the first of the continue's script, and the first on the next credit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub continues: Vec<u64>,
+}
+
+impl CreditMeta {
+    /// The credit of frame `frame` (counted from 0): equally, the credit an observation shows
+    /// after `frame + 1` frames.
+    pub fn of_frame(&self, frame: u64) -> u32 {
+        let continues = self.continues.partition_point(|&n| n <= frame);
+        self.start.saturating_add(continues as u32)
+    }
 }
 
 /// Why gth-play rewound.
@@ -209,11 +236,36 @@ impl Meta {
                 format!("{} frames; the most is {MAX_FRAMES}", meta.frames),
             ));
         }
+        if let Some(credit) = &meta.credit {
+            if credit.start == 0 {
+                return Err(format_error(
+                    path,
+                    "credit.start is 0: credits count from 1".to_string(),
+                ));
+            }
+            let ascending = credit.continues.windows(2).all(|pair| pair[0] < pair[1]);
+            if !ascending || credit.continues.last().is_some_and(|&n| n >= meta.frames) {
+                return Err(format_error(
+                    path,
+                    format!(
+                        "credit.continues {:?} must ascend and stay below the {} frames",
+                        credit.continues, meta.frames
+                    ),
+                ));
+            }
+        }
         Ok(meta)
     }
 
     pub fn to_toml(&self) -> String {
         toml::to_string(self).expect("every field serializes to TOML")
+    }
+
+    /// The credit of frame `frame` (counted from 0), 1 without `[credit]`.
+    pub fn credit_of_frame(&self, frame: u64) -> u32 {
+        self.credit
+            .as_ref()
+            .map_or(1, |credit| credit.of_frame(frame))
     }
 }
 
@@ -263,6 +315,7 @@ mod tests {
             harness: BTreeMap::new(),
             branch: None,
             rewind: Vec::new(),
+            credit: None,
         };
         let plain = meta.to_toml();
         assert!(
@@ -295,5 +348,31 @@ mod tests {
         );
         assert!(text.contains("cause = \"lives\""), "{text}");
         assert_eq!(Meta::parse(&text, Path::new("m")).unwrap(), meta);
+
+        assert!(!text.contains("credit"), "{text}");
+        assert_eq!(meta.credit_of_frame(9), 1);
+        meta.credit = Some(CreditMeta {
+            start: 2,
+            continues: vec![3, 6],
+        });
+        let text = meta.to_toml();
+        assert!(
+            text.contains("[credit]\nstart = 2\ncontinues = [3, 6]"),
+            "{text}"
+        );
+        assert_eq!(Meta::parse(&text, Path::new("m")).unwrap(), meta);
+        let credits: Vec<_> = (0..10).map(|frame| meta.credit_of_frame(frame)).collect();
+        assert_eq!(credits, [2, 2, 2, 3, 3, 3, 4, 4, 4, 4]);
+
+        for (from, to, reason) in [
+            ("start = 2", "start = 0", "credits count from 1"),
+            ("[3, 6]", "[6, 3]", "must ascend"),
+            ("[3, 6]", "[3, 3]", "must ascend"),
+            ("[3, 6]", "[3, 10]", "below the 10 frames"),
+            ("continues", "continued", "unknown field"),
+        ] {
+            let error = Meta::parse(&text.replace(from, to), Path::new("m")).unwrap_err();
+            assert!(error.to_string().contains(reason), "{to}: {error}");
+        }
     }
 }

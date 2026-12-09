@@ -133,6 +133,10 @@ pub(crate) fn filter(name: &str) -> errors::Result<gth_frame::Filter> {
     }
 }
 
+fn not_recording() -> errors::Error {
+    PyValueError::new_err("no recording is in progress").into()
+}
+
 impl Core {
     pub(crate) fn core(&mut self) -> errors::Result<&mut gth_core::Core> {
         self.core.as_mut().ok_or_else(closed)
@@ -373,6 +377,20 @@ impl Core {
         };
         let core = self.core()?;
         Ok(Some(py.detach(|| recorder.finish(core))?))
+    }
+
+    /// Sets the credit the recording in progress starts on (`[credit] start`,
+    /// docs/recording-format.md, "Credits"); `ValueError` when none is.
+    fn set_start_credit(&mut self, credit: u32) -> errors::Result<()> {
+        let recorder = self.recorder.as_mut().ok_or_else(not_recording)?;
+        Ok(recorder.set_start_credit(credit)?)
+    }
+
+    /// Marks a continue at the recording's current frame (`[credit] continues`): the next
+    /// frame run is on the next credit. `ValueError` when no recording is in progress.
+    fn mark_continue(&mut self) -> errors::Result<()> {
+        let recorder = self.recorder.as_mut().ok_or_else(not_recording)?;
+        Ok(recorder.mark_continue()?)
     }
 
     /// The directory of the recording in progress, or `None`.

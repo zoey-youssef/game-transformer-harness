@@ -13,7 +13,8 @@ use gth_core::{Core, Rng};
 use crate::files::{CHECKS_BIN, GAME_TOML, INPUTS_BIN, META_TOML, START_STATE};
 use crate::format::{Check, INPUTS_MAGIC, Input, MAX_STATE_BYTES, over_limit};
 use crate::meta::{
-    BranchMeta, ContentMeta, CoreMeta, FORMAT_VERSION, Meta, RecorderKind, RewindMeta, StartMeta,
+    BranchMeta, ContentMeta, CoreMeta, CreditMeta, FORMAT_VERSION, Meta, RecorderKind, RewindMeta,
+    StartMeta,
 };
 use crate::{Error, Result, content_identity, io_error};
 
@@ -204,6 +205,7 @@ impl Recorder {
             harness: info.harness,
             branch: None,
             rewind: Vec::new(),
+            credit: None,
         };
         Ok(Recorder {
             dir: dir.to_owned(),
@@ -245,6 +247,46 @@ impl Recorder {
         self.meta.branch = Some(branch);
     }
 
+    /// Sets the credit the recording starts on (`[credit] start`, 1 unless set): a recording
+    /// whose start state was taken after a continue.
+    pub fn set_start_credit(&mut self, credit: u32) -> Result<()> {
+        if credit == 0 {
+            return Err(Error::Mismatch {
+                path: self.dir.clone(),
+                reason: "credits count from 1, not 0".into(),
+            });
+        }
+        self.credit_meta().start = credit;
+        Ok(())
+    }
+
+    /// Marks a continue at the current frame (`[credit] continues`): the next frame run is
+    /// the first of the continue's script, on the next credit.
+    pub fn mark_continue(&mut self) -> Result<()> {
+        self.check_not_failed()?;
+        let frames = self.meta.frames;
+        if self.credit_meta().continues.last() == Some(&frames) {
+            return Err(Error::Mismatch {
+                path: self.dir.clone(),
+                reason: format!("a second continue at frame {frames}, with no frame between"),
+            });
+        }
+        self.credit_meta().continues.push(frames);
+        Ok(())
+    }
+
+    fn credit_meta(&mut self) -> &mut CreditMeta {
+        self.meta.credit.get_or_insert_with(|| CreditMeta {
+            start: 1,
+            continues: Vec::new(),
+        })
+    }
+
+    /// The credit of the next frame run.
+    pub fn credit(&self) -> u32 {
+        self.meta.credit_of_frame(self.meta.frames)
+    }
+
     /// Truncates the recording to its first `rewind.frame` frames (and their checks) and
     /// records the rewind (`[[rewind]]`), dropping earlier rewinds to later frames, which
     /// are no longer on its timeline. The caller must already have put the core in the state
@@ -275,6 +317,10 @@ impl Recorder {
         self.meta.frames = frames;
         self.meta.steps = self.inputs.iter().filter(|input| input.step_end).count() as u64;
         self.meta.rewind.retain(|earlier| earlier.frame <= frames);
+        if let Some(credit) = &mut self.meta.credit {
+            // A continue at `frames` hasn't run a frame of its script yet: it goes too.
+            credit.continues.retain(|&n| n < frames);
+        }
         self.meta.rewind.push(rewind);
         let result = self.rewrite();
         self.failed = result.is_err();
@@ -439,6 +485,14 @@ impl Recorder {
             let mut writer = encoder.finish().map_err(io_error(&path))?;
             writer.flush().map_err(io_error(&path))?;
         }
+        let frames = self.meta.frames;
+        if let Some(credit) = &mut self.meta.credit {
+            // A continue with none of its script recorded never happened here.
+            credit.continues.retain(|&n| n < frames);
+            if credit.start == 1 && credit.continues.is_empty() {
+                self.meta.credit = None;
+            }
+        }
         let path = self.dir.join(META_TOML);
         std::fs::write(&path, self.meta.to_toml()).map_err(io_error(&path))?;
         Ok(self.dir)
@@ -501,6 +555,58 @@ mod tests {
         assert!(!recording.join(META_TOML).exists());
         let error = crate::Recording::open(&recording).unwrap_err();
         assert!(error.to_string().contains("incomplete"), "{error}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn credits_are_marked_truncated_by_rewinds_and_kept_only_when_not_one() {
+        let (_serial, mut core, game, dir) = setup("credits");
+        let finish = |recorder: Recorder, core: &mut Core| {
+            let path = recorder.finish(core).unwrap();
+            crate::Recording::open(&path).unwrap().meta.credit
+        };
+        let mut recorder =
+            Recorder::create(&dir.join("one.gthrec"), &mut core, &game, None, info(10)).unwrap();
+        recorder.run(&mut core, 4, 0).unwrap();
+        recorder.mark_continue().unwrap();
+        assert_eq!(recorder.credit(), 2);
+        assert_eq!(
+            finish(recorder, &mut core),
+            None,
+            "a continue with no frames after"
+        );
+
+        let mut recorder =
+            Recorder::create(&dir.join("two.gthrec"), &mut core, &game, None, info(10)).unwrap();
+        recorder.set_start_credit(2).unwrap();
+        recorder.run(&mut core, 4, 0).unwrap();
+        recorder.mark_continue().unwrap();
+        assert!(
+            recorder.mark_continue().is_err(),
+            "two continues at one frame"
+        );
+        recorder.run(&mut core, 3, 0).unwrap();
+        recorder.mark_continue().unwrap();
+        recorder.run(&mut core, 2, 0).unwrap();
+        assert_eq!(recorder.credit(), 4);
+        // A rewind to the second continue's frame undoes it.
+        recorder
+            .rewind(RewindMeta {
+                frame: 7,
+                cause: crate::RewindCause::Manual,
+                clip: "clip.gthrec".into(),
+            })
+            .unwrap();
+        assert_eq!(recorder.credit(), 3);
+        recorder.run(&mut core, 1, 0).unwrap();
+        let credit = finish(recorder, &mut core).unwrap();
+        assert_eq!((credit.start, credit.continues), (2, vec![4]));
+        assert!(
+            Recorder::create(&dir.join("x.gthrec"), &mut core, &game, None, info(10))
+                .unwrap()
+                .set_start_credit(0)
+                .is_err()
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -26,8 +26,8 @@ pub use gth_sprites::{
     RECORD_SIZE as SPRITE_RECORD_SIZE, VISIBLE as SPRITE_VISIBLE, ZOOMED as SPRITE_ZOOMED,
 };
 pub use meta::{
-    BranchMeta, ContentMeta, CoreMeta, FORMAT_VERSION, Meta, OLDEST_FORMAT_VERSION, RecorderKind,
-    RewindCause, RewindMeta, StartMeta,
+    BranchMeta, ContentMeta, CoreMeta, CreditMeta, FORMAT_VERSION, Meta, OLDEST_FORMAT_VERSION,
+    RecorderKind, RewindCause, RewindMeta, StartMeta,
 };
 pub use recorder::{Recorder, RecordingInfo};
 pub use replay::{Recording, Replayer, Stopped};
