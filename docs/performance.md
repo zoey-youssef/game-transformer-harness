@@ -69,6 +69,14 @@ the file's size and hashes. Actions are uniformly random flat actions
 - **Processes at once**: N environments, each in its own process, stepping for 5 seconds
   after all are ready (a barrier); total frames/s and per process. N is 1, 2, 4 and the CPU
   count minus one, from `os.cpu_count()`.
+- **Vector env**: the same N environments through `ProcessVecEnv` (docs/architecture.md,
+  "Vector env"), next-step autoreset and copied observations, stepped from the benchmark's
+  process with random actions for 5 seconds after a 60-step warm-up, once per `--spin-wait`
+  (0, sleeping at once, and 0.01 s by default): total frames/s and agent steps/s, so the
+  difference from "Processes at once" is what batching costs (the lockstep wait for the
+  slowest environment, the pipes, the copies, and with no busy-wait the wake-ups). Also
+  each environment process's peak resident memory (`peak_rss`: `getrusage` on macOS and Linux, the peak working set on
+  Windows) and the benchmark process's.
 - **Savestates**: size, and the median time of 100 saves (`Core.serialize`) and loads
   (`Core.unserialize`, which includes the game's settle frames). "Reload matches": 600 steps after loading the state give the same
   observations as the run that played on from it before any load, so a savestate that

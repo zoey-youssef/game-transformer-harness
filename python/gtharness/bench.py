@@ -15,6 +15,7 @@ alone, whose call boundary costs well under a microsecond (``call_us``).
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import multiprocessing
@@ -40,6 +41,7 @@ from gtharness.env import GAMES_DIR, RetroEnv, core_library, find_content
 from gtharness.errors import ConfigError, DesyncError
 from gtharness.record import Record
 from gtharness.rewards import no_reward
+from gtharness.vecenv import ProcessVecEnv, peak_rss
 
 START_SCRIPT: list[tuple[list[str], int]] = [
     ([], 240),
@@ -386,6 +388,51 @@ def parallel_fps(
     return {"processes": processes, "fps": sum(fps), "per_process_fps": fps}
 
 
+def vecenv_fps(
+    target: Target,
+    frameskip: int,
+    obs_size: tuple[int, int],
+    processes: int,
+    seconds: float,
+    spin_wait: float,
+) -> dict[str, Any]:
+    """The same as `parallel_fps` through `ProcessVecEnv` (next-step autoreset, copied
+    observations, ``spin_wait``), stepped from this process with random actions for
+    ``seconds``: total frames/s and agent steps/s, and each environment process's peak
+    resident memory and this one's in bytes."""
+    envs = ProcessVecEnv(
+        [functools.partial(make_env, target, frameskip, obs_size)] * processes,
+        autoreset_mode="NextStep",
+        copy=True,
+        spin_wait=spin_wait,
+    )
+    try:
+        envs.reset(seed=0)
+        rng = np.random.default_rng(0)
+        n = envs.single_action_space.n  # type: ignore[attr-defined]
+        actions = rng.integers(0, n, (4096, processes))
+        for batch in actions[:60]:
+            envs.step(batch)
+        steps = 0
+        start = time.perf_counter()
+        end = start + seconds
+        while time.perf_counter() < end:
+            envs.step(actions[steps % len(actions)])
+            steps += 1
+        elapsed = time.perf_counter() - start
+        rss = envs.peak_rss()
+    finally:
+        envs.close()
+    return {
+        "processes": processes,
+        "spin_wait": spin_wait,
+        "fps": steps * frameskip * processes / elapsed,
+        "steps_per_s": steps * processes / elapsed,
+        "peak_rss": rss,
+        "parent_peak_rss": peak_rss(),
+    }
+
+
 def _savestate_worker(
     target: Target, obs_size: tuple[int, int], repeats: int, check_steps: int
 ) -> dict[str, Any]:
@@ -487,6 +534,7 @@ class Settings:
     rounds: int
     processes: list[int]
     seconds: float
+    spin_waits: list[float]
     savestate_repeats: int
     determinism_frames: int
     out_dir: Path
@@ -511,12 +559,20 @@ def bench(target: Target, settings: Settings, report: Callable[[str], None]) -> 
         daemon=False,
     )
     parallel: dict[int, list[dict[str, Any]]] = {}
+    vecenv: dict[str, list[dict[str, Any]]] = {}
     for frameskip in settings.frameskips:
         for processes in settings.processes:
             report(f"{target.name}: frameskip {frameskip}, {processes} processes")
             parallel.setdefault(frameskip, []).append(
                 parallel_fps(target, frameskip, settings.obs_size, processes, settings.seconds)
             )
+            for spin in settings.spin_waits:
+                report(f"{target.name}: frameskip {frameskip}, vector env of {processes}, {spin} s")
+                vecenv.setdefault(f"{frameskip}/{spin:g}", []).append(
+                    vecenv_fps(
+                        target, frameskip, settings.obs_size, processes, settings.seconds, spin
+                    )
+                )
     report(f"{target.name}: savestates")
     savestate = run_isolated(
         _savestate_worker, target, settings.obs_size, settings.savestate_repeats, 600, daemon=False
@@ -534,6 +590,7 @@ def bench(target: Target, settings: Settings, report: Callable[[str], None]) -> 
         "pinned": lock is not None,
         "speed": speed["frameskip"],
         "parallel": parallel,
+        "vecenv": vecenv,
         "savestate": savestate,
         "determinism": determinism_result,
     }
@@ -649,6 +706,25 @@ def markdown(run: dict[str, Any]) -> str:
             lines.append(f"| {t['target']} | {fs} | " + " | ".join(cells) + " |")
     lines += [
         "",
+        f"Vector env (`ProcessVecEnv`, next-step autoreset, copied observations), {obs}"
+        " observations, by busy-wait (`spin_wait`, s): total frames/s (and per process), then"
+        " the largest peak resident memory of one environment process in MB.",
+        "",
+        "| Target | Frameskip | Spin wait | "
+        + " | ".join(f"N = {n}" for n in procs)
+        + " | Peak RSS |",
+        "|---|---|---|" + "---|" * len(procs) + "---|",
+    ]
+    for t in run["targets"]:
+        for key, runs in t["vecenv"].items():
+            fs, spin = key.split("/")
+            cells = [f"{r['fps']:.0f} ({r['fps'] / r['processes']:.0f})" for r in runs]
+            rss = max(max(r["peak_rss"]) for r in runs) / 1e6
+            lines.append(
+                f"| {t['target']} | {fs} | {spin} | " + " | ".join(cells) + f" | {rss:.0f} |"
+            )
+    lines += [
+        "",
         "| Target | Savestate bytes | Save µs | Load µs | Reload matches |",
         "|---|---|---|---|---|",
     ]
@@ -711,6 +787,13 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="process counts (default: 1, 2, 4 and the CPU count minus one)",
     )
     parser.add_argument("--seconds", type=float, default=5.0, help="per parallel run")
+    parser.add_argument(
+        "--spin-wait",
+        type=float,
+        nargs="+",
+        default=[0.0, 0.01],
+        help="the vector env's busy-waits in seconds, one run each (default: 0 and 0.01)",
+    )
     parser.add_argument("--savestate-repeats", type=int, default=100)
     parser.add_argument("--determinism-frames", type=int, default=36000, help="default: 10 minutes")
     add_rom_dir(parser)
@@ -740,6 +823,8 @@ def main(args: argparse.Namespace) -> int:
             )
         if not args.seconds > 0:
             raise ConfigError("--seconds takes a time > 0")
+        if not all(spin >= 0 for spin in args.spin_wait):
+            raise ConfigError("--spin-wait takes times >= 0")
         if args.determinism_frames < 4 or args.determinism_frames % 4:
             raise ConfigError("--determinism-frames takes a positive multiple of 4 (frameskip 4)")
         settings = Settings(
@@ -749,6 +834,7 @@ def main(args: argparse.Namespace) -> int:
             rounds=args.rounds,
             processes=args.processes or default_processes(),
             seconds=args.seconds,
+            spin_waits=args.spin_wait,
             savestate_repeats=args.savestate_repeats,
             determinism_frames=args.determinism_frames,
             out_dir=args.out,

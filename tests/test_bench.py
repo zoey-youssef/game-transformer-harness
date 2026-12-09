@@ -65,10 +65,22 @@ def test_gth_bench_measures_and_replays_the_test_core(
     for result in target["speed"].values():
         assert result["fps"] > 0 and result["native_step_us"] > 0 and result["call_us"] >= 0
         assert result["maxpool_step_us"] > 0 and "maxpool_us" in result
+    assert set(target["vecenv"]) == {"1/0", "1/0.01", "4/0", "4/0.01"}
     for frameskip in ("1", "4"):
         runs = target["parallel"][frameskip]
         assert [r["processes"] for r in runs] == [1, 2]
         assert all(len(r["per_process_fps"]) == r["processes"] and r["fps"] > 0 for r in runs)
+        runs = target["vecenv"][f"{frameskip}/0"] + target["vecenv"][f"{frameskip}/0.01"]
+        assert [(r["processes"], r["spin_wait"]) for r in runs] == [
+            (1, 0.0),
+            (2, 0.0),
+            (1, 0.01),
+            (2, 0.01),
+        ]
+        for r in runs:
+            assert r["fps"] == pytest.approx(r["steps_per_s"] * int(frameskip))
+            assert len(r["peak_rss"]) == r["processes"] and min(r["peak_rss"]) > 10_000_000
+            assert r["parent_peak_rss"] > 10_000_000
     state = target["savestate"]
     assert state["size"] > 0 and state["reload_first_difference"] is None
     # The reset frames' step (frameskip 4), then 30 steps of 4 frames.
@@ -77,6 +89,7 @@ def test_gth_bench_measures_and_replays_the_test_core(
     assert Path(result["recording"]).parent == out / "renamed"
 
     tables = capsys.readouterr().out
+    assert "Vector env (`ProcessVecEnv`" in tables
     assert "| renamed | `gth_testcore` |" in tables and "| renamed | 124 | 124 | none |" in tables
 
 
@@ -167,6 +180,7 @@ def test_gth_bench_usage_errors(data_dir: Path, content: Path, tmp_path: Path):
         ["--rounds", "0"],
         ["--savestate-repeats", "0"],
         ["--seconds", "0"],
+        ["--spin-wait", "0", "-1"],
         ["--obs-size", "0", "84"],
         ["--determinism-frames", "2"],
         ["--determinism-frames", "122"],
