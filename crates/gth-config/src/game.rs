@@ -36,6 +36,10 @@ pub struct GameConfig {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ram: BTreeMap<String, RamVar>,
     pub episode: Episode,
+    /// Per-term reward weights (docs/games.md, "Reward"); `None` for a game whose rewards
+    /// aren't set yet, which the env then refuses `reward="config"` for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reward: Option<RewardWeights>,
     /// Core option values (`SET_VARIABLES` keys); the rest keep the core's defaults.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub core_options: BTreeMap<String, String>,
@@ -443,8 +447,48 @@ pub struct ResetStep {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Episode {
-    /// When the episode ends, on RAM variables, e.g. `lives == 0 && game_over != 0`.
+    /// When the episode ends, on RAM variables, e.g. `lives == 0 && game_over != 0`. With
+    /// credits left, this is where the harness plays [`continue_script`](Self::continue_script).
     pub terminate: Condition,
+    /// Inputs that spend one more credit from where `terminate` first holds (the continue
+    /// screen, or GAME OVER): coin, start, and frames until play resumes. Empty for a game
+    /// that has none yet, which the env then runs on one credit only.
+    #[serde(default, rename = "continue", skip_serializing_if = "Vec::is_empty")]
+    pub continue_script: Vec<ResetStep>,
+}
+
+/// The weights of the reward's terms, all required (docs/games.md, "Reward"): the reward of a
+/// step is `stage_clear * stages + life_loss * losses + score * points`, each term
+/// non-negative and each weight signed, so a penalty is a negative weight. A weight of 0 turns
+/// its term off and needs no RAM variable.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RewardWeights {
+    /// Per stage cleared: an increase of the `stage` RAM variable.
+    pub stage_clear: f64,
+    /// Per life lost: `lives` dropping by exactly one, or `game_over` going from 0 to 1, while
+    /// `playing` (when the game has it) was 1 (gth-play's rule, docs/human-play.md).
+    pub life_loss: f64,
+    /// Per point of `score` gained; a drop (a new game or a continue resetting the score)
+    /// counts the new score, not a loss.
+    pub score: f64,
+}
+
+impl RewardWeights {
+    /// The RAM variables each term with a non-zero weight reads, by term name.
+    pub fn needs(&self) -> Vec<(&'static str, &'static [&'static str])> {
+        let mut needs = Vec::new();
+        if self.stage_clear != 0.0 {
+            needs.push(("stage_clear", &["stage"][..]));
+        }
+        if self.life_loss != 0.0 {
+            needs.push(("life_loss", &["lives", "game_over"][..]));
+        }
+        if self.score != 0.0 {
+            needs.push(("score", &["score"][..]));
+        }
+        needs
+    }
 }
 
 impl GameConfig {
@@ -569,6 +613,33 @@ impl GameConfig {
                 "episode.terminate reads {name:?}, which isn't a RAM variable"
             ));
         }
+        if self
+            .episode
+            .continue_script
+            .iter()
+            .any(|step| step.frames == 0)
+        {
+            return Err("episode.continue steps need at least 1 frame".into());
+        }
+        if let Some(weights) = &self.reward {
+            for (term, weight) in [
+                ("stage_clear", weights.stage_clear),
+                ("life_loss", weights.life_loss),
+                ("score", weights.score),
+            ] {
+                if !weight.is_finite() {
+                    return Err(format!("reward.{term} is {weight}, not a finite number"));
+                }
+            }
+            for (term, names) in weights.needs() {
+                if !names.iter().any(|name| self.ram.contains_key(*name)) {
+                    return Err(format!(
+                        "reward.{term} needs the RAM variable {} (or a weight of 0)",
+                        names.join(" or ")
+                    ));
+                }
+            }
+        }
         Ok(())
     }
 
@@ -583,6 +654,13 @@ impl GameConfig {
             ),
             Reset::State(_) => None,
         }
+    }
+
+    /// The continue script as `(joypad mask, frames)` pairs; empty when the game has none.
+    pub fn continue_inputs(&self) -> Vec<(u16, u32)> {
+        (self.episode.continue_script.iter())
+            .map(|step| (step.press.iter().fold(0, |m, b| m | b.bit()), step.frames))
+            .collect()
     }
 
     /// Whether the episode ends with these RAM variable values (from every variable in
@@ -656,6 +734,12 @@ swap16 = true
 
 [episode]
 terminate = "lives == 0 && score > 0"
+continue = [{{ press = ["select"], frames = 8 }}, {{ press = ["start"], frames = 9 }}]
+
+[reward]
+stage_clear = 0.0
+life_loss = -1.0
+score = 0.01
 
 [core_options]
 gth_testcore_step = "4"
@@ -718,6 +802,31 @@ gth_testcore_step = "4"
         assert_eq!(config.atari_minimal_actions, [0, 1, 3, 4, 11, 12]);
         let again = GameConfig::parse(&config.to_toml(), "round trip").unwrap();
         assert_eq!(again, config);
+    }
+
+    #[test]
+    fn parses_the_continue_script_and_reward_weights() {
+        let config = GameConfig::parse(&full(), "full").unwrap();
+        let (select, start) = (RetroButton::Select.bit(), RetroButton::Start.bit());
+        assert_eq!(config.continue_inputs(), [(select, 8), (start, 9)]);
+        let weights = config.reward.unwrap();
+        assert_eq!((weights.stage_clear, weights.life_loss), (0.0, -1.0));
+        let needs: Vec<_> = weights.needs().into_iter().map(|(term, _)| term).collect();
+        assert_eq!(needs, ["life_loss", "score"], "a weight of 0 needs nothing");
+
+        // Both are optional: a game without them has no continue and no config reward.
+        let start_of_reward = full().find("continue = ").unwrap();
+        let end_of_reward = full().find("[core_options]").unwrap();
+        let mut text = full();
+        text.replace_range(start_of_reward..end_of_reward, "\n");
+        let config = GameConfig::parse(&text, "bare").unwrap();
+        assert!(config.continue_inputs().is_empty());
+        assert_eq!(config.reward, None);
+        assert!(
+            !config.to_toml().contains("continue"),
+            "{}",
+            config.to_toml()
+        );
     }
 
     #[test]
@@ -952,6 +1061,27 @@ gth_testcore_step = "4"
             ("[0, 1, 3, 4, 11, 12]", "[0, 4, 3]", "3 after 4"),
             ("[0, 1, 3, 4, 11, 12]", "[0, 18]", "18 isn't an ALE action"),
             ("[0, 1, 3, 4, 11, 12]", "[0, 256]", "atari_minimal_actions"),
+            (
+                "frames = 9",
+                "frames = 0",
+                "episode.continue steps need at least 1",
+            ),
+            ("score = 0.01\n", "", "missing field `score`"),
+            (
+                "score = 0.01\n",
+                "score = 0.01\nbombs = 1.0\n",
+                "unknown field `bombs`",
+            ),
+            (
+                "life_loss = -1.0",
+                "life_loss = nan",
+                "reward.life_loss is NaN",
+            ),
+            (
+                "stage_clear = 0.0",
+                "stage_clear = 1.0",
+                "reward.stage_clear needs the RAM variable stage",
+            ),
         ];
         for (from, to, reason) in cases {
             let text = full().replacen(from, to, 1);

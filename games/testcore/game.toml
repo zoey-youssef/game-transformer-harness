@@ -73,6 +73,17 @@ swap16 = true
 
 [episode]
 terminate = "score >= 20 && prng != 0"
+# Select stands in for a coin, so this adds one life. It doesn't end the terminate condition:
+# tests that feed continues write a variant with lives that terminates on `lives == 0`.
+continue = [
+  { press = ["select"], frames = 2 },
+  { press = [], frames = 1 },
+]
+
+[reward]
+stage_clear = 0.0         # no stage variable (tests/test_rewards.py maps lives and a stage)
+life_loss = 0.0           # no lives variable either: tests assume this game has none
+score = 0.5
 
 [core_options]
 gth_testcore_step = "4"

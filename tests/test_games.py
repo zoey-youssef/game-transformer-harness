@@ -15,7 +15,7 @@ from gtharness.rewards import score_delta
 
 TESTCORE_TOML = GAMES_DIR / "testcore" / "game.toml"
 RETRO_MEMORY_SYSTEM_RAM = 2
-START, A = 1 << 3, 1 << 8
+SELECT, START, A = 1 << 2, 1 << 3, 1 << 8
 RIGHT = 3
 
 
@@ -54,7 +54,9 @@ def test_testcore_config_uses_every_field():
     raw = tomllib.loads(TESTCORE_TOML.read_text(encoding="utf-8"))
     every = {"core", "settle_frames", "orientation", "crop", "content", "bios", "buttons"}
     every |= {"reset", "ram"}
-    assert set(raw) == every | {"episode", "core_options"}, "games/testcore covers every field"
+    every |= {"episode", "reward", "core_options"}
+    assert set(raw) == every, "games/testcore covers every field"
+    assert set(raw["episode"]) == {"terminate", "continue"}
     assert {"memory", "address", "scale", "swap16"} <= {k for v in raw["ram"].values() for k in v}
     assert {"bcd", "le", "be"} == {v["encoding"] for v in raw["ram"].values()}
     assert any("members" in bios for bios in raw["bios"]) and any("sha1" in b for b in raw["bios"])
@@ -66,6 +68,8 @@ def test_testcore_config_uses_every_field():
     assert config.mapped_slots == config.slots
     assert config.reset_inputs == [(START, 2), (A, 3), (0, 1)] and config.reset_state is None
     assert config.ram_names == ["prng", "prng_swapped", "score", "score_tens"]
+    assert config.continue_inputs == [(SELECT, 2), (0, 1)]
+    assert config.reward_weights == {"stage_clear": 0.0, "life_loss": 0.0, "score": 0.5}
     assert config.core_options == {"gth_testcore_step": "4", "gth_testcore_lag": "on"}
     again = _native.GameConfig.parse(config.to_toml(), "round trip")
     assert again.to_toml() == config.to_toml()

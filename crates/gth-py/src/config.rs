@@ -131,6 +131,24 @@ impl GameConfig {
         self.config.reset_inputs()
     }
 
+    /// The continue script (`[episode] continue`) as `(joypad mask, frames)` pairs; empty
+    /// when the game has none.
+    #[getter]
+    fn continue_inputs(&self) -> Vec<(u16, u32)> {
+        self.config.continue_inputs()
+    }
+
+    /// The reward weights (`[reward]`) by term name, or `None` when the game has none.
+    #[getter]
+    fn reward_weights(&self) -> Option<BTreeMap<&'static str, f64>> {
+        let weights = self.config.reward?;
+        Some(BTreeMap::from([
+            ("stage_clear", weights.stage_clear),
+            ("life_loss", weights.life_loss),
+            ("score", weights.score),
+        ]))
+    }
+
     /// The action space's button slots, in bit order, the same in every game: `"shot"`,
     /// `"bomb"`, `"aux1"`, `"aux2"`.
     #[getter]

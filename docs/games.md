@@ -217,7 +217,8 @@ change (docs/recording-format.md, "Versioning").
 | `[buttons]` | yes | RetroPad button -> action slot (docs/actions.md). |
 | `[reset]` | yes | How an episode starts (below). |
 | `[ram.<name>]` | no | Named RAM variables (below). |
-| `[episode]` | yes | `terminate`: when an episode ends (below). |
+| `[episode]` | yes | `terminate`: when an episode ends; `continue`: the inputs that spend another credit there (below). |
+| `[reward]` | no | The weight of each reward term (below, "Reward"). Omitted: no config reward for the game yet. |
 | `sprite_hw` | no | The board whose sprite list labels shards (docs/recording-format.md, "Sprite labels"): one of the boards in that section's table, which links each board's doc (docs/sprite-boards/). A board the table marks as a stub parses but fails to bind ("decoder not written"), so set it only once its decoder lands. Omitted: the game has no sprite labels, and `--sprites yes` refuses it. |
 | `atari_minimal_actions` | no | An Atari game's minimal action set: the ALE action numbers (0-17, docs/actions.md "Atari"), ascending, that ALE's `getMinimalActionSet` gives for the ROM. A protocol's `action_set = "atari_minimal"` needs it (docs/evaluation.md). Omitted: not an Atari game. |
 | `[core_options]` | no | `key = "value"` core options (`SET_VARIABLES` keys). Others keep the core's defaults. |
@@ -428,6 +429,54 @@ isn't 0. `||` binds loosest, then `&&`, then the comparisons, as in C, but a com
 can't take another as an operand (`a < b == c` is an error: parenthesize). Every name must
 be a `[ram]` variable. A condition has at most 256 tokens and nests unary operators and
 parentheses at most 32 deep.
+
+`terminate` marks where a credit's play ends: the continue screen, or GAME OVER for a game
+that has none. The optional `continue` is a script in the reset script's form (`press`,
+`frames`, at least 1 frame a step) that spends one more credit from there: coin, start, and
+the frames until play resumes.
+
+```toml
+[episode]
+terminate = "lives == 0"
+continue = [
+  { press = ["select"], frames = 8 },   # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },    # continue
+  { press = [], frames = 120 },         # until the ship answers the d-pad
+]
+```
+
+When `terminate` holds after the script, the config is wrong (the script didn't reach play).
+Omitted: the game can only run on one credit. Coin and start stay out of the action space:
+only reset and continue scripts press them (docs/actions.md).
+
+### Reward
+
+```toml
+[reward]
+stage_clear = 1.0     # per stage cleared: `stage` going up
+life_loss = -1.0      # per life lost: the life-loss rule (above, "RAM variables")
+score = 0.0001        # per point of `score` gained
+```
+
+The reward of a step is `stage_clear * stages + life_loss * losses + score * points`, where
+each term is a non-negative count over the step and each weight is signed: a penalty is a
+negative weight. Every weight is required once the table is there, so no term gets a hidden
+default; a weight of 0 turns its term off. A term with a non-zero weight needs its variables:
+`stage` for `stage_clear`, `lives` or `game_over` for `life_loss` (with `playing` when the
+game has it), `score` for `score`, and the config is rejected without them.
+
+- **stage_clear** counts how far `stage` went up (a count of stages cleared or a stage
+  number; never down).
+- **life_loss** is 1 on a step where `lives` drops by exactly one or `game_over` goes from 0
+  to 1, while `playing`, when the game has it, was 1 before: the rule gth-play rewinds on.
+  A continue refilling `lives` isn't a loss.
+- **score** counts the points gained. A drop in `score` is a reset (a new game, or a continue
+  that clears the score), not a loss: the step then counts the new score from 0. A game whose
+  score can legitimately fall (some Atari games) needs a weight of 0 here.
+
+Pick the score weight so a step's score term stays small next to a stage clear or a lost
+life: score is the densest term, and a large weight lets it drown the other two.
 
 ## RAM search
 
