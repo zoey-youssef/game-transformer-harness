@@ -587,7 +587,7 @@ def test_a_pooled_gray_shard_holds_the_env_s_pooled_gray_frames(
     )
     assert gray.error is None and rgb.error is None
     with Shard(gray.shard) as shard:
-        assert shard.meta["shard_version"] == 5
+        assert shard.meta["shard_version"] == 6
         assert shard.meta["label_source"] == "replay" and shard.meta["dataset"] is None
         assert (shard.meta["maxpool"], shard.meta["grayscale"], shard.meta["channels"]) == (
             True,

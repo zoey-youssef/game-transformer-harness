@@ -104,7 +104,7 @@ def test_the_run_s_first_file_drops_its_padding(tmp_path: Path, rlu_file: Callab
     for path, (index, first, step, samples, terminated) in zip(result.shards, expect, strict=True):
         with Shard(path) as shard:
             meta = shard.meta
-            assert (meta["label_source"], meta["shard_version"]) == ("dataset", 5)
+            assert (meta["label_source"], meta["shard_version"]) == ("dataset", 6)
             assert (meta["episode_id"], meta["samples"], meta["terminated"]) == (
                 index,
                 samples,

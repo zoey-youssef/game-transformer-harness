@@ -32,7 +32,9 @@ def sample_rewards(shard: Shard, reward: Reward) -> npt.NDArray[np.float64]:
     """Each sample's reward: ``reward(ram[i], ram[i + 1])``, over the RAM variables at sample
     i's observation and at the next sample's, as `RetroEnv` rewards the step that answers an
     observation. A reward across a segment gap covers the dropped samples' frames too, so the
-    shard's rewards still sum to the whole episode's. The last sample's reward is 0: the shard
+    shard's rewards still sum to the whole episode's, except across a continue: there it ends
+    at the RAM where the continue started (`Shard.continue_ram`), as the env's reward leaves
+    the continue's own refill out. The last sample's reward is 0: the shard
     holds no RAM after its last sample's step. A reward that reads only the RAM before the step
     (`gtharness.rewards.PREVIOUS_ONLY`, such as `dataset_reward`) gives the last sample
     ``reward(ram[last], ram[last])`` instead.
@@ -46,9 +48,13 @@ def sample_rewards(shard: Shard, reward: Reward) -> npt.NDArray[np.float64]:
     if missing:
         raise ConfigError(f"{shard.path}: the reward needs the RAM variables {missing}")
     rows = [dict(zip(names, row, strict=True)) for row in shard.ram.tolist()]
+    ends = [dict(zip(names, row, strict=True)) for row in shard.continue_ram.tolist()]
+    credit = shard.credit.tolist()
     rewards = np.zeros(len(rows), dtype=np.float64)
     for i in range(len(rows) - 1):
-        rewards[i] = float(reward(rows[i], rows[i + 1]))
+        # Across a continue, the reward ends where the credit's play did, as RetroEnv's does.
+        after = rows[i + 1] if credit[i + 1] == credit[i] else ends[credit[i] - shard.credit_start]
+        rewards[i] = float(reward(rows[i], after))
     if rows and reads_previous_only(reward):
         rewards[-1] = float(reward(rows[-1], rows[-1]))
     return rewards
@@ -86,8 +92,8 @@ class Windows:
       `returns_to_go` over the whole shard);
     - ``timestep`` (``int64[length]``): each sample's index in its shard, so agent steps
       since the shard's first sample (dropped samples aren't counted);
-    - ``episode_frame`` (``uint64[length]``) and ``confidence`` (``float32[length]``), as in
-      the shard;
+    - ``episode_frame`` (``uint64[length]``), ``credit`` (``uint32[length]``) and
+      ``confidence`` (``float32[length]``), as in the shard;
     - ``shard`` and ``sample``: the index into ``paths`` and the first sample's index in it.
 
     A `window`'s arrays are read-only views of arrays that overlapping windows (and the cache)
@@ -243,6 +249,7 @@ class Windows:
             "return_to_go": returns_to_go(rewards),
             "timestep": np.arange(len(shard), dtype=np.int64),
             "episode_frame": shard.episode_frame,
+            "credit": shard.credit,
             "confidence": shard.confidence,
         }
         direction, buttons = shard.direction, shard.buttons

@@ -32,7 +32,7 @@ Each window (`windows.window(i)`, or one row of a batch) holds:
 | `reward` | `float64[length]` | Each sample's reward (below). |
 | `return_to_go` | `float64[length]` | The sum of the rewards from that sample to the shard's end. |
 | `timestep` | `int64[length]` | The sample's index in its shard. |
-| `episode_frame`, `confidence` | `uint64[length]`, `float32[length]` | As in the shard. |
+| `episode_frame`, `credit`, `confidence` | `uint64[length]`, `uint32[length]`, `float32[length]` | As in the shard: `credit` is the credit each sample was taken on (1 for the first; docs/games.md, "Credits"). |
 | `shard`, `sample` | `int64` | The index into `paths` and the window's first sample. |
 
 `action_format` is `"flat"` (one categorical head, `Discrete(144)`) or `"dict"` (a direction
@@ -52,6 +52,10 @@ the observation, as `RetroEnv` gives it (`gtharness.rewards`, same `Reward` sign
 
 - A reward across a segment gap covers the dropped samples' frames too, and the rewards of a
   shard sum to the whole episode's (from its first sample's observation to its last's).
+- Except across a continue (`credit` going up): that reward ends at the RAM where the
+  continue started (`Shard.continue_ram`), so the life lost at the continue screen counts and
+  the continue's refill of lives and score doesn't, as in the env's step that continues. The
+  continue script's own samples are dropped (they aren't the player's).
 - The last sample's reward is 0: a shard holds no RAM after its last sample's step. For
   `score_delta` this loses at most that last step's points, and a shard cut at game over has
   none to lose.

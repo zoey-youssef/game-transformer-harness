@@ -23,7 +23,7 @@ use crate::replay::Replayer;
 use crate::{Error, Result, format_error, io_error};
 
 /// The shard format version this build writes (`meta.json`'s `shard_version`).
-pub const SHARD_VERSION: u32 = 5;
+pub const SHARD_VERSION: u32 = 6;
 
 /// The shard member holding [`ShardMeta`], as JSON.
 pub const SHARD_META: &str = "meta.json";
@@ -55,6 +55,12 @@ pub struct StepInfo {
     pub terminated: bool,
     /// Frames replayed since the start state, at the observation.
     pub episode_frame: u64,
+    /// The credit the observation was taken on (the recording's `[credit]`; 1 without it).
+    pub credit: u32,
+    /// Whether the recording continues at or after the observation, or the observation is
+    /// during a continue's script: a `terminate` there is a continue screen, not the game
+    /// over.
+    pub continue_follows: bool,
 }
 
 /// Decides which samples a shard keeps, in order, one call per observation that has a
@@ -86,7 +92,8 @@ impl SampleFilter for KeepAll {
 /// where `episode.terminate` holds after it has not held at least once from the start (the
 /// kept observation before the first input included), so a title screen or attract mode that
 /// looks like game over (`lives == 0` until the game sets them) doesn't end the episode at
-/// once; the game-over observation is kept.
+/// once; the game-over observation is kept. A terminate the recording continues after (its
+/// `[credit] continues`) is a continue screen, not game over: play goes on there.
 #[derive(Debug, Default)]
 pub struct Playing {
     started: bool,
@@ -115,7 +122,7 @@ impl SampleFilter for Playing {
         }
         if !step.terminated {
             self.armed = true;
-        } else if self.armed {
+        } else if self.armed && !step.continue_follows {
             self.over = true;
         }
         true
@@ -378,6 +385,16 @@ fn write_shard(
     // The index of the last kept observation, and the current segment.
     let mut last_kept = None::<u64>;
     let mut segment = 0u32;
+    // The frames each continue's script runs from its mark: none of them is the player's.
+    let script_frames: u64 = (recording.game.continue_inputs().iter())
+        .map(|&(_, frames)| u64::from(frames))
+        .sum();
+    let continues: Vec<u64> =
+        (recording.meta.credit.as_ref()).map_or_else(Vec::new, |credit| credit.continues.clone());
+    let scripted = |frame: u64| {
+        let before = continues.partition_point(|&n| n <= frame);
+        before > 0 && frame < continues[before - 1] + script_frames
+    };
 
     let mut sprites = if options.sprites {
         let hw = recording.game.sprite_hw.ok_or_else(|| {
@@ -430,7 +447,16 @@ fn write_shard(
             write_member(zip, name, &compressed)
         };
 
+    let mut next_continue = 0;
     loop {
+        // The RAM where each continue starts: the end of a credit's play, which the samples
+        // around the continue (its script's are dropped) don't show.
+        while continues.get(next_continue) == Some(&replayer.frame()) {
+            labels
+                .continue_ram
+                .extend(replayer.read_ram_vars()?.into_values());
+            next_continue += 1;
+        }
         // The frame's list, read before it runs or after, at the board's timing (gth_sprites).
         let more = replayer.frame() < replayer.recording().inputs.len() as u64;
         if let Some(sprites) = sprites.as_mut().filter(|_| more) {
@@ -447,13 +473,25 @@ fn write_shard(
                 .map_err(|error| mismatch(replayer, error.to_string()))?;
             sprites.end_frame(&mut zip).map_err(io)?;
         }
-        let action = space.action_of(input.buttons);
+        // The frame just run, counted from 0.
+        let frame = replayer.frame() - 1;
+        let action = if scripted(frame) {
+            None
+        } else {
+            space.action_of(input.buttons)
+        };
         labels.push_frame(action);
         if let Some(observation) = pending.take() {
             let step = StepInfo {
                 action,
                 terminated: observation.terminated,
                 episode_frame: observation.episode_frame,
+                credit: observation.credit,
+                // Through the script's frames too: the game shows the continue screen until
+                // the script has fed it.
+                continue_follows: continues
+                    .last()
+                    .is_some_and(|&n| observation.episode_frame <= n + script_frames),
             };
             let keep = filter.keep(&step);
             match action {
@@ -509,11 +547,16 @@ fn write_shard(
                 .map_err(|error| mismatch(replayer, error.to_string()))?;
         }
         let ram = replayer.read_ram_vars()?;
+        let episode_frame = replayer.frame();
         pending = Some(Observation {
             index: observations,
+            credit: match episode_frame {
+                0 => replayer.recording().meta.credit_of_frame(0),
+                frames => replayer.recording().meta.credit_of_frame(frames - 1),
+            },
             terminated: replayer.recording().game.terminated(&ram)?,
             ram: ram.into_values().collect(),
-            episode_frame: replayer.frame(),
+            episode_frame,
             frames: std::mem::take(&mut step_frames),
         });
         observations += 1;
@@ -785,6 +828,8 @@ fn write_dataset_shard(
         ram: samples.ram.to_vec(),
         episode_frame: samples.episode_frame.to_vec(),
         segment: samples.segment.to_vec(),
+        // A dataset's episodes are each one credit (an Atari game has no continues).
+        credit: vec![1; n],
         ..Labels::default()
     };
     labels.write(&mut zip, meta.ram_names.len()).map_err(io)?;
@@ -846,6 +891,8 @@ struct Observation {
     /// Its index among the replay's observations.
     index: u64,
     terminated: bool,
+    /// The credit it was taken on.
+    credit: u32,
     ram: Vec<i64>,
     episode_frame: u64,
     /// Frames since the previous observation (or the start).
@@ -936,6 +983,9 @@ struct Labels {
     ram: Vec<i64>,
     episode_frame: Vec<u64>,
     segment: Vec<u32>,
+    credit: Vec<u32>,
+    /// The RAM variables at each continue of the recording, row-major.
+    continue_ram: Vec<i64>,
     frame_direction: Vec<u8>,
     frame_buttons: Vec<u8>,
     frame_labelled: Vec<u8>,
@@ -948,6 +998,7 @@ impl Labels {
         self.ram.extend(&observation.ram);
         self.episode_frame.push(observation.episode_frame);
         self.segment.push(segment);
+        self.credit.push(observation.credit);
     }
 
     /// One replayed frame's action; a frame with no label is neutral with `frame_labelled`
@@ -973,6 +1024,15 @@ impl Labels {
             .flat_map(|v| v.to_le_bytes())
             .collect();
         let segment: Vec<u8> = self.segment.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let credit: Vec<u8> = self.credit.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let continue_ram: Vec<u8> = (self.continue_ram.iter())
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let continues = self
+            .continue_ram
+            .len()
+            .checked_div(ram_columns)
+            .unwrap_or(0);
         // A replay's labels are certain: confidence 1 for every sample.
         let confidence: Vec<u8> = (0..n).flat_map(|_| 1f32.to_le_bytes()).collect();
         write_member(zip, "direction.npy", &npy("|u1", &[n], &self.direction))?;
@@ -980,6 +1040,12 @@ impl Labels {
         write_member(zip, "ram.npy", &npy("<i8", &[n, ram_columns], &ram))?;
         write_member(zip, "episode_frame.npy", &npy("<u8", &[n], &episode_frame))?;
         write_member(zip, "segment.npy", &npy("<u4", &[n], &segment))?;
+        write_member(zip, "credit.npy", &npy("<u4", &[n], &credit))?;
+        write_member(
+            zip,
+            "continue_ram.npy",
+            &npy("<i8", &[continues, ram_columns], &continue_ram),
+        )?;
         write_member(zip, "confidence.npy", &npy("<f4", &[n], &confidence))?;
         write_member(
             zip,
@@ -1139,6 +1205,8 @@ mod tests {
             action: Some(Action { direction, buttons }),
             terminated,
             episode_frame: 0,
+            credit: 1,
+            continue_follows: false,
         }
     }
 
@@ -1152,6 +1220,8 @@ mod tests {
             action: None,
             terminated: false,
             episode_frame: 0,
+            credit: 1,
+            continue_follows: false,
         };
         let steps = [
             step(Direction::Neutral, 0, false),
@@ -1190,6 +1260,24 @@ mod tests {
         assert_eq!(
             keeps(&mut Playing::default(), &ended),
             [true, true, true, true, false]
+        );
+        // A terminate the recording continues after is a continue screen: play goes on to
+        // the terminate no continue follows.
+        let continued = |terminated, continue_follows| StepInfo {
+            continue_follows,
+            ..step(Direction::Up, 0, terminated)
+        };
+        let credits = [
+            continued(false, true),
+            continued(true, true), // the continue screen
+            continued(false, true),
+            continued(false, false), // after the last continue
+            continued(true, false),  // game over: kept
+            continued(false, false),
+        ];
+        assert_eq!(
+            keeps(&mut Playing::default(), &credits),
+            [true, true, true, true, true, false]
         );
         assert_eq!(filter_by_name("playing").unwrap().name(), "playing");
         assert_eq!(filter_by_name("all").unwrap().name(), "all");

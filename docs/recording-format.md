@@ -291,7 +291,8 @@ is `gth_record::SHARD_META`; Python calls the same through `_native`):
 | Member | Holds |
 |---|---|
 | `frames_00000.zst`, `frames_00001.zst`, ... | The frames, `chunk_samples` samples per member (the last holds the rest): one zstd frame (level 3) of the raw `uint8[n, H, W, C]` pixels (`C` is `channels`: RGB, or one gray byte), row-major. `np.load` returns a member that isn't `.npy` as bytes; `_native.decode_frames` decodes it. |
-| `direction.npy`, `buttons.npy`, `ram.npy`, `episode_frame.npy`, `segment.npy`, `confidence.npy` | The per-sample arrays (below). |
+| `direction.npy`, `buttons.npy`, `ram.npy`, `episode_frame.npy`, `segment.npy`, `credit.npy`, `confidence.npy` | The per-sample arrays (below). |
+| `continue_ram.npy` | `int64[continues, V]`: the RAM variables (`ram_names`) at the frame each of the recording's continues starts (its `[credit] continues`, in order; row k ends credit `start + k`), for rewards across a continue (docs/training.md). No rows when the recording has no continues or the shard is imported. |
 | `frame_direction.npy`, `frame_buttons.npy`, `frame_labelled.npy` | The per-frame arrays (below). |
 | `sprite_offsets.npy`, `sprites_00000.zst`, ... | Only with sprite lists: every replayed frame's hardware sprite list (below, "Sprite labels"). |
 | `spritemask_00000.zst`, ... | Only with sprite masks: each sample's owner plane, chunked as the frames (below, "Sprite masks"). |
@@ -328,6 +329,7 @@ and samples").
 | `ram` | `int64[V]` | The game's RAM variables at the observation (`ram_names` names the columns), for rewards, validation and analysis only, never a policy's input; absent for video. |
 | `episode_frame` | `uint64` | Frames replayed since the recording's start state at the observation (1-based, like `checks.bin`'s frames; `RetroEnv`'s `info["episode_frame"]` also counts the reset script's frames, which come before a recording starts). The label is frame `episode_frame + 1`'s action. |
 | `segment` | `uint32` | Consecutive samples share a segment; it goes up at every gap (a sample dropped as unlabelled or by the filter), so a sequence model never pairs samples across one. Starts at 0. |
+| `credit` | `uint32` | The credit the observation was taken on (the recording's `[credit]`, above, "Credits"): 1 for the first and in imported shards. |
 | `confidence` | `float32` | The label's confidence: 1 for `replay`. |
 
 ### Per frame
@@ -339,13 +341,13 @@ work at the emulator's rate or need the presses between observations; sample i's
 | Field | Type | Meaning |
 |---|---|---|
 | `frame_direction`, `frame_buttons` | `uint8` | The frame's action, as `direction` and `buttons`; neutral when unlabelled. |
-| `frame_labelled` | `bool` | False when the frame's mask holds a button no slot maps (start, select). |
+| `frame_labelled` | `bool` | False when the frame's mask holds a button no slot maps (start, select), or the frame is a continue script's. |
 
 ### Per shard (`meta.json`)
 
 | Field | Meaning |
 |---|---|
-| `shard_version` | `gth_record::SHARD_VERSION` (5). Version 4 is version 5 without `sprite_mask_codes` (so without sprite masks); version 3 is version 4 without `dataset` (so without imported shards); version 2 is version 3 without `maxpool`, `grayscale` and `channels` (RGB, not pooled); version 1 is version 2 without the `sprite_*` fields and members. `Shard` reads all five. |
+| `shard_version` | `gth_record::SHARD_VERSION` (6). Version 5 is version 6 without `credit.npy` and `continue_ram.npy` (every sample on credit 1, no continues); version 4 is version 5 without `sprite_mask_codes` (so without sprite masks); version 3 is version 4 without `dataset` (so without imported shards); version 2 is version 3 without `maxpool`, `grayscale` and `channels` (RGB, not pooled); version 1 is version 2 without the `sprite_*` fields and members. `Shard` reads all six. |
 | `source_id` | The recording's directory name, or the video's id. |
 | `episode_id` | The episode's index in its source: 0 for a recording, which holds one episode. |
 | `game_id`, `fps` | From the recording. |
@@ -513,8 +515,10 @@ label is the next step's action; with them, the label is what the core ran on th
 first frame, which may still be the previous action. At a coarser rate, presses that start and
 end between two observations appear only in the per-frame arrays.
 
-A sample whose next frame's mask holds a button that maps to no slot (start, select) has no
-label and is dropped (`unlabelled`). A sample filter (`gth_record::SampleFilter`) then
+A sample whose next frame's mask holds a button that maps to no slot (start, select), or
+whose next frame is one of a continue's script (from a `[credit] continues` mark through the
+recorded game.toml's `episode.continue` frames: the harness's inputs, not the player's), has
+no label and is dropped (`unlabelled`). A sample filter (`gth_record::SampleFilter`) then
 chooses which labelled samples a shard keeps (`filtered` counts the rest):
 
 - `all` keeps every one.
@@ -523,10 +527,13 @@ chooses which labelled samples a shard keeps (`filtered` counts the rest):
   and anything after. Game over is the first observation where `episode.terminate` holds
   after it hasn't held at least once from the start (the observation before the first input
   included), so a title screen whose RAM looks like game over (`lives == 0` until the game
-  sets them) doesn't end the episode at once; the game-over observation is kept.
+  sets them) doesn't end the episode at once; the game-over observation is kept. A
+  `terminate` the recording continues after (a `[credit] continues` mark at or after the
+  observation, or one whose script the observation is in) is a continue screen, not game
+  over: the filter keeps going to the terminate no continue follows.
 
-A filter sees each sample's action (`None` when unlabelled), whether it terminates, and its
-`episode_frame`, so new ones are a small trait implementation. Every gap a drop leaves bumps
+A filter sees each sample's action (`None` when unlabelled), whether it terminates, its
+`episode_frame`, its credit and whether a continue follows, so new ones are a small trait implementation. Every gap a drop leaves bumps
 `segment`. Dropped observations are rendered but never written.
 
 Episode returns aren't stored: the reward is a choice made at training time (docs/

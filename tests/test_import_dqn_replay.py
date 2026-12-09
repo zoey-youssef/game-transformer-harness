@@ -128,7 +128,7 @@ def test_a_wrapped_buffer_s_slice_reads_back_through_the_windows(tmp_path: Path)
     for path in result.shards:
         with Shard(path) as shard:
             meta = shard.meta
-            assert (meta["label_source"], meta["shard_version"]) == ("dataset", 5)
+            assert (meta["label_source"], meta["shard_version"]) == ("dataset", 6)
             assert meta["ram_names"] == ["reward", "terminal"]
             assert (meta["obs_size"], meta["channels"], meta["frameskip"]) == ([84, 84], 1, 4)
             assert meta["dataset"]["checkpoint"] == 50

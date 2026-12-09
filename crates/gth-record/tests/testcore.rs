@@ -1265,7 +1265,7 @@ fn a_shard_holds_each_sample_s_owner_plane() {
     drop(replayer);
     let members = shard_members(&out);
     let meta: gth_record::ShardMeta = serde_json::from_slice(&members["meta.json"]).unwrap();
-    assert_eq!(meta.shard_version, 5);
+    assert_eq!(meta.shard_version, gth_record::SHARD_VERSION);
     assert_eq!(
         meta.sprite_mask_codes,
         Some(gth_record::SpriteMaskCodes {

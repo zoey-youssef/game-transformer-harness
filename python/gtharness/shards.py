@@ -36,8 +36,9 @@ from gtharness.errors import ConfigError, HarnessError
 
 SHARD_VERSION = _native.SHARD_VERSION
 """The shard format version the harness writes (`gth_record::SHARD_VERSION`)."""
-READ_VERSIONS = (1, 2, 3, 4, 5)
-"""The shard versions `Shard` reads: version 4 is version 5 without sprite masks (no
+READ_VERSIONS = (1, 2, 3, 4, 5, 6)
+"""The shard versions `Shard` reads: version 5 is version 6 without ``credit`` (every sample
+on the first credit, which `Shard.credit` gives), version 4 is version 5 without sprite masks (no
 ``sprite_mask_codes``), version 3 is version 4 without imported datasets (no ``dataset`` in
 its meta), version 2 is version 3 with RGB frames and no max-pool (no
 ``maxpool``, ``grayscale`` or ``channels``), and version 1 is version 2 without sprite
@@ -53,7 +54,7 @@ SPRITE_ZOOMED = _native.SPRITE_ZOOMED
 """Bits of a record's ``flags`` (`gth_sprites::FLIP_X`, ...)."""
 
 SampleFilter = Literal["all", "playing"]
-LABELS = ("direction", "buttons", "ram", "episode_frame", "segment", "confidence")
+LABELS = ("direction", "buttons", "ram", "episode_frame", "segment", "credit", "confidence")
 FRAME_LABELS = ("frame_direction", "frame_buttons", "frame_labelled")
 _FILTERS = ("all", "playing")
 _U32 = 2**32
@@ -329,9 +330,10 @@ class Shard:
 
     def label(self, name: str) -> np.ndarray:
         """Per-sample array ``name``: direction, buttons, ram (``int64[n, len(ram_names)]``,
-        for rewards and validation, never a policy's input), episode_frame, segment or
-        confidence; or per-frame array frame_direction, frame_buttons or frame_labelled (one
-        entry per replayed frame, index f - 1 for frame f)."""
+        for rewards and validation, never a policy's input), episode_frame, segment, credit
+        (ones in a shard from before version 6) or confidence; or per-frame array
+        frame_direction, frame_buttons or frame_labelled (one entry per replayed frame, index
+        f - 1 for frame f)."""
         if name in LABELS:
             length, what = len(self), "samples"
         elif name in FRAME_LABELS:
@@ -339,6 +341,9 @@ class Shard:
         else:
             raise KeyError(f"no array {name!r}; there are {LABELS + FRAME_LABELS}")
         if name not in self._labels:
+            if name == "credit" and self.meta["shard_version"] < 6:
+                self._labels[name] = np.ones(length, dtype=np.uint32)
+                return self._labels[name]
             array = self._npz[name]
             if len(array) != length:
                 raise HarnessError(f"{self.path}: {name} has {len(array)} {what}, not {length}")
@@ -472,6 +477,33 @@ class Shard:
         return self.label("segment")
 
     @property
+    def credit(self) -> npt.NDArray[np.uint32]:
+        """The credit each sample was taken on: 1 for the first, one more after each continue
+        (docs/recording-format.md, "Credits"), for rewards and analysis, never a policy's
+        input."""
+        return self.label("credit")
+
+    @property
+    def credit_start(self) -> int:
+        """The credit the shard's recording started on (its ``[credit] start``, 1 without)."""
+        recording = self.meta.get("recording") or {}
+        return int((recording.get("credit") or {}).get("start", 1))
+
+    @property
+    def continue_ram(self) -> npt.NDArray[np.int64]:
+        """``int64[continues, len(ram_names)]``: the RAM variables where each of the
+        recording's continues started (row k ends credit ``credit_start + k``), which the
+        samples around it don't show; empty in a shard from before version 6. For rewards,
+        never a policy's input."""
+        if "continue_ram" not in self._labels:
+            if self.meta["shard_version"] < 6:
+                columns = len(self.meta["ram_names"])
+                self._labels["continue_ram"] = np.zeros((0, columns), dtype=np.int64)
+            else:
+                self._labels["continue_ram"] = self._npz["continue_ram"]
+        return self._labels["continue_ram"]
+
+    @property
     def confidence(self) -> npt.NDArray[np.float32]:
         return self.label("confidence")
 
@@ -582,7 +614,7 @@ def _chunk(shards: list[Shard], s: int, chunk: int) -> dict[str, np.ndarray]:
     shard = shards[s]
     samples = shard.chunk_range(chunk)
     part = {"frame": shard.frames(chunk)}
-    for name in ("direction", "buttons", "episode_frame", "segment", "confidence"):
+    for name in ("direction", "buttons", "episode_frame", "segment", "credit", "confidence"):
         part[name] = shard.label(name)[samples.start : samples.stop]
     part["shard"] = np.full(len(samples), s, dtype=np.int64)
     part["sample"] = np.arange(samples.start, samples.stop, dtype=np.int64)
