@@ -59,9 +59,13 @@ the observation, as `RetroEnv` gives it (`gtharness.rewards`, same `Reward` sign
   with the observation it answers, in their `reward` column: `rewards.dataset_reward` reads
   it (`previous["reward"]`). It reads only the RAM before the step (`rewards.PREVIOUS_ONLY`),
   so the last sample gets its reward too, and an episode's terminal step keeps its points.
-- A built-in reward (in `REQUIRED_RAM`, also inside `functools.partial`) whose RAM variables a
-  shard lacks raises `ConfigError` when the windows are made; any other reward raises
-  `KeyError` at its first call.
+- A built-in reward (in `REQUIRED_RAM`, also inside `functools.partial`) or a `GameReward`
+  whose RAM variables a shard lacks raises `ConfigError` when the windows are made; any other
+  reward raises `KeyError` at its first call.
+- `rewards.GameReward(config)` is the game's own reward (docs/games.md, "Reward"): stage
+  clears, lost lives and points, each weighted by the game's `[reward]` table. It works on
+  shards as in the env, since it reads only RAM variables. Its `terms(previous, current)`
+  gives each term unweighted, for logging them apart (the env's `info["reward_terms"]`).
 
 `returns_to_go(rewards)` is `rtg[i] = rewards[i:].sum()` (including sample i's own reward, the
 decision transformer's convention), over the whole shard, across segment gaps: the episode goes

@@ -394,9 +394,11 @@ encoding = "le"
   meanings, so rewards and tools work across games; add others as needed. `gth-play` and the
   phone app rewind when `lives` goes down by one, or `game_over` goes from 0 to 1
   (docs/human-play.md, "Rewind"), so `lives` must fall by one on every lost life that
-  doesn't end the game. `playing`, a flag that is 1 while the player is in
-  control and anything else (0 under a banner, at game over) otherwise, limits that to
-  play: give it to a game whose `lives` changes outside play (Zanac's).
+  doesn't end the game. A game with both whose `lives` counts the ship in play (not only the
+  spares) must set `game_over` to 1 on the step `lives` reaches 0, or the reward's
+  `life_loss` counts the last life twice ("Reward" below). `playing`, a flag that is 1 while
+  the player is in control and anything else (0 under a banner, at game over) otherwise,
+  limits that to play: give it to a game whose `lives` changes outside play (Zanac's).
 
 RAM variables are for rewards, episode ends and logging, never for the policy: game RAM is
 never part of an observation (architecture.md, "Observations and RAM"). `RetroEnv` passes
@@ -469,11 +471,23 @@ game has it), `score` for `score`, and the config is rejected without them.
 - **stage_clear** counts how far `stage` went up (a count of stages cleared or a stage
   number; never down).
 - **life_loss** is 1 on a step where `lives` drops by exactly one or `game_over` goes from 0
-  to 1, while `playing`, when the game has it, was 1 before: the rule gth-play rewinds on.
-  A continue refilling `lives` isn't a loss.
+  to 1, while `playing`, when the game has it, was 1 before: the rule gth-play rewinds on,
+  plus one guard gth-play doesn't need (it rewinds at the first trigger): a `lives` drop
+  once `game_over` is already 1 isn't a loss. Nor is a continue refilling `lives`. A
+  `game_over` after `lives` reached 0 on an earlier step counts: where `lives` counts the
+  spare ships (Gunhed's) that is the last ship. So in a game whose `lives` counts the ship
+  in play, `game_over` must go to 1 on the step `lives` reaches 0 (all the ALE games do:
+  `tests/test_ale.py` checks it), or the config must not have `game_over`; else the last
+  life counts twice.
 - **score** counts the points gained. A drop in `score` is a reset (a new game, or a continue
   that clears the score), not a loss: the step then counts the new score from 0. A game whose
   score can legitimately fall (some Atari games) needs a weight of 0 here.
+
+`gtharness.rewards.GameReward(config)` is this reward, for `RetroEnv` and the training
+windows (docs/training.md). The env reports each term's unweighted count over the step in
+`info["reward_terms"]`, so each is logged on its own; a term is counted whenever the game has
+its variables, even at weight 0. The terms are counted per step, not per frame: two lives lost
+within one step's frames (a drop of two) count none.
 
 Pick the score weight so a step's score term stays small next to a stage clear or a lost
 life: score is the densest term, and a large weight lets it drown the other two.

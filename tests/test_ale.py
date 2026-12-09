@@ -18,7 +18,7 @@ from gtharness import _native
 from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.protocol import load
 from gtharness.record import Record, Replayer
-from gtharness.rewards import score_delta
+from gtharness.rewards import lost_a_life, score_delta
 
 ATARI = sorted(path.name for path in GAMES_DIR.glob("atari-*"))
 PRESETS = Path(__file__).resolve().parent.parent / "protocols"
@@ -233,6 +233,31 @@ def test_a_lost_life_is_not_terminal(rom, core):
                 assert not terminated or info["ram"]["game_over"], "a life lost isn't the end"
                 lives.append(info["ram"]["lives"])
         assert lives == [3, 2, 1, 0] and info["ram"]["game_over"] == 1
+    finally:
+        env.close()
+
+
+@pytest.mark.parametrize("game_id", ATARI)
+def test_game_over_comes_with_the_last_life(game_id, rom, core):
+    """`lives` reaches 0 on the step `game_over` goes to 1, never before, so the life-loss
+    rule (`rewards.lost_a_life`) counts the last life once: random play to game over."""
+    rom(game_id)
+    env = make(game_id, core(game_id))
+    rng = np.random.default_rng(0)
+    try:
+        _, info = env.reset(seed=0)
+        previous, losses = info["ram"], 0
+        for _ in range(20_000):
+            _, _, terminated, truncated, info = env.step(int(rng.integers(env.action_space.n)))
+            ram = info["ram"]
+            assert not truncated
+            if ram["lives"] == 0 and previous["lives"] != 0:
+                assert ram["game_over"] == 1, (game_id, previous, ram)
+            losses += lost_a_life(previous, ram)
+            previous = ram
+            if terminated:
+                break
+        assert terminated and losses >= 1
     finally:
         env.close()
 

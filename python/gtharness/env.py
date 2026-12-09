@@ -24,7 +24,7 @@ import numpy.typing as npt
 from gtharness import _native, cores
 from gtharness.errors import ConfigError
 from gtharness.record import Record
-from gtharness.rewards import REQUIRED_RAM, Reward
+from gtharness.rewards import GameReward, Reward, required_ram
 
 Observation = npt.NDArray[np.uint8]
 Action = int | np.integer | Mapping[str, Any]
@@ -63,6 +63,9 @@ class RetroEnv(gym.Env[Observation, Action]):
     rewards and must not be fed to a policy.
 
     The reward is ``reward(previous_ram, current_ram)`` over each step (`gtharness.rewards`).
+    With a `gtharness.rewards.GameReward` (the game's ``[reward]`` weights), ``info`` also
+    has ``"reward_terms"``: each term's unweighted count over the step (0 after a reset), so
+    each can be logged on its own; the reward is their weighted sum.
     ``terminated`` is the game's ``episode.terminate`` condition on the RAM variables after the
     step; ``truncated`` is True once the episode has run ``max_episode_frames`` frames. Every
     RAM variable's location is checked against the core's memory when the environment is
@@ -118,7 +121,8 @@ class RetroEnv(gym.Env[Observation, Action]):
             With a cap, ``noop_max + frameskip`` must stay below it.
         obs_size: ``(height, width)`` of observations.
         action_format: "dict" or "flat" (above).
-        reward: the reward function, for example `gtharness.rewards.score_delta`.
+        reward: the reward function, for example `gtharness.rewards.score_delta`, or
+            ``GameReward(config)`` for the game's own weighted terms.
         reset_state: the savestate a ``reset = { state = ... }`` game starts from (the file's
             bytes, checked against its SHA-1 in game.toml); None for a game with a reset
             script.
@@ -201,13 +205,13 @@ class RetroEnv(gym.Env[Observation, Action]):
             )
         # A built-in reward, also inside functools.partial, is found by identity (so an
         # unhashable callable works); any other wrapper skips this check.
-        base = reward
-        while isinstance(base, functools.partial):
-            base = base.func
-        required = next((names for known, names in REQUIRED_RAM.items() if known is base), ())
-        missing = [name for name in required if name not in config.ram_names]
+        missing = [name for name in required_ram(reward) if name not in config.ram_names]
         if missing:
-            raise ConfigError(f"{base.__name__} needs the RAM variables {missing}")
+            base = reward
+            while isinstance(base, functools.partial):
+                base = base.func
+            name = getattr(base, "__name__", None) or repr(base)
+            raise ConfigError(f"{name} needs the RAM variables {missing}")
         self._sticky_prob = float(sticky_prob)
         self._grayscale = bool(grayscale)
         self._noop_max = int(noop_max)
@@ -218,6 +222,7 @@ class RetroEnv(gym.Env[Observation, Action]):
         self.frameskip = frameskip
         self._config = config
         self._reward = reward
+        self._game_reward = reward if isinstance(reward, GameReward) else None
         self._reset_state = reset_state
         self._reset_inputs = config.reset_inputs or []
         self._action_format = action_format
@@ -460,7 +465,10 @@ class RetroEnv(gym.Env[Observation, Action]):
         # No sticky draws: the frame before holds nothing, as the action does.
         observation = self._run(0, self._frameskip, 0.0)
         self._ram, _ = self._core.read_ram(self._config)
-        return observation, self._info()
+        terms = None
+        if self._game_reward is not None:
+            terms = self._game_reward.terms(self._ram, self._ram)
+        return observation, self._info(terms)
 
     def step(self, action: Action) -> tuple[Observation, float, bool, bool, dict[str, Any]]:
         """Holds ``action`` for `frameskip` frames (fewer on the step that reaches the cap),
@@ -472,10 +480,15 @@ class RetroEnv(gym.Env[Observation, Action]):
             frames = min(frames, cap - self._capped_frames)
         observation = self._run(buttons, frames, self._sticky_prob)
         ram, terminated = self._core.read_ram(self._config)
-        reward = float(self._reward(self._ram, ram))
+        terms = None
+        if self._game_reward is not None:
+            terms = self._game_reward.terms(self._ram, ram)
+            reward = self._game_reward.total(terms)
+        else:
+            reward = float(self._reward(self._ram, ram))
         self._ram = ram
         truncated = cap is not None and self._capped_frames >= cap
-        return observation, reward, terminated, truncated, self._info()
+        return observation, reward, terminated, truncated, self._info(terms)
 
     def save_state(self) -> bytes:
         """The core's savestate, for ``reset(options={"state": ...})``."""
@@ -559,8 +572,11 @@ class RetroEnv(gym.Env[Observation, Action]):
         if path is not None:
             self.recordings.append(path)
 
-    def _info(self) -> dict[str, Any]:
-        return {"episode_frame": self._episode_frames, "ram": dict(self._ram)}
+    def _info(self, terms: dict[str, int] | None) -> dict[str, Any]:
+        info: dict[str, Any] = {"episode_frame": self._episode_frames, "ram": dict(self._ram)}
+        if terms is not None:
+            info["reward_terms"] = terms
+        return info
 
 
 def _is_int(value: object) -> bool:
