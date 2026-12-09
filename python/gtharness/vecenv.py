@@ -81,12 +81,12 @@ class ProcessVecEnv(VectorEnv):  # type: ignore[type-arg]
         spin_wait: how long, in seconds, each process busy-waits for its next command, and
             the parent for the processes' replies, before sleeping until it comes (0: sleep
             at once). Busy-waiting costs a CPU while it lasts; sleeping costs speed, since
-            on Apple silicon a process that sleeps between steps wakes on an efficiency
-            core and steps about half as fast (docs/performance.md, "Vector env"). Set it
+            on Apple silicon a process that sleeps for a millisecond or more runs its next
+            step about half as fast (docs/performance.md, "Vector env"). Set it
             above the time the caller spends between steps (the policy's forward pass)
             only while the processes and the parent fit on the performance cores (on an
             M4, one environment); otherwise 0, since busy-waiting processes then take
-            the CPUs the stepping ones need (at 4 and 9 processes it cost 11-91% of the
+            the CPUs the stepping ones need (at 4 and 9 processes it cost 19-73% of the
             frames/s there).
     """
 

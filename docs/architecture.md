@@ -197,7 +197,7 @@ Anything that stops the parent mid-exchange (a process that raises or dies, a ti
 the next step's, and the exception is raised in the parent (`ProcessDied` for a crash).
 While waiting, the processes (for a command) and the parent (for replies) busy-wait up to
 `spin_wait` seconds, a required argument, before they sleep: on Apple silicon a process
-that sleeps between steps wakes on an efficiency core and steps about half as fast, but
+that sleeps for a millisecond or more runs its next step about half as fast, but
 busy-waiting processes that outnumber the performance cores take the CPUs the stepping
 ones need, so it pays only for a vector env small enough to fit on them
 (docs/performance.md, "Vector env"). Every environment needs the same `Box` observation

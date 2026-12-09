@@ -219,6 +219,75 @@ at the native 320x224 with `--sprites yes` (14,398 samples, one job): 9.6 s and 
 `--sprite-masks no`, 11.8 s and 293 MB with `yes`, so about 150 µs and 3.2 KB per sample for
 the masks (a raw plane is 140 KB).
 
+### Vector env, Apple M4 Mac, 2026-12-09
+
+Machine as above; harness 079d678 (release; measured before its rebase onto the Gunbird merge, which changed only Gunbird's files and an error message), with the cores of that commit's `cores.lock`
+(`mednafen_pce_fast` `2696b35`, `fceumm` `e0f3086`, `genesis_plus_gx` `b2b490f`, `fbneo`
+`GIT59f8620`), observations 256x256, no other process above 5% CPU at the start. Command:
+`gth bench data --game gunhed zanac lightening-force bgaregga --frameskip 1 4 --processes
+1 4 9`. The benchmark's whole process tree peaked at 0.93 GB (summed every second).
+
+Processes at once, the same run, for comparison: total frames/s (and per process).
+
+| Target | Frameskip | N = 1 | N = 4 | N = 9 |
+|---|---|---|---|---|
+| gunhed | 1 | 3709 (3709) | 14340 (3585) | 22398 (2489) |
+| gunhed | 4 | 6357 (6357) | 22931 (5733) | 33772 (3752) |
+| zanac | 1 | 5835 (5835) | 20522 (5131) | 30808 (3423) |
+| zanac | 4 | 7157 (7157) | 25792 (6448) | 38912 (4324) |
+| lightening-force | 1 | 1607 (1607) | 5867 (1467) | 9737 (1082) |
+| lightening-force | 4 | 2937 (2937) | 11303 (2826) | 17927 (1992) |
+| bgaregga | 1 | 1634 (1634) | 5474 (1369) | 8996 (1000) |
+| bgaregga | 4 | 2573 (2573) | 9239 (2310) | 14116 (1568) |
+
+`ProcessVecEnv` by `spin_wait` (s): total frames/s (and per process), and the peak resident
+memory of one environment process in MB.
+
+| Target | Frameskip | Spin wait | N = 1 | N = 4 | N = 9 | Peak RSS |
+|---|---|---|---|---|---|---|
+| gunhed | 1 | 0 | 3307 (3307) | 10830 (2708) | 14118 (1569) | 62 |
+| gunhed | 1 | 0.01 | 3292 (3292) | 7162 (1790) | 10114 (1124) | 62 |
+| gunhed | 4 | 0 | 6065 (6065) | 19923 (4981) | 24265 (2696) | 62 |
+| gunhed | 4 | 0.01 | 6047 (6047) | 11682 (2920) | 9183 (1020) | 62 |
+| zanac | 1 | 0 | 4783 (4783) | 15214 (3804) | 17445 (1938) | 62 |
+| zanac | 1 | 0.01 | 5180 (5180) | 9535 (2384) | 4633 (515) | 61 |
+| zanac | 4 | 0 | 6698 (6698) | 23186 (5797) | 27344 (3038) | 62 |
+| zanac | 4 | 0.01 | 6862 (6862) | 13277 (3319) | 20409 (2268) | 62 |
+| lightening-force | 1 | 0 | 1552 (1552) | 4859 (1215) | 6673 (741) | 68 |
+| lightening-force | 1 | 0.01 | 1542 (1542) | 3406 (852) | 5081 (565) | 68 |
+| lightening-force | 4 | 0 | 2818 (2818) | 9748 (2437) | 13603 (1511) | 68 |
+| lightening-force | 4 | 0.01 | 2853 (2853) | 6517 (1629) | 10135 (1126) | 68 |
+| bgaregga | 1 | 0 | 1539 (1539) | 4775 (1194) | 6713 (746) | 91 |
+| bgaregga | 1 | 0.01 | 1565 (1565) | 3411 (853) | 5457 (606) | 91 |
+| bgaregga | 4 | 0 | 2484 (2484) | 8549 (2137) | 10755 (1195) | 91 |
+| bgaregga | 4 | 0.01 | 2509 (2509) | 5577 (1394) | 3920 (436) | 92 |
+
+What they show:
+
+- **Memory:** an environment process peaks at 61-62 MB (Gunhed, Zanac), 68 MB (Lightening
+  Force) or 91-92 MB (Battle Garegga), the same at 1, 4 and 9 processes; the parent (the
+  benchmark process, whose peak only grows over the run) at 62-90 MB. Nine Battle Garegga
+  environments take under 1 GB.
+- **One environment:** the vector env runs at 82-97% of the plain process, stepping back to
+  back, and busy-waiting changes that by 8% at most.
+- **Sleeping between steps costs speed once the sleep is long:** stepping Gunhed at
+  frameskip 1 in a loop takes 250-275 µs a step, and the same after a `time.sleep` of
+  50-100 µs; after 1 or 5 ms, 616-634 µs (2.3x). Likely the woken thread lands on an
+  efficiency core or a core that clocked down. The benchmark steps back to back, so it
+  barely shows this; a learner whose forward pass takes a millisecond or more between steps
+  will. Under load it reaches short sleeps too: with nine other processes busy on the CPUs,
+  a 20 µs sleep already slowed the next step 2.2x, and raising the thread's QoS class to
+  user-interactive didn't help.
+- **Busy-waiting needs spare performance cores:** at N = 4 (five busy processes on four
+  performance cores) it costs 29-43% of the frames/s, and at N = 9 (ten on ten CPUs) 19-73%.
+  So `spin_wait` is worth it only while the processes and the parent fit on the performance
+  cores (on an M4, one environment), and then only above the time between steps; 0
+  otherwise.
+- **Lockstep costs the rest:** with no busy-wait, 4 processes reach 74-93% of the same
+  processes run freely, and 9 reach 57-76%. Every step waits for the slowest environment,
+  and with more processes than performance cores the slowest is on an efficiency core;
+  free-running processes don't wait for each other.
+
 ### TheaterPC
 
 Pending: TheaterPC wasn't reachable when this was written. Run the benchmark there as
@@ -239,6 +308,13 @@ step at frameskip 1 (and less at higher frameskip); even Zanac, the cheapest ste
 would need 17 µs of overhead to reach 10%. Recheck when TheaterPC's numbers are in, or when
 `env.step` gains per-step Python work (RAM variables and a reward, which the benchmark config
 leaves out, add `read_ram` work proportional to the variables read).
+
+The vector env built on this (`ProcessVecEnv`, 2026-12-09) keeps the Python per step at a
+one-byte command and an empty reply per process, and its measured cost is elsewhere: the
+lockstep wait for the slowest process, and the slower step after a long sleep ("Vector env,
+Apple M4 Mac" above). Neither would shrink by moving the batching into Rust; stepping a
+subset of the environments as they finish (an asynchronous vector env) would address the
+first.
 
 ## Findings
 
