@@ -452,6 +452,41 @@ When `terminate` holds after the script, the config is wrong (the script didn't 
 Omitted: the game can only run on one credit. Coin and start stay out of the action space:
 only reset and continue scripts press them (docs/actions.md).
 
+### Credits
+
+`RetroEnv(credits=...)` (required, like the other protocol knobs) decides what happens where
+`terminate` holds:
+
+| `credits` | At `terminate` |
+|---|---|
+| `1` | The episode ends (`terminated`): one credit, the game over. Evaluations run this. |
+| `n > 1` | While the episode is on credit `< n`, the env runs `continue` after the step's own frames and the episode goes on, on the next credit; on credit `n` it ends. |
+| `None` | Every `terminate` is continued: no limit. |
+
+A credit above 1 needs the game's `continue` script (`ConfigError` otherwise). The step that
+continues returns the script's last frame, its frames count in `info["episode_frame"]` and
+the episode cap, and its reward covers the step's own frames only: the life lost, not the
+refill. Under the episode cap (`max_episode_frames`) a credit is spent only when the whole
+script ends before the cap with play left after it; otherwise the episode ends there, on its
+credit, as `truncated`, not `terminated`. With credits left the game over isn't terminal (a
+continue follows it everywhere else), so a learner that bootstraps on truncation values that
+state by the continue, not as 0. The cap never cuts a continue, and a truncated episode
+spends no credit. `info["credit"]` (and
+`env.credit`) is the credit the observation was taken on, 1 for the first. Recordings mark
+each continue (docs/recording-format.md, "Credits") and training shards keep each sample's
+credit (docs/recording-format.md, "Per sample").
+
+Saved-state starts (episodes from states along a run, a curriculum's backward start as in
+Salimans & Chen 2018) pass the state and the credit it was saved on:
+`env.reset(options={"state": env.save_state(), "credit": env.credit})`. The credit is
+required with a state unless `credits=1` (whose only credit is 1): the credits left depend on
+it. A credit with no state is refused, as is one past `credits`.
+
+Policies are compared on one credit, in this order: the rate of runs that clear the game on
+one credit (the 1CC rate), then the stage reached, then the score. The reward below is for
+training only. `gth evaluate` (docs/evaluation.md) runs with `credits=1` and records the
+score; it doesn't record the stage or a clear yet.
+
 ### Reward
 
 ```toml

@@ -39,6 +39,7 @@ def shard(testcore_path: Path, testcore_data: Path, tmp_path: Path, zstd_raw_fra
         sticky_prob=0.0,
         max_episode_frames=None,
         noop_max=0,
+        credits=1,
         later_episodes="reload",
         maxpool=False,
         grayscale=False,

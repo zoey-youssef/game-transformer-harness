@@ -240,6 +240,7 @@ def test_recordings_keep_the_lock_entry_of_a_pinned_build(
         "reward": score_delta,
         "sticky_prob": 0.0,
         "max_episode_frames": None,
+        "credits": 1,
         "noop_max": 0,
         "later_episodes": "reload",
         "maxpool": False,

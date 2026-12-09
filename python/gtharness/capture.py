@@ -154,6 +154,7 @@ def capture(
         sticky_prob=0.0,
         max_episode_frames=None,
         noop_max=0,
+        credits=1,
         later_episodes="reload",
         maxpool=False,
         grayscale=False,

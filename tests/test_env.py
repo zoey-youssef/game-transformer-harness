@@ -73,6 +73,7 @@ def make(testcore_path: Path, tmp_path: Path, game=None, **kwargs) -> RetroEnv:
         "reward": score_delta,
         "sticky_prob": 0.0,
         "max_episode_frames": None,
+        "credits": 1,
         "noop_max": 0,
         "later_episodes": "reload",
         "maxpool": False,
@@ -137,10 +138,10 @@ def test_reset_runs_the_script_and_frameskip_frames_and_steps_hold_slots(env: Re
     assert obs.shape == (HEIGHT, WIDTH, 3) and obs.dtype == np.uint8
     assert frame_number(obs) == 2, "a one-frame script, then one frame with no buttons"
     assert not (obs == [255, 0, 0]).all(axis=2).any(), "no button held"
-    assert info == {"episode_frame": 2, "ram": {"score": 0}}
+    assert info == {"episode_frame": 2, "credit": 1, "ram": {"score": 0}}
     obs, reward, terminated, truncated, info = env.step(act(shot=1))
     assert (reward, terminated, truncated) == (1.0, False, False)
-    assert info == {"episode_frame": 3, "ram": {"score": 1}}
+    assert info == {"episode_frame": 3, "credit": 1, "ram": {"score": 1}}
     assert cell(obs, CELL_A) == [255, 0x80, 0x80], "shot holds A"
     assert cell(obs, CELL_B) == [0, 3, 0], "B not held: background of frame 3"
     assert ram(env)[:4] == bytes([0, 0, 0, 1])
@@ -383,7 +384,7 @@ def test_savestate_round_trip_reproduces_frames_and_ram(env: RetroEnv):
     obs, info = env.reset(options={"state": state})
     first = play()
     assert frame_number(obs) == 6, "the state was at frame 5"
-    assert info == {"episode_frame": 1, "ram": {"score": 2}}
+    assert info == {"episode_frame": 1, "credit": 1, "ram": {"score": 2}}
     assert [s[2] for s in first] == [1.0, 0.0, 0.0, 0.0, 1.0], "rewards from the state's score"
     assert np.array_equal(env.reset(options={"state": state})[0], obs)
     assert play() == first

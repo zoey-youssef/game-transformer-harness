@@ -61,6 +61,7 @@ def retro_env(testcore_path: Path, tmp_path: Path, game: _native.GameConfig, **k
         "reward": GameReward(game),
         "sticky_prob": 0.0,
         "max_episode_frames": None,
+        "credits": 1,
         "noop_max": 0,
         "later_episodes": "reload",
         "maxpool": False,

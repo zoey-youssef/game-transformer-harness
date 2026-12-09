@@ -22,7 +22,7 @@ import numpy as np
 import numpy.typing as npt
 
 from gtharness import _native, cores
-from gtharness.errors import ConfigError
+from gtharness.errors import ConfigError, HarnessError
 from gtharness.record import Record
 from gtharness.rewards import GameReward, Reward, required_ram
 
@@ -67,7 +67,8 @@ class RetroEnv(gym.Env[Observation, Action]):
     has ``"reward_terms"``: each term's unweighted count over the step (0 after a reset), so
     each can be logged on its own; the reward is their weighted sum.
     ``terminated`` is the game's ``episode.terminate`` condition on the RAM variables after the
-    step; ``truncated`` is True once the episode has run ``max_episode_frames`` frames. Every
+    step; ``truncated`` is True once the episode has run ``max_episode_frames`` frames, or when
+    the cap leaves no room for a continue (see the credits below). Every
     RAM variable's location is checked against the core's memory when the environment is
     made, so a read can fail mid-episode only on bytes that don't decode (a BCD variable
     holding a non-BCD byte), and `step` or `reset` then raises `HarnessError` naming it.
@@ -93,10 +94,11 @@ class RetroEnv(gym.Env[Observation, Action]):
       ``NoopResetEnv``, counted in emulated frames), before the first observation's frames.
       ``noop_max`` 0: none.
     - The episode cap: ``truncated`` turns True when the episode has run
-      ``max_episode_frames`` emulated frames, counted from the end of the reset's script or
-      state load (no-ops and the first observation's frames included, the script's not). The
-      step that reaches the cap is shortened to end on it exactly. None: no cap (for tools
-      and captures; evaluations always set one).
+      ``max_episode_frames`` emulated frames (or a continue no longer fits before it,
+      below), counted from the end of the reset's script or state load (no-ops and the first
+      observation's frames included, the script's not). The step that reaches the cap is
+      shortened to end on it exactly. None: no cap (for tools and captures; evaluations
+      always set one).
     - Later episodes: with ``later_episodes="reload"`` every reset starts from the same state
       (the load state and the reset script, or the reset savestate). With ``"chain"``, a reset
       without a seed after the env's first is the core's own soft reset (`retro_reset`) from
@@ -106,6 +108,24 @@ class RetroEnv(gym.Env[Observation, Action]):
       one start from the load state, as ALE v5's seeded ``reset`` reloads the ROM, so
       ``reset(seed=s)`` and the same actions still replay the same episodes. Chain needs a
       game reset by script (a savestate start is a reload).
+
+    Credits: an arcade game shows a continue screen at its game over, where another coin plays
+    on. With ``credits=1`` an episode is one credit, and ``terminated`` is the game over (what
+    evaluations use: a one-credit clear, a 1CC, is the first thing they rank, docs/games.md,
+    "Credits"). With ``credits=n`` (> 1), or None for no limit, the step on which
+    ``episode.terminate`` holds while credits remain runs the game's ``episode.continue``
+    script after the action's frames (the observation is the script's last frame, and the
+    frames count in ``info["episode_frame"]`` and the cap), the credit goes up by one, and the
+    episode goes on: ``terminated`` is False. The step's reward covers the action's frames
+    only, not the continue's (which resets lives and often the score). ``info["credit"]`` is
+    the credit the observation was taken on (1 for the first), and recordings mark each
+    continue (docs/recording-format.md, "Credits"). A continue script that leaves
+    ``terminate`` holding raises `HarnessError`. Under the episode cap a credit is spent only
+    when the whole script fits before the cap with play left after it. Otherwise the episode
+    ends there, on the credit it was on, ``truncated`` and not ``terminated``: with credits
+    left the game over isn't terminal (it continues everywhere else), so the end is the time
+    limit's, and a learner bootstraps from that state. The cap still ends every step on it
+    exactly, and no credit is spent on a truncated episode.
 
     ``info["episode_frame"]`` counts the frames run since the last reset, including the
     reset's own (script, no-ops and first observation). It is counted here rather than read from the
@@ -128,6 +148,8 @@ class RetroEnv(gym.Env[Observation, Action]):
             script.
         sticky_prob: the sticky-action probability, in [0, 1); 0 turns them off.
         max_episode_frames: the episode cap in emulated frames (>= 1), or None for none.
+        credits: the credits an episode may play (>= 1), or None for no limit (above,
+            "Credits"); more than 1 needs the game's ``episode.continue`` script.
         noop_max: the most no-op frames an episode starts with (>= 0); 0 turns them off.
         later_episodes: "reload" or "chain" (above): whether a reset without a seed starts
             from the game's reset or soft-resets from where the last episode ended.
@@ -161,6 +183,7 @@ class RetroEnv(gym.Env[Observation, Action]):
         reset_state: bytes | None,
         sticky_prob: float,
         max_episode_frames: int | None,
+        credits: int | None,
         noop_max: int,
         later_episodes: str,
         maxpool: bool,
@@ -186,6 +209,13 @@ class RetroEnv(gym.Env[Observation, Action]):
         ):
             raise ValueError(
                 f"max_episode_frames must be an integer >= 1 or None, not {max_episode_frames!r}"
+            )
+        if credits is not None and (not _is_int(credits) or credits < 1):
+            raise ValueError(f"credits must be an integer >= 1 or None, not {credits!r}")
+        if credits != 1 and not config.continue_inputs:
+            raise ConfigError(
+                f"credits={credits!r} feeds credits at the continue screen, and the game has no"
+                " episode.continue script"
             )
         if record is not None and not game_id:
             raise ValueError("record needs the game_id")
@@ -225,6 +255,10 @@ class RetroEnv(gym.Env[Observation, Action]):
         self._game_reward = reward if isinstance(reward, GameReward) else None
         self._reset_state = reset_state
         self._reset_inputs = config.reset_inputs or []
+        self._credits = None if credits is None else int(credits)
+        self._continue_inputs = config.continue_inputs
+        self._continue_frames = sum(frames for _, frames in self._continue_inputs)
+        self._credit = 1
         self._action_format = action_format
         self._joypad = config.joypad_table()
         self._button_bits = 1 << np.arange(4, dtype=np.uint32)
@@ -293,6 +327,7 @@ class RetroEnv(gym.Env[Observation, Action]):
         reward: Reward,
         sticky_prob: float,
         max_episode_frames: int | None,
+        credits: int | None,
         noop_max: int,
         later_episodes: str,
         maxpool: bool,
@@ -338,6 +373,7 @@ class RetroEnv(gym.Env[Observation, Action]):
             reset_state=state,
             sticky_prob=sticky_prob,
             max_episode_frames=max_episode_frames,
+            credits=credits,
             noop_max=noop_max,
             later_episodes=later_episodes,
             maxpool=maxpool,
@@ -395,6 +431,16 @@ class RetroEnv(gym.Env[Observation, Action]):
         return self._max_episode_frames
 
     @property
+    def credits(self) -> int | None:
+        """The credits an episode may play, or None for no limit."""
+        return self._credits
+
+    @property
+    def credit(self) -> int:
+        """The credit the episode is on: 1 for the first, one more after each continue."""
+        return self._credit
+
+    @property
     def noop_max(self) -> int:
         """The most no-op frames an episode starts with."""
         return self._noop_max
@@ -415,10 +461,14 @@ class RetroEnv(gym.Env[Observation, Action]):
     ) -> tuple[Observation, dict[str, Any]]:
         """Starts an episode: the game's reset savestate, or the state right after loading
         followed by the game's reset script; ``options["state"]`` (bytes from `save_state`)
-        replaces both. Under ``later_episodes="chain"`` a reset without a seed or a state,
-        after the first, is the core's soft reset and the script instead. Then runs the no-op
-        start (1..noop_max frames with no button held, none when noop_max is 0) and
-        `frameskip` frames with no button held, and returns the last.
+        replaces both, for starts from saved states (a curriculum's, as in Salimans & Chen
+        2018), and ``options["credit"]`` (with a state only) is the credit that state is on,
+        as `credit` gave it when it was saved: required with a state unless ``credits`` is 1
+        (whose only credit is 1), since the credits left depend on it. Under
+        ``later_episodes="chain"`` a reset without a seed or a state, after the first, is the
+        core's soft reset and the script instead. Then runs the no-op start (1..noop_max
+        frames with no button held, none when noop_max is 0) and `frameskip` frames with no
+        button held, and returns the last.
 
         Those frames give the first observation a real frame (a core draws only while it runs,
         and a savestate holds no frame) and keep steps on frameskip boundaries. The emulation
@@ -438,6 +488,21 @@ class RetroEnv(gym.Env[Observation, Action]):
         self._finish_recording()
         self._episode_frames = 0
         options = options or {}
+        credit = options.get("credit", 1)
+        if "credit" in options and "state" not in options:
+            raise ValueError('options["credit"] goes with options["state"], the state it is on')
+        if "state" in options and "credit" not in options and self._credits != 1:
+            raise ValueError(
+                f'options["state"] needs options["credit"] under credits={self._credits}:'
+                " the credit the state was saved on (env.credit)"
+            )
+        if not _is_int(credit) or credit < 1:
+            raise ValueError(f'options["credit"] must be an integer >= 1, not {credit!r}')
+        if self._credits is not None and credit > self._credits:
+            raise ValueError(
+                f'options["credit"] {credit} is past the env\'s {self._credits} credits'
+            )
+        self._credit = int(credit)
         state = options.get("state", self._reset_state)
         chain = (
             self._later_episodes == "chain"
@@ -457,6 +522,8 @@ class RetroEnv(gym.Env[Observation, Action]):
             self._core.unserialize(state)
         if self._record is not None:
             self._start_recording(self._record)
+            if self._credit != 1:
+                self._core.set_start_credit(self._credit)
         noops = 1 + self._core.random_below(self._noop_max) if self._noop_max else 0
         if noops:
             self._core.run_inputs([(0, noops)])
@@ -486,8 +553,24 @@ class RetroEnv(gym.Env[Observation, Action]):
             reward = self._game_reward.total(terms)
         else:
             reward = float(self._reward(self._ram, ram))
+        # A credit is spent only when the script ends before the cap, with play left after it:
+        # the cap never cuts a continue, and a truncated episode spends none.
+        fits = cap is None or self._capped_frames + self._continue_frames < cap
+        credits_left = self._credits is None or self._credit < self._credits
+        cut = terminated and credits_left and not fits
+        if terminated and credits_left and fits:
+            observation = self._continue()
+            ram, terminated = self._core.read_ram(self._config)
+            if terminated:
+                raise HarnessError(
+                    f"the game's episode.continue script ran on credit {self._credit - 1} and"
+                    " episode.terminate still holds: the script misses the continue screen"
+                )
         self._ram = ram
-        truncated = cap is not None and self._capped_frames >= cap
+        if cut:
+            # The cap, not the game, ends this episode: a continue would have followed.
+            terminated = False
+        truncated = cut or (cap is not None and self._capped_frames >= cap)
         return observation, reward, terminated, truncated, self._info(terms)
 
     def save_state(self) -> bytes:
@@ -550,6 +633,22 @@ class RetroEnv(gym.Env[Observation, Action]):
         self._capped_frames += frames
         return observation
 
+    def _continue(self) -> Observation:
+        """Runs the continue script (marked in the recording) and returns its last frame."""
+        if self._core.recording is not None:
+            self._core.mark_continue()
+        *steps, (buttons, frames) = self._continue_inputs
+        if steps:
+            self._core.run_inputs(steps)
+            ran = sum(n for _, n in steps)
+            self._episode_frames += ran
+            self._capped_frames += ran
+        self._credit += 1
+        # The last step goes through the core's step, unsticky, to return its frame. The core
+        # remembers its buttons as the last ones, which the policy's next step repeats with
+        # sticky_prob: a script that ends with a wait (no buttons) hands over none.
+        return self._run(buttons, frames, 0.0)
+
     def _start_recording(self, record: Record) -> None:
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         number = next(_RECORDING_NUMBERS)
@@ -573,7 +672,11 @@ class RetroEnv(gym.Env[Observation, Action]):
             self.recordings.append(path)
 
     def _info(self, terms: dict[str, int] | None) -> dict[str, Any]:
-        info: dict[str, Any] = {"episode_frame": self._episode_frames, "ram": dict(self._ram)}
+        info: dict[str, Any] = {
+            "episode_frame": self._episode_frames,
+            "credit": self._credit,
+            "ram": dict(self._ram),
+        }
         if terms is not None:
             info["reward_terms"] = terms
         return info
