@@ -3,7 +3,8 @@
 Psikyo's vertical shooter (arcade, 1994), the World set (`gunbird.zip`). It runs on FBNeo (`fbneo`, the pinned fork: docs/cores.md, "Forks"). `game.toml` here is
 the config; this file says where each part that is final comes from, so it can be checked
 again (for example after a core bump). The reset starts a one-player game and the episode
-ends at GAME OVER, so the env, `gth evaluate` and `gth-play --record-from-reset` start in play.
+ends at GAME OVER or at the ending, so the env, `gth evaluate` and `gth-play
+--record-from-reset` start in play.
 The orientation is 270 (below).
 
 ## Orientation
@@ -37,8 +38,9 @@ on the pinned core, from scripted sessions that read the RAM variables below:
   after the shot (`tests/test_psikyo.py` checks it, and that a frame earlier the same press is
   lost).
 
-The episode ends with `terminate = "lives == 0"` (GAME OVER). With no input after the reset
-the ships are lost at frames 690, 1396 and 1599 after it (`searches/lives.toml`).
+The episode ends with `terminate = "lives == 0 || cleared"`: GAME OVER, or the game cleared
+("Episode" below). With no input after the reset the ships are lost at frames 690, 1396 and
+1599 after it (`searches/lives.toml`).
 
 ## RAM variables
 
@@ -59,7 +61,10 @@ by frame, then by the search scripts.
 | `lives` | 0x328 | `le`, 1 byte | `searches/lives.toml`: no input after the start, against the HUD (3, 2, 1, 0) |
 | `x` | 0x2d8 | `sle`, 2 bytes (a 68k word) | `searches/x.toml`: moves along x and across, over every view; `tests/test_psikyo.py` checks a 1-frame press moves it by 2 |
 | `y` | 0x2dc | `sle`, 2 bytes | `searches/y.toml`, the same along y; a death trace (it drops to -16 when the ship is hit, before `lives` falls, and climbs back to 64 as the next flies in) |
-| `stage` | 0xf6f | `le`, 1 byte | RAM dumps over four boss kills in a 72000-frame session with the ship kept alive (1, 2, 3, 4), against the screen |
+| `stage` | 0x26c | `le`, 1 byte | RAM dumps of a 172000-frame session with the ship kept alive, through both loops' 14 bosses to the ending, against the screen; rerun by `tests/test_psikyo.py` (below) |
+| `playing` | 0x274, `equals = 1` | `le`, 1 byte (the game's mode) | the same dumps, and a GAME OVER's: the mode against the screen |
+| `game_over` | 0x328, `equals = 0` | the `lives` byte | as `lives` |
+| `cleared` | 0x274, `equals = 0` | the mode byte | the same dumps: the mode at THE END, against the mode after a GAME OVER |
 
 What the values mean:
 
@@ -78,14 +83,78 @@ What the values mean:
   0x33c/0x33e are copies offset by a few pixels, and 0xf4e8, 0xf4f0 and 0xf4f2 follow too:
   the searches keep them all; the object's own word is the one that drops to -16 when the
   ship is hit.
-- `stage` counts the stages cleared: 0 in the first, +1 at each boss kill (with the explosion,
-  before the screen between stages). Gunbird plays its first stages in a random order, so this
-  is a count, not which stage. A new game after GAME OVER keeps the count (only a power-on
-  clears it), so it is only meaningful within the first game after a reset. From power-on it
-  reads garbage (222) for the first 11 frames.
+- `stage` counts the stages cleared: 0 in the first, +1 as each next stage starts, when play
+  resumes after the boss's explosion and (in loop 1) the stage-clear scenes, a few hundred
+  frames after the kill; no byte goes up at the kill itself. Gunbird has 7 stages a loop and
+  2 loops (the second harder, with no scenes between stages), and plays its first stages in a
+  random order, so this is a count, not which stage: 0 to 6 in loop 1, 7 as loop 2 starts, 13
+  in the last stage. The last boss's kill raises nothing (the game ends there): `stage` stays
+  13 through the ending and the score ranking, and reads 0 from the attract mode that follows.
+  It never goes down within a game, and a continue keeps it, so `stage_clear` rewards each
+  clear once. The attract demos set it too (1, 2, 0, 255), outside the episode.
+  0xf6f, mapped here before, isn't a stage count: over the same session it skipped the first
+  and third clears, went up twice at others and reached 12 by loop 1's last stage.
+- `playing` is the game's mode: 1 in play, from frame 799 after power-on (inside the reset),
+  through every death, the continue screen and a continue; 2 under loop 1's stage-clear
+  scenes (about 160 to 400 frames each, between the boss's explosion and the next stage), 64
+  at loop 1's end ("You're not powerful enough. Come again!"), 0 at the ending and from a
+  GAME OVER's countdown running out, 4 and 8 in the title and attract mode (and 16 and 32 at
+  the coin and start inside the reset). The flag is 1 for mode 1 only. Every lost ship in
+  the kept-alive session (396) was lost in mode 1.
+- `game_over` is the `lives` byte at 0: 1 from the step the last ship is lost, on the step
+  `lives` reaches 0, as the life-loss rule needs for a `lives` that counts the ship in play
+  (docs/games.md, "Reward"). No separate GAME OVER flag exists: 0x279, the continue screen's
+  countdown, starts on the same frame but runs in attract too. In attract `lives` is 0
+  outside play, where `playing` keeps it from counting.
+- `cleared` is the mode at 0: the game is cleared, from THE END, about 350 frames after the
+  last boss falls (while its explosion and the score bonus play, the mode stays 1), through
+  the score ranking, until attract. A GAME OVER reaches mode 0 too, when the continue
+  screen's countdown runs out about 680 frames after `lives` reaches 0, but an episode never
+  gets there: `lives == 0` ends it (or a continue refills `lives`) first. No sticky byte marks
+  the clear: the candidates seen at the last kill (0x26e, a boss-death flag) also blink at
+  each stage's start and boss.
 
-Follow-up: tests check `stage` only at 0 (before the first clear); its boss-kill
-evidence comes from the RAM dumps above, which kept a ship alive by patching the lives byte,
-so no test or search script reruns it yet.
+## Episode
+
+`terminate = "lives == 0 || cleared"`, and the continue script (`[episode] continue`):
+
+- **GAME OVER**: `lives` reaches 0 with the last ship lost, and the continue screen counts
+  down from it. It takes a coin from about 16 frames after GAME OVER (not 14; the script
+  waits 60), then Start (after 30 frames), and the next ship answers the d-pad 75 frames
+  after Start (the script waits 90). `lives` reads 3 again, the stage goes on where it was,
+  and the score's ones digit counts the continue. Measured at GAME OVERs in stage 1 and
+  stage 3, alike.
+- **The ending**: `cleared` ends the episode with ships left. The env doesn't yet tell a
+  clear from a GAME OVER, so **Gunbird needs `credits=1` until it does**: with more credits
+  (or `None`) the env runs the continue script into THE END (a recording marks a continue
+  that never happened) and then raises `HarnessError`, since `terminate` still holds after it
+  (docs/games.md, "Credits"). With `credits=1` (evaluation, captures, benchmarks) the episode
+  just ends there.
+
+## A whole game, checked
+
+`tests/test_psikyo.py::test_gunbird_s_ram_through_a_whole_game` plays from the reset on two
+credits at frameskip 3, the shot tapped and a seeded random direction every 20 steps; after
+the first credit's GAME OVER the lives byte is put back to 3 through a savestate whenever it
+reads 1, so the game goes on to the end (about 90 seconds). It pins each event's step; the
+frames from power-on below are each step's last (892 + 3 x step, plus the continue
+script's 196 from the continue on):
+
+| Event | Step | Frame | What reads it |
+|---|---|---|---|
+| ship lost | 1186 | 4450 | `lives` 3 to 2, `life_loss` 1 |
+| ship lost | 1306 | 4810 | `lives` 2 to 1 |
+| GAME OVER, then the continue | 1373 | 5011, then 5207 | `lives` 0 and `game_over` 1 at 5011; the env runs the continue script on the same step: credit 2, `lives` 3 |
+| stage clears (loop 1) | 3461, 6217, 9155, 12997, 16943, 22605 | 11471, 19739, 28553, 40079, 51917, 68903 | `stage` 1 to 6, `stage_clear` 1; `playing` 0 under the scenes before each |
+| loop 2 starts | 29113 | 88427 | `stage` 7 |
+| stage clears (loop 2) | 31607, 34299, 37387, 41091, 44977, 50586 | 95909, 103985, 113249, 124361, 136019, 152846 | `stage` 8 to 13 |
+| the ending | 56887 | 171749 | `cleared` 1, `playing` 0, `stage` 13, ships left: the episode ends |
+
+The same game played frame by frame (not through the env, with a different seed) killed the
+last boss at frame 170060 from the reset's end and reached THE END at 170413, with `stage` at
+13 from 151415. Without the patching, the rom sweep's game (`rom_sweep.toml`) shows the
+deaths and GAME OVER at 1631, 2417 and 4485 and `playing` first at 800, and
+`test_ram_score_rises_and_lives_fall_and_the_episode_ends_at_game_over` pins credit 1's
+deaths with `game_over` going 1 only at GAME OVER.
 
 Not mapped: bombs and the shot's power level (no reward needs them yet), and credits.

@@ -537,6 +537,11 @@ RAM_PINS = {
 }
 # Where the ship starts, in the upright screen's pixels (x from the left, y from the bottom).
 START_XY = {"x": 64, "y": 64}
+# Per game, its RAM at the reset's end: Gunbird has the mode flags too (game.toml).
+START_RAM = {
+    "gunbird": {"score": 0, "lives": 3, "stage": 0, "playing": 1, "game_over": 0, "cleared": 0},
+    "s1945": {"score": 0, "lives": 3, "stage": 0},
+}
 
 
 def _env(game_id, core_path, frameskip):
@@ -569,7 +574,7 @@ def test_the_reset_starts_a_game_with_the_ship_under_control(game_id, rom, core)
     env = _env(game_id, core(game_id), frameskip=1)
     try:
         _, info = env.reset()
-        assert info["ram"] == {"score": 0, "lives": 3, "stage": 0, **START_XY}
+        assert info["ram"] == {**START_RAM[game_id], **START_XY}
         _, reward, terminated, truncated, info = env.step(RIGHT)
         for _ in range(20):  # the ship answers a few frames late
             assert (reward, terminated, truncated) == (0.0, False, False)
@@ -600,7 +605,7 @@ def test_ram_score_rises_and_lives_fall_and_the_episode_ends_at_game_over(game_i
     pins = RAM_PINS[game_id]
     try:
         _, info = env.reset()
-        assert info["ram"] == {"score": 0, "lives": 3, "stage": 0, **START_XY}
+        assert info["ram"] == {**START_RAM[game_id], **START_XY}
         search = _native.RamSearch(env._core, "system_ram", _native.ram_search_views())
 
         scores, deaths, total = {}, [], 0.0
@@ -611,6 +616,10 @@ def test_ram_score_rises_and_lives_fall_and_the_episode_ends_at_game_over(game_i
             assert not truncated
             # terminate = "lives == 0": GAME OVER, and nothing before it.
             assert terminated == (info["ram"]["lives"] == 0), (step, info["ram"])
+            if "game_over" in info["ram"]:
+                # Gunbird's flags: in play throughout, GAME OVER on the step lives reaches 0.
+                assert info["ram"]["playing"] == 1 and not info["ram"]["cleared"], info["ram"]
+                assert info["ram"]["game_over"] == int(terminated), (step, info["ram"])
             if step in pins["scores"]:
                 scores[step] = info["ram"]["score"]
                 left = search.filter(env._core, "equals", pins["scores"][step])
@@ -638,10 +647,12 @@ def test_ram_score_rises_and_lives_fall_and_the_episode_ends_at_game_over(game_i
     assert "be4-swap16" in {c["view"] for c in found if c["offset"] == start}, found
 
 
-# Per game, at the pin: the step at which the first boss kill raises `stage`, playing as
-# test_lives_stay_up_through_a_stage_clear does.
-STAGE_CLEAR_STEP = {"gunbird": 6224, "s1945": 2392}
+# Per game, at the pin: the step at which the first stage clear raises `stage`, playing as
+# test_lives_stay_up_through_a_stage_clear does: at the boss kill in Strikers 1945, as the
+# next stage starts (after the stage-clear scenes) in Gunbird.
+STAGE_CLEAR_STEP = {"gunbird": 3553, "s1945": 2392}
 STAGE_STEPS_AFTER = 1500  # through the stage-clear screens and well into the next stage
+STAGE_FLY_OFF = 300  # the most steps between the ship's fly-off and `stage` going up
 
 
 @pytest.mark.parametrize("game_id", GAMES)
@@ -650,14 +661,17 @@ def test_lives_stay_up_through_a_stage_clear(game_id, rom, core):
     reset (the shot tapped, a seeded random direction every 20 steps) with the lives byte put
     back to 3 through a savestate whenever it reaches 1, the first boss falls, and through the
     clear and on into the next stage lives never reads 0 and the episode never ends. The ship
-    flies off the top at the clear, so y passes 272 there (448 in gunbird, 386 in s1945)."""
+    flies off the top at the clear, so y passes 272 there (448 in gunbird, 386 in s1945): it
+    first does within STAGE_FLY_OFF steps of `stage` going up, and in Strikers 1945 it is
+    still above 272 after `stage` goes up (with the clear), while in Gunbird it is all over by
+    then (`stage` goes up as the next stage starts)."""
     rom(game_id)
     env = _env(game_id, core(game_id), frameskip=RAM_FRAMESKIP)
     lives = tomllib.loads((GAMES_DIR / game_id / "game.toml").read_text())["ram"]["lives"]
     rng = random.Random(0)
     try:
         env.reset()
-        cleared, top = None, 0
+        cleared, top, top_after, fly_off = None, 0, 0, None
         for step in range(STAGE_CLEAR_STEP[game_id] + STAGE_STEPS_AFTER):
             if step % 20 == 0:
                 direction = rng.randrange(9)
@@ -668,7 +682,10 @@ def test_lives_stay_up_through_a_stage_clear(game_id, rom, core):
                 cleared = step
             if cleared is not None:
                 assert ram["stage"] >= 1, (step, ram)
-                top = max(top, ram["y"])
+                top_after = max(top_after, ram["y"])
+            top = max(top, ram["y"])
+            if fly_off is None and ram["y"] > 272:
+                fly_off = step
             if ram["lives"] == 1:
                 # The work RAM appears once in the state (docs/games.md, "RAM search").
                 state = bytearray(env._core.serialize())
@@ -677,7 +694,9 @@ def test_lives_stay_up_through_a_stage_clear(game_id, rom, core):
                 state[at + lives["offset"]] = 3
                 env._core.unserialize(bytes(state))
         assert cleared == STAGE_CLEAR_STEP[game_id]
-        assert top > 272
+        assert top > 272 and fly_off is not None, top
+        assert abs(fly_off - cleared) < STAGE_FLY_OFF, (fly_off, cleared)
+        assert (top_after > 272) == (game_id == "s1945"), (top_after, fly_off, cleared)
     finally:
         env.close()
 
@@ -719,45 +738,20 @@ def test_position_search_scripts_keep_the_configs_word(game_id, axis, rom, core)
     assert len({offset for offset, view in words if view == "le2" and offset % 2 == 0}) <= 6, words
 
 
-# A continue for Gunbird, as a test's own config (the game's own continue script is a later
-# change to games/gunbird): GAME OVER's screen takes a coin only after about a second, then
-# start, and the next ship flies in from below (y back at 64) about 90 frames later.
-GUNBIRD_CONTINUE = """continue = [
-  { press = [], frames = 60 },
-  { press = ["select"], frames = 8 },
-  { press = [], frames = 30 },
-  { press = ["start"], frames = 8 },
-  { press = [], frames = 90 },
-]
-"""
+# Training weights for Gunbird's reward, as a test's own (the game has no [reward] table).
+GUNBIRD_WEIGHTS = "\n[reward]\nstage_clear = 1.0\nlife_loss = -1.0\nscore = 0.01\n"
 
 
-def test_gunbird_continues_and_its_recording_replays_through_them(rom, core, tmp_path):
-    """With two credits the env feeds Gunbird's continue screen at the first GAME OVER: the
-    ships come back (3) with the score's ones digit counting the continue, the episode goes on
-    to the second GAME OVER, and its recording marks the continue and exports in a fresh
-    process without a desync, the `playing` filter going past the continue. The game's reward
-    (`GameReward`) counts every ship lost, the continue's included, and the points scored, not
-    the continue's added 1."""
+def _gunbird_env(rom, core, credits, record=None):
     content = rom("gunbird")
     core_path = core("gunbird")
-    data = core_path.parent.parent
     text = (GAMES_DIR / "gunbird" / "game.toml").read_text()
-    assert text.endswith("(lives counts the one in play)\n"), "the [episode] table comes last"
-    weights = "\n[reward]\nstage_clear = 1.0\nlife_loss = -1.0\nscore = 0.01\n"
-    config = _native.GameConfig.parse(text + GUNBIRD_CONTINUE + weights, "gunbird")
-    record = Record(
-        directory=tmp_path / "recordings",
-        recorder="scripted",
-        player="unit test",
-        license="CC0-1.0",
-        checks_every=60,
-    )
+    config = _native.GameConfig.parse(text + GUNBIRD_WEIGHTS, "gunbird")
     env = RetroEnv(
         config,
         core_path=core_path,
         content_path=content,
-        system_dir=data / "system",
+        system_dir=core_path.parent.parent / "system",
         frameskip=RAM_FRAMESKIP,
         obs_size=(16, 16),
         action_format="flat",
@@ -765,7 +759,7 @@ def test_gunbird_continues_and_its_recording_replays_through_them(rom, core, tmp
         reset_state=None,
         sticky_prob=0.0,
         max_episode_frames=None,
-        credits=2,
+        credits=credits,
         noop_max=0,
         later_episodes="reload",
         maxpool=False,
@@ -773,6 +767,25 @@ def test_gunbird_continues_and_its_recording_replays_through_them(rom, core, tmp
         record=record,
         game_id="gunbird",
     )
+    return env, content, core_path
+
+
+def test_gunbird_continues_and_its_recording_replays_through_them(rom, core, tmp_path):
+    """With two credits the env runs Gunbird's continue script (game.toml) at the first GAME
+    OVER: the ships come back (3) with the score's ones digit counting the continue, the
+    episode goes on to the second GAME OVER, and its recording marks the continue and exports
+    in a fresh process without a desync, the `playing` filter going past the continue. The
+    game's reward (`GameReward`) counts every ship lost, the continue's included, and the
+    points scored, not the continue's added 1."""
+    record = Record(
+        directory=tmp_path / "recordings",
+        recorder="scripted",
+        player="unit test",
+        license="CC0-1.0",
+        checks_every=60,
+    )
+    env, content, core_path = _gunbird_env(rom, core, credits=2, record=record)
+    data = core_path.parent.parent
     try:
         _, info = env.reset()
         credits, total, sums = [], 0.0, dict.fromkeys(TERMS, 0)
@@ -829,3 +842,83 @@ def test_gunbird_continues_and_its_recording_replays_through_them(rom, core, tmp
         names = list(shard.meta["ram_names"])
         (ends,) = shard.continue_ram.tolist()
         assert dict(zip(names, ends, strict=True))["lives"] == 0, "the continue screen"
+
+
+# Gunbird's whole game at the pin, in steps after the reset (frameskip 3; the step's last frame
+# from power-on is 892 + 3 * step, and 196 more, the continue script's, from the continue on):
+# credit 1's deaths, the step whose GAME OVER the continue answers, the 13 steps at which
+# `stage` goes up (each as the next stage starts: 7 stages a loop, 2 loops) and the step the
+# ending sets `cleared`.
+GUNBIRD_GAME = {
+    "deaths": [(1186, 2), (1306, 1)],
+    "continue": 1373,
+    "stages": [
+        *(3461, 6217, 9155, 12997, 16943, 22605),  # loop 1's stages 2 to 7 start
+        29113,  # loop 2's first stage starts
+        *(31607, 34299, 37387, 41091, 44977, 50586),  # loop 2's stages 2 to 7 start
+    ],
+    "cleared": 56887,
+}
+
+
+def test_gunbird_s_ram_through_a_whole_game(rom, core):
+    """Gunbird's RAM variables over a scripted game to its ending, on two credits: the shot
+    tapped and a seeded random direction every 20 steps, from the reset. Credit 1 loses its
+    three ships (the last one's GAME OVER answered by the continue script on the same step);
+    from the continue on, the lives byte is put back to 3 through a savestate whenever it reads
+    1, so the game goes on through both loops' 14 bosses to THE END. `stage` goes up by one
+    13 times, at the pinned steps, and never down; `playing` reads 0 only under loop 1's
+    stage-clear scenes (loop 2's have none, and loop 1's end reads 64, so 0 too) and at the
+    ending, and no ship is lost while it does; `cleared` reads 1 only at the ending, where the
+    episode ends (`terminate = "lives == 0 || cleared"`) with ships left. Takes about 90
+    seconds (171749 frames)."""
+    env, _, _ = _gunbird_env(rom, core, credits=2)
+    lives = tomllib.loads((GAMES_DIR / "gunbird" / "game.toml").read_text())["ram"]["lives"]
+    rng = random.Random(0)
+    try:
+        _, info = env.reset()
+        deaths, stages, credit_2, sums = [], [], None, dict.fromkeys(TERMS, 0)
+        before = dict(info["ram"])
+        for step in itertools.count(1):
+            if step % 20 == 1:
+                direction = rng.randrange(9)
+            _, _, terminated, truncated, info = env.step(direction * 16 + step % 2)
+            ram, terms = info["ram"], info["reward_terms"]
+            sums = {name: sums[name] + terms[name] for name in TERMS}
+            assert not truncated
+            if ram["lives"] < before["lives"]:  # the raw byte: life_loss already reads playing
+                assert before["playing"] == 1, (step, before, ram)
+            if credit_2 is None and info["credit"] == 2:
+                credit_2 = step
+                assert terms["life_loss"] == 1 and ram["lives"] == 3, (step, terms, ram)
+            elif credit_2 is None and ram["lives"] != before["lives"]:
+                deaths.append((step, ram["lives"]))
+            if ram["stage"] != before["stage"]:
+                assert ram["stage"] == before["stage"] + 1 == len(stages) + 1, (step, ram)
+                assert terms["stage_clear"] == 1 and ram["playing"] == 1, (step, terms, ram)
+                stages.append(step)
+            assert ram["game_over"] == 0, (step, ram)  # ships left, or a continue on its step
+            assert terminated == bool(ram["cleared"]), (step, ram)
+            if terminated:
+                break
+            if not ram["playing"]:
+                # Loop 1's stage-clear scenes, between a boss kill and the next stage's start.
+                assert ram["stage"] < 7, (step, ram)
+            assert step < 60_000, "no ending"
+            if credit_2 is not None and ram["lives"] == 1:
+                state = bytearray(env._core.serialize())
+                at = state.find(env._core.memory(2))
+                assert at >= 0
+                state[at + lives["offset"]] = 3
+                env._core.unserialize(bytes(state))
+                ram = {**ram, "lives": 3}
+            before = dict(ram)
+        assert deaths == GUNBIRD_GAME["deaths"]
+        assert credit_2 == GUNBIRD_GAME["continue"]
+        assert stages == GUNBIRD_GAME["stages"]
+        assert step == GUNBIRD_GAME["cleared"]
+        assert info["credit"] == 2 and ram["stage"] == 13 and ram["lives"] > 0, info
+        assert ram["playing"] == 0 and sums["stage_clear"] == 13, (ram, sums)
+        assert env._core.frames_run == 892 + 3 * step + 196
+    finally:
+        env.close()

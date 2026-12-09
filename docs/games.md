@@ -399,6 +399,8 @@ encoding = "le"
   `life_loss` counts the last life twice ("Reward" below). `playing`, a flag that is 1 while
   the player is in control and anything else (0 under a banner, at game over) otherwise,
   limits that to play: give it to a game whose `lives` changes outside play (Zanac's).
+  `cleared` is a flag that is 1 once the game is cleared (its last boss beaten, at the
+  ending), for the 1CC rate; a stage's clear is `stage` going up.
 
 RAM variables are for rewards, episode ends and logging, never for the policy: game RAM is
 never part of an observation (architecture.md, "Observations and RAM"). `RetroEnv` passes
