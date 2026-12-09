@@ -44,7 +44,7 @@ from gtharness.capture import CREDIT_EVERY, PULSE, capture, player_name
 from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.ramsearch import assert_ram, run_script
 from gtharness.record import Record
-from gtharness.rewards import score_delta
+from gtharness.rewards import TERMS, GameReward, score_delta
 from gtharness.shards import SPRITE_VISIBLE, Shard, ShardOptions, export_shards
 
 GAMES = ["gunbird", "s1945"]
@@ -717,3 +717,115 @@ def test_position_search_scripts_keep_the_configs_word(game_id, axis, rom, core)
     assert (variable["offset"], "le2") in words, sorted(words)
     # At the pin: 5 (Gunbird) or 6 (Strikers 1945) aligned words, the ship's and its copies.
     assert len({offset for offset, view in words if view == "le2" and offset % 2 == 0}) <= 6, words
+
+
+# A continue for Gunbird, as a test's own config (the game's own continue script is a later
+# change to games/gunbird): GAME OVER's screen takes a coin only after about a second, then
+# start, and the next ship flies in from below (y back at 64) about 90 frames later.
+GUNBIRD_CONTINUE = """continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 90 },
+]
+"""
+
+
+def test_gunbird_continues_and_its_recording_replays_through_them(rom, core, tmp_path):
+    """With two credits the env feeds Gunbird's continue screen at the first GAME OVER: the
+    ships come back (3) with the score's ones digit counting the continue, the episode goes on
+    to the second GAME OVER, and its recording marks the continue and exports in a fresh
+    process without a desync, the `playing` filter going past the continue. The game's reward
+    (`GameReward`) counts every ship lost, the continue's included, and the points scored, not
+    the continue's added 1."""
+    content = rom("gunbird")
+    core_path = core("gunbird")
+    data = core_path.parent.parent
+    text = (GAMES_DIR / "gunbird" / "game.toml").read_text()
+    assert text.endswith("(lives counts the one in play)\n"), "the [episode] table comes last"
+    weights = "\n[reward]\nstage_clear = 1.0\nlife_loss = -1.0\nscore = 0.01\n"
+    config = _native.GameConfig.parse(text + GUNBIRD_CONTINUE + weights, "gunbird")
+    record = Record(
+        directory=tmp_path / "recordings",
+        recorder="scripted",
+        player="unit test",
+        license="CC0-1.0",
+        checks_every=60,
+    )
+    env = RetroEnv(
+        config,
+        core_path=core_path,
+        content_path=content,
+        system_dir=data / "system",
+        frameskip=RAM_FRAMESKIP,
+        obs_size=(16, 16),
+        action_format="flat",
+        reward=GameReward(config),
+        reset_state=None,
+        sticky_prob=0.0,
+        max_episode_frames=None,
+        credits=2,
+        noop_max=0,
+        later_episodes="reload",
+        maxpool=False,
+        grayscale=False,
+        record=record,
+        game_id="gunbird",
+    )
+    try:
+        _, info = env.reset()
+        credits, total, sums = [], 0.0, dict.fromkeys(TERMS, 0)
+        for step in itertools.count(1):
+            _, reward, terminated, truncated, info = env.step(SHOT if step % 2 else NOOP)
+            assert not truncated
+            terms = info["reward_terms"]
+            total += reward
+            sums = {name: sums[name] + terms[name] for name in TERMS}
+            if info["credit"] != (credits[-1][1] if credits else 1):
+                credits.append((step, info["credit"], dict(info["ram"])))
+                # The continue's step: the last ship lost, no points (the continue's 1 isn't).
+                assert terms == {"stage_clear": 0, "life_loss": 1, "score": 0}, terms
+            if terminated:
+                break
+            assert step < 4000, "no second GAME OVER"
+        ((_, credit, ram),) = credits
+        assert credit == 2 and ram["lives"] == 3 and ram["score"] % 10 == 1, ram
+        assert info["credit"] == 2 and info["ram"]["lives"] == 0
+        final = info["ram"]["score"]
+        assert sums == {"stage_clear": 0, "life_loss": 6, "score": final - 1}, (sums, final)
+        assert final > 100, "points scored"
+        assert total == pytest.approx(-6.0 + 0.01 * (final - 1))
+    finally:
+        env.close()
+    (path,) = env.recordings
+    continues = tomllib.loads((path / _native.META_TOML).read_text())["credit"]["continues"]
+    assert len(continues) == 1
+    (result,) = export_shards(
+        [path],
+        tmp_path / "shards",
+        data,
+        ShardOptions(
+            obs_size=(16, 16),
+            crop="game",
+            orientation="game",
+            frameskip="recorded",
+            filter="playing",
+            chunk_samples=256,
+            interpolation="area",
+            maxpool=False,
+            grayscale=False,
+            sprites=False,
+            sprite_masks=False,
+        ),
+        jobs=1,
+        rom_dir=content.parent,
+        core_path=core_path,
+    )
+    assert result.error is None, result.error
+    with Shard(result.shard) as shard:
+        credit = shard.credit
+        assert credit[0] == 1 and credit[-1] == 2 and (np.diff(credit.astype(int)) >= 0).all()
+        names = list(shard.meta["ram_names"])
+        (ends,) = shard.continue_ram.tolist()
+        assert dict(zip(names, ends, strict=True))["lives"] == 0, "the continue screen"

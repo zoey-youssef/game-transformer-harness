@@ -441,14 +441,18 @@ the frames until play resumes.
 [episode]
 terminate = "lives == 0"
 continue = [
+  { press = [], frames = 60 },          # until the continue screen takes a coin
   { press = ["select"], frames = 8 },   # coin
   { press = [], frames = 30 },
   { press = ["start"], frames = 8 },    # continue
-  { press = [], frames = 120 },         # until the ship answers the d-pad
+  { press = [], frames = 90 },          # until the ship answers the d-pad
 ]
 ```
 
-When `terminate` holds after the script, the config is wrong (the script didn't reach play).
+Check where the screen starts taking a coin: Gunbird's ignores one in the first frames after
+`lives` reaches 0 and takes it a second later (the script above, which `tests/test_psikyo.py`
+replays through a continue). When `terminate` holds after the script, the config is wrong
+(the script didn't reach play).
 Omitted: the game can only run on one credit. Coin and start stay out of the action space:
 only reset and continue scripts press them (docs/actions.md).
 
