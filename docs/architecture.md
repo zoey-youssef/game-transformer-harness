@@ -33,6 +33,7 @@ The Python package `gtharness` (in `python/gtharness/`) orchestrates:
 | `shards.py` | Training shards (docs/recording-format.md): `export_shards` (one process per recording) and `gth export-shards`; `Shard` and `batches`, the PyTorch-free reader, whose batches hold no RAM, no sprite lists and no sprite masks |
 | `ramsearch.py` | RAM search on an environment's core, `assert_ram` for game tests, and `gth ram-search` (docs/games.md, "RAM search"); a developer tool, never policy input |
 | `capture.py` | `gth capture`: scripted captures, a game recorded from its reset with an input script (docs/recording-format.md, "Scripted captures") |
+| `vecenv.py` | `ProcessVecEnv`, gymnasium's vector API over N environments in N spawned processes (`Isolated`), their actions, observations, rewards, episode flags and `episode_frame`, `credit` and RAM infos in one block of shared memory ("Vector env", below); `peak_rss` |
 | `bench.py` | `gth bench`: speed, savestate and determinism benchmarks of real cores (docs/performance.md) |
 | `protocol.py` | Evaluation protocols: `load`, `EvalProtocol` and its canonical text and SHA-1 (docs/evaluation.md) |
 | `evaluate.py` | `gth evaluate`: a policy played under a protocol, one process per game and seed pair, and `check_results`, the results schema (docs/evaluation.md, "Running an evaluation") |
@@ -53,12 +54,14 @@ P9, training P10).
 
 ## Data flow
 
-```
-Python (gtharness: env, CLI)
-  -> gtharness._native        (gth-py: glue)
-    -> gth-core               (host)  + gth-frame, gth-config, gth-record
-         gth-config           (game.toml, action space, ROM lookup and audit; also used by gth-py)
-      -> libretro core        (.so / .dylib / .dll, loaded at runtime)
+```mermaid
+flowchart TD
+    py["Python (gtharness: env, CLI)"] --> native["gtharness._native (gth-py: glue)"]
+    native --> core["gth-core (host)"]
+    native -.-> config
+    core --- helpers["gth-frame, gth-record"]
+    core --- config["gth-config (game.toml, action space, ROM lookup and audit)"]
+    core --> lib["libretro core (.so / .dylib / .dll, loaded at runtime)"]
 ```
 
 A recording (`gth-record`) borrows the env's core for each step while recording; a replay
@@ -162,6 +165,51 @@ A process loads at most one libretro core, and a second load is an error:
   reaches only the parent, which kills its calls (`kill_all`, or closing them), and each child
   kills its own group when its parent dies (SIGHUP, SIGTERM, SIGKILL). A call must not read
   the terminal: outside the foreground group it would stop on SIGTTIN.
+
+### Vector env
+
+`gtharness.vecenv.ProcessVecEnv` runs N environments for one learner (decision P5,
+docs/performance.md), each in a spawned process of its own (`Isolated`, so they die with the
+parent), behind gymnasium's `VectorEnv` API: batched observations, `reset_mask`, the three
+autoreset modes (a required argument), `call`/`get_attr`/`set_attr`.
+
+```mermaid
+sequenceDiagram
+    participant L as Learner (parent)
+    participant M as Shared memory
+    participant W as Process i (RetroEnv)
+    L->>M: actions[i]
+    L->>W: b"s" (pipe)
+    W->>M: read actions[i]
+    W->>W: env.step
+    W->>M: obs[i], reward, flags, episode_frame, credit, ram[i]
+    W->>L: b"" or pickled extra infos (pipe)
+    L->>M: read the batch (copied unless copy=False)
+```
+
+The parent creates one block (`multiprocessing.shared_memory`) laid out from the first
+environment's spaces and the union of the environments' RAM variables, and unlinks it on
+close; the processes attach to it by name. A step costs a one-byte command and an empty
+reply per process: an info key beyond `episode_frame`, `credit` and `ram` (a wrapper's, a
+final observation's) is pickled into the reply and merged with gymnasium's `_add_info`.
+Anything that stops the parent mid-exchange (a process that raises or dies, a timeout, a
+`KeyboardInterrupt`) closes the vector env, so a reply can't be left in a pipe to be read as
+the next step's, and the exception is raised in the parent (`ProcessDied` for a crash).
+While waiting, the processes (for a command) and the parent (for replies) busy-wait up to
+`spin_wait` seconds, a required argument, before they sleep: on Apple silicon a process
+that sleeps between steps wakes on an efficiency core and steps about half as fast, but
+busy-waiting processes that outnumber the performance cores take the CPUs the stepping
+ones need, so it pays only for a vector env small enough to fit on them
+(docs/performance.md, "Vector env"). Every environment needs the same `Box` observation
+space and `Discrete` action space (flat actions); they may be different games, and a RAM
+variable only some have is masked out (`infos["ram"]["_name"]`). RAM stays an info, for
+rewards and logging, never a policy input.
+
+Why not gymnasium's `AsyncVectorEnv`: with `shared_memory=True` it shares the observations,
+but still pickles every step's rewards, flags and infos; its processes are plain
+`multiprocessing` ones, which neither lead a process group (a core's helper processes
+outlive a kill) nor die with the parent; and it blocks in `recv`, so every step pays the
+efficiency-core wake-up above, with no way to busy-wait.
 
 How `gth-core` keeps that safe (`crates/gth-core/src/host.rs`, `core.rs`):
 
