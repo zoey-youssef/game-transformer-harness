@@ -100,7 +100,10 @@ class RetroEnv(gym.Env[Observation, Action]):
       shortened to end on it exactly. None: no cap (for tools and captures; evaluations
       always set one).
     - Later episodes: with ``later_episodes="reload"`` every reset starts from the same state
-      (the load state and the reset script, or the reset savestate). With ``"chain"``, a reset
+      (the load state and the reset script, or the reset savestate). After the first, a
+      reset from the load state loads the state cached near the script's end and runs the
+      script's last frames rather than the whole script, which gives the same episodes
+      (`_reload`, docs/games.md, "Reset"). With ``"chain"``, a reset
       without a seed after the env's first is the core's own soft reset (`retro_reset`) from
       wherever the last episode ended, then the reset script: what ALE v5's environments do,
       whose ``reset()`` runs ALE's ``reset_game()`` alone, so an episode can start from a
@@ -255,6 +258,15 @@ class RetroEnv(gym.Env[Observation, Action]):
         self._game_reward = reward if isinstance(reward, GameReward) else None
         self._reset_state = reset_state
         self._reset_inputs = config.reset_inputs or []
+        # The reset cache (`_reload`): the script's last settle_frames + 1 frames run live
+        # after every load, the rest only once.
+        self._script_head, self._script_tail = _split_inputs(
+            self._reset_inputs, config.settle_frames + 1
+        )
+        self._script_state: bytes | None = None
+        """The core's state after the script's head, once taken (`_reload`)."""
+        self._cache_script = bool(self._script_head)
+        """Whether `_reload` may still take or use `_script_state`."""
         self._credits = None if credits is None else int(credits)
         self._continue_inputs = config.continue_inputs
         self._continue_frames = sum(frames for _, frames in self._continue_inputs)
@@ -466,7 +478,9 @@ class RetroEnv(gym.Env[Observation, Action]):
         as `credit` gave it when it was saved: required with a state unless ``credits`` is 1
         (whose only credit is 1), since the credits left depend on it. Under
         ``later_episodes="chain"`` a reset without a seed or a state, after the first, is the
-        core's soft reset and the script instead. Then runs the no-op start (1..noop_max
+        core's soft reset and the script instead. Resets from the load state after the first
+        load the state cached near the script's end and run only its last frames, with the
+        same result (`_reload`). Then runs the no-op start (1..noop_max
         frames with no button held, none when noop_max is 0) and `frameskip` frames with no
         button held, and returns the last.
 
@@ -514,9 +528,9 @@ class RetroEnv(gym.Env[Observation, Action]):
         if chain or state is None:
             if chain:
                 self._core.soft_reset()
+                self._core.run_inputs(self._reset_inputs)
             else:
-                self._core.reset()
-            self._core.run_inputs(self._reset_inputs)
+                self._reload()
             self._episode_frames += sum(frames for _, frames in self._reset_inputs)
         else:
             self._core.unserialize(state)
@@ -636,6 +650,39 @@ class RetroEnv(gym.Env[Observation, Action]):
         self._capped_frames += frames
         return observation
 
+    def _reload(self) -> None:
+        """Returns to the load state and runs the reset script, loading the cached state after
+        the script's head instead of rerunning it where it can (the reset cache, docs/games.md,
+        "Reset").
+
+        The first reload runs the head from the load state and saves the core's state after
+        it; later ones load that state. Either way the script's tail, its last
+        ``settle_frames + 1`` frames, then runs live: the frame right after a load is the only
+        one that may depend on what the process ran before (docs/games.md, "Settle frames"),
+        so after the tail the last frame drawn, the frame before it (maxpool), the buttons
+        held and the core's state outside its savestates are what the whole script leaves.
+        No randomness is drawn either way. A core that doesn't return to its load state
+        (`resets_to_load_state` False: its soft reset may keep RAM between episodes) or
+        that can't save or load the state runs the whole script every time.
+        """
+        if self._cache_script and self._script_state is not None:
+            try:
+                self._core.unserialize(self._script_state)
+            except HarnessError:
+                self._script_state = None
+                self._cache_script = False
+        if self._script_state is None:
+            self._core.reset()
+            self._core.run_inputs(self._script_head)
+            if self._cache_script and self._core.resets_to_load_state:
+                try:
+                    self._script_state = self._core.serialize()
+                except HarnessError:
+                    self._cache_script = False
+            else:
+                self._cache_script = False
+        self._core.run_inputs(self._script_tail)
+
     def _continue(self) -> Observation:
         """Runs the continue script (marked in the recording) and returns its last frame."""
         if self._core.recording is not None:
@@ -683,6 +730,24 @@ class RetroEnv(gym.Env[Observation, Action]):
         if terms is not None:
             info["reward_terms"] = terms
         return info
+
+
+def _split_inputs(
+    inputs: list[tuple[int, int]], tail_frames: int
+) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """``inputs`` split into a head and a tail of its last ``tail_frames`` frames (all of
+    them when it has no more), a step that straddles the split cut in two."""
+    head = list(inputs)
+    tail: list[tuple[int, int]] = []
+    left = tail_frames
+    while head and left > 0:
+        buttons, frames = head.pop()
+        if frames > left:
+            head.append((buttons, frames - left))
+            frames = left
+        tail.insert(0, (buttons, frames))
+        left -= frames
+    return head, tail
 
 
 def _is_int(value: object) -> bool:

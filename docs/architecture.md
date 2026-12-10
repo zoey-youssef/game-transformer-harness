@@ -116,7 +116,8 @@ calls plus the reward call.
 
 `RetroEnv.reset(seed=...)` seeds the RNG when given a seed (without one it runs on from the
 last episode), loads the game's reset savestate, or restores the state right after loading
-and plays the game's reset script (`options["state"]` replaces both; with `later_episodes =
+and plays the game's reset script, after the first time from a state cached near its end as
+docs/games.md ("Reset") describes (`options["state"]` replaces both; with `later_episodes =
 "chain"`, an unseeded reset after the first soft-resets the core where the last episode
 ended instead of restoring, then plays the script: docs/evaluation.md), runs the no-op start
 (1..`noop_max` frames with no button held, drawn from the RNG; none at `noop_max = 0`), then

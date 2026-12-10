@@ -706,3 +706,155 @@ def test_the_cap_truncates_on_its_frame(testcore_path: Path, tmp_path: Path):
     with retro_env(testcore_path, tmp_path, obs_size=(8, 8)) as env:
         env.reset(seed=0)
         assert not any(env.step(act())[3] for _ in range(500)), "None: no cap"
+
+
+def scripted_config(settle_frames: int, wait: int = 0) -> _native.GameConfig:
+    """The test core with a reset script of ``wait`` neutral frames then nine that score 3, and
+    ``settle_frames``; with
+    settle frames, the lag option on (the frame after a load shows what the process ran
+    before it, as FBNeo's Toaplan drivers' does), which they are for: 0 says the core's
+    savestates hold everything."""
+    lag = "on" if settle_frames else "off"
+    wait_step = f"\n  {{ press = [], frames = {wait} }}," if wait else ""
+    text = f"""
+core = "gth_testcore"
+settle_frames = {settle_frames}
+orientation = 0
+content = {{ file = "none.gthc", size = 0, sha1 = "{"0" * 40}", crc32 = "00000000" }}
+buttons = {{ a = "shot", b = "bomb" }}
+episode = {{ terminate = "score >= 1000" }}
+[reset]
+script = [{wait_step}
+  {{ press = ["start"], frames = 2 }},
+  {{ press = [], frames = 3 }},
+  {{ press = ["a"], frames = 3 }},
+  {{ press = ["b"], frames = 1 }},
+]
+[ram]
+score = {{ memory = "system_ram", offset = 0, size = 4, encoding = "bcd" }}
+[core_options]
+gth_testcore_lag = "{lag}"
+"""
+    return _native.GameConfig.parse(text, "scripted config")
+
+
+def fixed_actions(steps: int) -> list[dict[str, Any]]:
+    """A fixed mix of directions and buttons."""
+    actions = []
+    for i in range(steps):
+        h = (i * 2_654_435_761) >> 16
+        actions.append(act(h % 9, (h >> 4) & 1, (h >> 5) & 1))
+    return actions
+
+
+def play_episodes(env: RetroEnv, episodes: int, steps: int) -> list[Any]:
+    """Every observation, reward, end flag, info and the whole RAM of ``episodes`` episodes
+    of the same fixed actions, the first reset seeded."""
+    seen: list[Any] = []
+    for episode in range(episodes):
+        obs, info = env.reset(seed=7 if episode == 0 else None)
+        seen.append((obs.tobytes(), info, ram(env)))
+        for action in fixed_actions(steps):
+            obs, reward, terminated, truncated, info = env.step(action)
+            seen.append((obs.tobytes(), reward, terminated, truncated, info, ram(env)))
+    return seen
+
+
+@pytest.mark.parametrize("settle_frames", [0, 1, 2])
+@pytest.mark.parametrize(
+    "options",
+    [
+        # The first observation is the frame after the script's last, pooled with it.
+        {"frameskip": 1, "maxpool": True},
+        {"frameskip": 2, "sticky_prob": 0.25, "noop_max": 5, "max_episode_frames": 60},
+    ],
+    ids=["maxpool", "sticky"],
+)
+def test_cached_resets_play_as_the_script_does(
+    testcore_path: Path, tmp_path: Path, settle_frames: int, options: dict[str, Any]
+):
+    """A reset that loads the state cached after the script's head (RetroEnv._reload) gives
+    the same episodes as one that runs the whole script: every observation, reward, info and
+    the RAM, over episodes after the first."""
+    game = scripted_config(settle_frames)
+    played = {}
+    for cache in (False, True):
+        with retro_env(testcore_path, tmp_path, game, obs_size=(HEIGHT, WIDTH), **options) as env:
+            env._cache_script = cache
+            played[cache] = play_episodes(env, episodes=3, steps=40)
+            assert (env._script_state is not None) is cache
+    assert played[True] == played[False]
+
+
+def background_red(obs: np.ndarray) -> int:
+    """The background's red: with the lag option, the frame before's number, low 7 bits."""
+    return int(obs[100, 0, 0])
+
+
+@pytest.mark.parametrize("settle_frames", [1, 2])
+def test_the_tail_covers_the_inexact_frame_after_a_load(
+    testcore_path: Path, tmp_path: Path, settle_frames: int
+):
+    """The tail covers the inexact frame after a load: under the lag option the first frame
+    after a settled load draws the last settle frame's number as red instead of the frame
+    before's, and at frameskip 1 with maxpool the first observation pools the script's last
+    frame, so that frame must not be the first after the load. In a 128-frame script the
+    last settle frame is frame 128, whose number wraps the lag's 7 bits to 0: an inexact
+    last frame would draw red 0 where the live script draws 127, and the frame after it
+    draws 0 either way, so the pooled first observation shows 127 only when the script's
+    last frame is exact. Catches a tail of settle_frames frames at settle_frames 1 (the
+    FBNeo games' value) and a tail of one frame at 1 and 2; at 2 a tail of two frames is
+    already exact, since only the first frame after a load can differ."""
+    game = scripted_config(settle_frames, wait=128 - 9)
+    reds = {}
+    for cache in (False, True):
+        with retro_env(
+            testcore_path, tmp_path, game, obs_size=(HEIGHT, WIDTH), maxpool=True
+        ) as env:
+            env._cache_script = cache
+            reds[cache] = []
+            for _ in range(3):
+                obs, info = env.reset()
+                assert info["episode_frame"] == 128 + 1
+                reds[cache].append(background_red(obs))
+                env.step(act(RIGHT, shot=1))
+    assert reds[True] == reds[False] == [127] * 3
+
+
+@pytest.mark.parametrize("settle_frames", [0, 1])
+def test_cached_resets_skip_the_script_s_head(
+    testcore_path: Path, tmp_path: Path, settle_frames: int
+):
+    """The first reset runs the whole script; later ones load the cached state and run only
+    the script's last settle_frames + 1 frames, but still count the whole script in
+    ``info["episode_frame"]``."""
+    tail = settle_frames + 1
+    with retro_env(testcore_path, tmp_path, scripted_config(settle_frames)) as env:
+        core = env._core
+        before = core.frames_run
+        assert env.reset(seed=0)[1]["episode_frame"] == 9 + 1
+        assert core.frames_run - before == 9 + 1, "the script and the observation's frame"
+        for _ in range(3):
+            env.step(act(shot=1))
+        for seed in (None, 3):
+            before = core.frames_run
+            _, info = env.reset(seed=seed)
+            assert core.frames_run - before == tail + 1, "the tail and the observation's frame"
+            assert info["episode_frame"] == 9 + 1
+            assert info["ram"] == {"score": 3}
+
+
+def test_short_scripts_and_chains_run_the_whole_script(testcore_path: Path, tmp_path: Path):
+    """A script no longer than its tail caches nothing, and a chained reset runs the whole
+    script after its soft reset."""
+    with retro_env(testcore_path, tmp_path) as env:
+        for _ in range(2):
+            before = env._core.frames_run
+            env.reset()
+            assert env._core.frames_run - before == 1 + 1, "the one-frame script"
+        assert env._script_state is None
+    with retro_env(testcore_path, tmp_path, scripted_config(0), later_episodes="chain") as env:
+        for _ in range(3):
+            before = env._core.frames_run
+            env.reset()
+            assert env._core.frames_run - before == 9 + 1

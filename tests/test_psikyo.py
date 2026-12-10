@@ -32,6 +32,7 @@ loses every ship, and their searches still narrow to the config's addresses.
 Skips without the ROM or the pinned core, as on CI (docs/testing.md); an FBNeo build without
 the fork's commits isn't the pinned one, so it skips too."""
 
+import hashlib
 import itertools
 import random
 import tomllib
@@ -738,30 +739,35 @@ def test_position_search_scripts_keep_the_configs_word(game_id, axis, rom, core)
     assert len({offset for offset, view in words if view == "le2" and offset % 2 == 0}) <= 6, words
 
 
-def _gunbird_env(rom, core, credits, record=None):
+def _gunbird_env(rom, core, credits, record=None, **overrides):
+    """Gunbird on the pinned core, at the RAM tests' settings unless ``overrides`` (RetroEnv
+    arguments) say otherwise."""
     content = rom("gunbird")
     core_path = core("gunbird")
     config = _native.GameConfig.load(GAMES_DIR / "gunbird" / "game.toml")
-    env = RetroEnv(
-        config,
-        core_path=core_path,
-        content_path=content,
-        system_dir=core_path.parent.parent / "system",
-        frameskip=RAM_FRAMESKIP,
-        obs_size=(16, 16),
-        action_format="flat",
-        reward=GameReward(config),
-        reset_state=None,
-        sticky_prob=0.0,
-        max_episode_frames=None,
-        credits=credits,
-        noop_max=0,
-        later_episodes="reload",
-        maxpool=False,
-        grayscale=False,
-        record=record,
-        game_id="gunbird",
+    options = (
+        dict(
+            core_path=core_path,
+            content_path=content,
+            system_dir=core_path.parent.parent / "system",
+            frameskip=RAM_FRAMESKIP,
+            obs_size=(16, 16),
+            action_format="flat",
+            reward=GameReward(config),
+            reset_state=None,
+            sticky_prob=0.0,
+            max_episode_frames=None,
+            credits=credits,
+            noop_max=0,
+            later_episodes="reload",
+            maxpool=False,
+            grayscale=False,
+            record=record,
+            game_id="gunbird",
+        )
+        | overrides
     )
+    env = RetroEnv(config, **options)
     return env, content, core_path
 
 
@@ -959,5 +965,72 @@ def test_gunbird_s_ram_through_a_whole_game(rom, core):
         # The most points one step scores at the pin, so the score weight (0.00001) keeps a
         # step's score term at 0.05 at most, small next to a stage or a ship (game.toml).
         assert most_points == 5000, most_points
+    finally:
+        env.close()
+
+
+GUNBIRD_SCRIPT_FRAMES = 889
+RETRO_MEMORY_SYSTEM_RAM = 2
+
+
+def _gunbird_episodes(rom, core, cache: bool, options: dict) -> list:
+    """Three episodes of the same fixed actions on Gunbird, the first reset seeded: each
+    observation's hash, each reward, end flags, info and the whole RAM; with ``cache`` False
+    every reset runs the whole script (RetroEnv._reload)."""
+    env, _, _ = _gunbird_env(rom, core, credits=1, obs_size=OBS, **options)
+    try:
+        env._cache_script = cache
+        actions = random.Random(5).choices(range(env.config.n_actions), k=150)
+        seen = []
+        for episode in range(3):
+            obs, info = env.reset(seed=11 if episode == 0 else None)
+            seen.append(
+                (hashlib.sha256(obs).hexdigest(), info, env.memory(RETRO_MEMORY_SYSTEM_RAM))
+            )
+            for action in actions:
+                obs, *rest = env.step(action)
+                seen.append(
+                    (hashlib.sha256(obs).hexdigest(), *rest, env.memory(RETRO_MEMORY_SYSTEM_RAM))
+                )
+        assert (env._script_state is not None) is cache
+        return seen
+    finally:
+        env.close()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        # The first observation is the frame after the script's last, pooled with it.
+        {"frameskip": 1, "maxpool": True, "sticky_prob": 0.0, "noop_max": 0},
+        {"frameskip": 4, "maxpool": False, "sticky_prob": 0.25, "noop_max": 30},
+    ],
+    ids=["maxpool", "sticky"],
+)
+def test_gunbird_s_cached_resets_play_as_its_script_does(rom, core, options):
+    """Resets after the first load the state cached after Gunbird's reset script's head and
+    run only its tail (docs/games.md, "Reset"): every observation, reward, info and the RAM of
+    later episodes are the ones running the whole script gives."""
+    options = {**options, "max_episode_frames": 400}
+    assert _gunbird_episodes(rom, core, True, options) == _gunbird_episodes(
+        rom, core, False, options
+    )
+
+
+def test_gunbird_s_later_resets_skip_the_script(rom, core):
+    """The first reset runs the 889-frame script; later ones run its last two frames (settle
+    frames + 1) after loading the cached state, and still count the whole script."""
+    env, _, _ = _gunbird_env(rom, core, credits=1)
+    try:
+        core_ = env._core
+        assert env.config.settle_frames == 1
+        assert sum(frames for _, frames in env.config.reset_inputs) == GUNBIRD_SCRIPT_FRAMES
+        for tail in (GUNBIRD_SCRIPT_FRAMES, 2, 2):
+            before = core_.frames_run
+            _, info = env.reset()
+            assert core_.frames_run - before == tail + RAM_FRAMESKIP
+            assert info["episode_frame"] == GUNBIRD_SCRIPT_FRAMES + RAM_FRAMESKIP
+            for _ in range(20):
+                env.step(0)
     finally:
         env.close()

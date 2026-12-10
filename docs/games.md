@@ -354,6 +354,23 @@ A savestate only fits the core build that made it, so record it again, with its 
 when the core in `cores.lock` changes. Either way the environment then runs `frameskip`
 no-op frames for the first observation.
 
+`RetroEnv` plays a script in full only on its first reset from the load state. It saves the
+core's state there `settle_frames + 1` frames before the script's end (after the script's
+*head*), and every later reset from the load state (`later_episodes = "reload"`, and seeded
+resets under `"chain"`) loads that state and runs only the script's *tail*, those last
+frames, live: an 889-frame script (`gunbird`) then costs 2 frames and a load, 38 times as
+many resets per second on the Mac (370 to 9.7 ms per reset, no-op starts included). The tail
+is there because the frame right after a load is the only one that may differ from the run
+that saved the state ("Settle frames"): after it the last frame drawn, the frame before it
+(for `maxpool`), the buttons last held and the core's state outside its savestates are the
+ones the whole script leaves, so episodes are the same as without the cache, and
+`info["episode_frame"]` still counts the whole script. A core that doesn't
+return to its load state (`resets_to_load_state`) or can't save or load the state, and a
+script no longer than its tail, run the whole script every time. `tests/test_env.py` (test
+core) and `tests/test_psikyo.py` (Gunbird's ROM) check the cached episodes against full
+scripts, and the test core's lag option checks that the tail is long enough to make the
+frame after the load an exact one.
+
 ### RAM variables
 
 ```toml
