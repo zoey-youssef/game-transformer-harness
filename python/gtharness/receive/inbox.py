@@ -59,11 +59,14 @@ class Receiver:
     ``keys/<key>.json``; names pass :func:`check_file_name` and :func:`check_dir_name`;
     ``game_id`` (from the uploaded ``meta.toml``) must be one of ``game_ids``, compared as a
     string. The uploaded ``game.toml`` is client data too, and it names files (content,
-    parents, BIOS) and a core: **nothing in it is ever used.** It is only compared, byte
-    for byte, with the canonical form (``GameConfig.to_toml()``, what a recorder writes) of
-    this checkout's ``games/<game_id>/game.toml``; a replay takes the content, parent and
-    BIOS names from the checkout's file and the core from ``lock``, and a recording whose
-    ``game.toml`` differs is never replayed (``unverifiable``). Every destination is
+    parents, BIOS) and a core: a replay takes the content, BIOS and core from this machine
+    (the checkout's ``games/<game_id>/game.toml`` and ``lock``), and a recording whose
+    ``game.toml`` doesn't match the checkout's (:func:`game_config_matches`: equal in every
+    field but the RAM-derived ``ram``, ``reward`` and ``episode``) is never replayed
+    (``unverifiable``). What the replay reads of the uploaded file itself (the recording's
+    settle frames, core options, content parents and RAM variables, gth-record's
+    ``Recording``) is therefore the checkout's, except the RAM variables, which only read
+    the core's memory, bounds-checked. Every destination is
     resolved and checked to lie under ``inbox`` before a write, and an existing destination
     is never overwritten.
 
@@ -203,17 +206,19 @@ class Receiver:
             game_config_matches=matches,
         )
 
-    def _game_config_matches(self, game_id: str, uploaded: Path) -> bool:
-        """Whether the ``game.toml`` at ``uploaded`` is the canonical form of this checkout's
-        ``games/<game_id>/game.toml`` (what a recorder writes as a recording's
+    def _compare_game_config(self, game_id: str, uploaded: Path) -> tuple[bool, bool]:
+        """Whether the ``game.toml`` at ``uploaded`` matches this checkout's
+        ``games/<game_id>/game.toml`` (:func:`game_config_matches`), and whether it is
+        identical to its canonical form (what a recorder writes as a recording's
         ``game.toml``). Loaded afresh each time, so a checkout updated while the receiver
         runs counts at once."""
         try:
             path = self.games_dir / game_id / "game.toml"
-            checkout = _native.GameConfig.load(path).to_toml().encode()
-        except HarnessError:
-            return False
-        return uploaded.read_bytes() == checkout
+            checkout = _native.GameConfig.load(path).to_toml()
+            data = uploaded.read_bytes()
+        except (HarnessError, OSError):
+            return False, False
+        return game_config_matches(data, checkout), data == checkout.encode()
 
     # The three requests.
 
@@ -333,7 +338,7 @@ class Receiver:
                 check_recording(staging)
             except HarnessError as error:
                 raise Refused(422, "bad-recording", _without_path(error, staging)) from None
-            matches = self._game_config_matches(game_id, staging / _native.GAME_TOML)
+            matches, identical = self._compare_game_config(game_id, staging / _native.GAME_TOML)
             # 5 and 6. The name is free, and every destination lies under the inbox.
             destinations = [
                 self._received(manifest.dir_name),
@@ -350,6 +355,7 @@ class Receiver:
                 "dir_name": manifest.dir_name,
                 "game_id": game_id,
                 "game_config_matches": matches,
+                "game_config_identical": identical,
                 "files": dict(manifest.files),
                 "committed_unix": time.time(),
                 "outcome": None,
@@ -363,9 +369,9 @@ class Receiver:
         """Replays ``received/<dir_name>`` and files it by the outcome: ``verified/<game_id>/``
         with no desync, ``desynced/`` with its first bad frame, or left in ``received/`` as
         ``unverifiable`` with the reason (no ROM, BIOS or pinned core here, or a
-        ``game.toml`` that differs from this checkout's). Each outcome is appended to
-        ``receipts.jsonl``. The replay runs in a spawned process (one core per process)
-        outside the lock."""
+        ``game.toml`` that doesn't match this checkout's, :func:`game_config_matches`).
+        Each outcome is appended to ``receipts.jsonl``. The replay runs in a spawned process
+        (one core per process) outside the lock."""
         check_dir_name(dir_name)
         with self._mutex:
             found = self._key_of(dir_name)
@@ -377,9 +383,13 @@ class Receiver:
                 return self._report(key, record)
             # Compared again: the checkout (or the app) may have been updated since.
             uploaded = self._received(dir_name) / _native.GAME_TOML
-            matches = uploaded.is_file() and self._game_config_matches(record["game_id"], uploaded)
-            if matches != record["game_config_matches"]:
+            matches, identical = self._compare_game_config(record["game_id"], uploaded)
+            if (matches, identical) != (
+                record["game_config_matches"],
+                record.get("game_config_identical"),
+            ):
                 record["game_config_matches"] = matches
+                record["game_config_identical"] = identical
                 self._write_record(key, record)
             self._verifying = key
         try:
@@ -393,7 +403,13 @@ class Receiver:
             self._write_record(key, record)
             self._finish(key, record)
             receipt = {"time_unix": time.time(), "key": key} | {
-                name: record[name] for name in ("dir_name", "game_id", "game_config_matches")
+                name: record.get(name)
+                for name in (
+                    "dir_name",
+                    "game_id",
+                    "game_config_matches",
+                    "game_config_identical",
+                )
             }
             with open(self.inbox / "receipts.jsonl", "a", encoding="utf-8") as receipts:
                 receipts.write(json.dumps(receipt | outcome) + "\n")
@@ -412,7 +428,8 @@ class Receiver:
             return unverifiable(f"received/{dir_name} is missing")
         if not record["game_config_matches"]:
             return unverifiable(
-                "its game.toml differs from this checkout's: update the app or the checkout"
+                "its game.toml differs from this checkout's in what the replay depends on "
+                "(anything but ram, reward and episode): update the app or the checkout"
             )
         try:
             config = _native.GameConfig.load(self.games_dir / game_id / "game.toml")
@@ -466,6 +483,57 @@ class Receiver:
                 if status in (None, Status.UNVERIFIABLE):
                     names.append(record["dir_name"])
         return names
+
+
+GAME_CONFIG_COMPARED = frozenset(
+    {
+        "core",
+        "settle_frames",
+        "content",
+        "bios",
+        "core_options",
+        "buttons",
+        "reset",
+        "orientation",
+        "crop",
+        "sprite_hw",
+        "atari_minimal_actions",
+    }
+)
+"""The top-level ``game.toml`` fields (gth-config's ``GameConfig``) that must be equal for an
+uploaded recording to be replayed (docs/upload.md, "Statuses"). The first five are what the
+replay loads the core with (the core, its settle frames and options, the content and its
+parents, the BIOS). The rest aren't read by the receiver's replay, which feeds the recorded
+inputs to the core from the start state, but they define the game's action space, start and
+observations: a difference there is another game definition, not a tuned rule, so it stays a
+mismatch. Every field is in this set or :data:`GAME_CONFIG_IGNORED` (a test parses
+``GameConfig`` to check), so a new field needs a decision."""
+
+GAME_CONFIG_IGNORED = frozenset({"ram", "reward", "episode"})
+"""The top-level ``game.toml`` fields that may differ: rules computed from RAM after the fact
+(variables, reward weights, the terminate condition and continue script), which change as a
+game's rules are tuned. The replay drives the core only with the recorded inputs (a continue
+script's frames are in ``inputs.bin``) and decodes the checks' RAM variables with the
+recording's own ``ram``, which its ``checks.bin`` was written with, so none of them changes
+what the replay does or whether it desyncs."""
+
+
+def game_config_matches(uploaded: bytes, checkout: str) -> bool:
+    """Whether an uploaded ``game.toml`` (``uploaded``, client data under the file's size cap)
+    matches ``checkout`` (the checkout's ``game.toml`` text): both parse as a ``GameConfig``
+    and their canonical forms agree in every field but :data:`GAME_CONFIG_IGNORED`. Parsing
+    is all that is done with ``uploaded``; any error is a mismatch."""
+    try:
+        theirs = _native.GameConfig.parse(uploaded.decode("utf-8"), _native.GAME_TOML)
+        ours = _native.GameConfig.parse(checkout, "the checkout's game.toml")
+    except (UnicodeDecodeError, HarnessError):
+        return False
+
+    def compared(config: _native.GameConfig) -> dict[str, Any]:
+        fields = tomllib.loads(config.to_toml())
+        return {name: value for name, value in fields.items() if name not in GAME_CONFIG_IGNORED}
+
+    return compared(theirs) == compared(ours)
 
 
 def _check_meta(meta_bytes: bytes, game_ids: frozenset[str]) -> str:

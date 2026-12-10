@@ -84,6 +84,7 @@ def test_an_upload_resumes_commits_and_verifies_across_restarts(setup: Setup):
     receipts = (setup.inbox / "receipts.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["status"] for line in receipts] == ["verified"]
     assert json.loads(receipts[0])["key"] == key
+    assert json.loads(receipts[0])["game_config_identical"] is True
 
     receiver = setup.receiver()
     assert receiver.status(key) == verified
@@ -186,9 +187,9 @@ def test_a_recording_without_what_it_needs_is_unverifiable(setup: Setup, tmp_pat
     assert reason and "isn't the build cores.lock pins" in reason
 
 
-def test_an_uploaded_game_toml_is_never_used(setup: Setup, tmp_path: Path):
-    """A game.toml that differs from the checkout's, even one naming a core or files outside
-    any directory, is stored and never replayed."""
+def test_an_uploaded_game_toml_that_doesnt_match_is_never_replayed(setup: Setup, tmp_path: Path):
+    """A game.toml that differs from the checkout's in a compared field, even one naming a
+    core or files outside any directory, is stored and never replayed."""
     source = setup.recordings[0].path
     receiver = setup.receiver()
 
@@ -215,7 +216,8 @@ def test_an_uploaded_game_toml_is_never_used(setup: Setup, tmp_path: Path):
         unverifiable = receiver.verify(dir_name)
         assert unverifiable.status is Status.UNVERIFIABLE
         assert unverifiable.reason == (
-            "its game.toml differs from this checkout's: update the app or the checkout"
+            "its game.toml differs from this checkout's in what the replay depends on "
+            "(anything but ram, reward and episode): update the app or the checkout"
         )
         assert unverifiable.game_config_matches is False
 
@@ -238,6 +240,40 @@ def test_an_updated_checkout_game_toml_counts_at_the_next_verify(setup: Setup):
         Status.VERIFIED, game_config_matches=True
     )
     assert receiver.status(key).game_config_matches is True
+
+
+def test_a_checkout_with_other_ram_rules_still_verifies(setup: Setup):
+    """The rules computed from RAM (ram, reward, episode) may differ between the app's
+    game.toml and the checkout's: the replay checks the recording's own RAM variables, so it
+    verifies, and the record and receipt say the files weren't identical."""
+    recording = setup.recordings[0].path
+    checkout = setup.games / "testcore" / "game.toml"
+    text = checkout.read_text(encoding="utf-8")
+    for old, new in [
+        (
+            "[ram.prng_swapped]",
+            '[ram.lives]\naddress = 8\nsize = 1\nencoding = "le"\n\n[ram.prng_swapped]',
+        ),
+        ('terminate = "score >= 20 && prng != 0"', 'terminate = "lives == 0"'),
+        ("score = 0.5", "score = 1.0"),
+        (
+            "{ press = [], frames = 1 },\n]\n\n[reward]",
+            "{ press = [], frames = 9 },\n]\n\n[reward]",
+        ),
+    ]:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    checkout.write_text(text, encoding="utf-8")
+    receiver = setup.receiver()
+    key, report = upload(receiver, recording)
+    assert report == StatusReport(Status.STORED, game_config_matches=True)
+    assert receiver.verify(recording.name) == StatusReport(
+        Status.VERIFIED, game_config_matches=True
+    )
+    record = json.loads((setup.inbox / "keys" / f"{key}.json").read_text(encoding="utf-8"))
+    assert (record["game_config_matches"], record["game_config_identical"]) == (True, False)
+    receipt = json.loads((setup.inbox / "receipts.jsonl").read_text(encoding="utf-8"))
+    assert (receipt["game_config_matches"], receipt["game_config_identical"]) == (True, False)
 
 
 def test_a_replay_that_runs_over_its_time_is_stopped(setup: Setup, monkeypatch):

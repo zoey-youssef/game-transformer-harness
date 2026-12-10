@@ -28,12 +28,15 @@ The receiver takes files from the network and then runs an emulator on them, so:
 - **Nothing from the client names a path or a core.** The key, the file names and the
   directory name are checked against fixed patterns, and the game must be one the repo has.
   The uploaded `game.toml` is client data like the rest, and it names files (content,
-  parents, BIOS) and a core, so nothing in it is ever used: it is only compared, byte for
-  byte, with the canonical form (`GameConfig.to_toml()`, what a recorder writes) of the
-  checkout's `games/<id>/game.toml`. A replay takes those names from the
-  checkout's file and the core from `cores.lock`; a recording whose `game.toml` differs is
-  stored but never replayed (`unverifiable`). Every destination is resolved and checked to
-  lie under the inbox, and nothing is ever overwritten.
+  parents, BIOS) and a core. It is parsed (under the file's size cap, as the commit's checks
+  already do; any error is a mismatch) and compared, field by field, with the checkout's
+  `games/<id>/game.toml` (`game_config_matches`, under Statuses): a recording that doesn't
+  match is stored but never replayed (`unverifiable`). A replay takes the content and BIOS
+  from this machine as the checkout's file names them, and the core from `cores.lock`. What
+  the replay reads of the recording's own `game.toml` (settle frames, core options, the
+  content's parents, RAM variables) is then the checkout's, except the RAM variables, which
+  may differ and only read the core's memory, bounds-checked. Every destination is resolved
+  and checked to lie under the inbox, and nothing is ever overwritten.
 - **Sizes are capped** before a byte is read: a request with a body must give its
   `Content-Length` (chunked bodies are refused), which is checked against the file's cap
   (`MAX_FILE_BYTES`) or the commit's (`MAX_COMMIT_BYTES`), and no more than that is read.
@@ -124,10 +127,27 @@ recording opens with every check of docs/recording-format.md and its decompressi
 | `desynced` | The replay differed at `frame` | keeps its copy; shows the detail |
 | `unverifiable` | Couldn't be replayed here (`reason`) | keeps its copy; shows the reason |
 
-`game_config_matches` (from commit on) says whether the uploaded `game.toml` is identical to
-the canonical form of the repo's `games/<id>/game.toml`, compared again at each verify.
-`false` means the app's bundled game list and the Mac's checkout differ: the recording is
-stored and reported `unverifiable` until they agree (security model above). Recordings are
+`game_config_matches` (from commit on) says whether the uploaded `game.toml` matches the
+repo's `games/<id>/game.toml`, compared again at each verify: both parse, and every
+top-level field is equal except `ram`, `reward` and `episode`. Those are rules computed from
+RAM after the fact, tuned as a game is worked on; the replay drives the core with the
+recorded inputs alone (a continue script's frames are in `inputs.bin`) and checks the RAM
+variables the recording was made with, so they can't change its outcome. Every other field
+must be equal: the core, `settle_frames`, `core_options`, content and BIOS, which the replay
+loads the core with, and the buttons, reset, orientation, crop, `sprite_hw` and Atari
+action set, which the replay doesn't read but which define the game a recording is of. The
+two lists are `GAME_CONFIG_COMPARED` and `GAME_CONFIG_IGNORED` in
+`python/gtharness/receive/inbox.py`; a test fails when a `GameConfig` field is in neither.
+`false` means the app's bundled game list and the Mac's checkout differ in one of the
+compared fields: the recording is stored and reported `unverifiable` until they agree
+(security model above). The key's record and each receipt also keep
+`game_config_identical`, whether the file is byte for byte the canonical form
+(`GameConfig.to_toml()`, what a recorder writes) of the checkout's, so drift in the ignored
+fields stays visible; the phone isn't sent it. Matching is about replay only: a verified
+recording keeps its own `game.toml`, and `gth export-shards` labels it from that (its RAM
+variables, continue-script frames), not from the checkout's. A recording made before a game
+had today's RAM rules gives shards without the newer RAM columns, so reward and score code
+that needs them skips or refuses it; `game_config_identical: false` flags such recordings. Recordings are
 replayed one at a time, oldest commit first, each in a process of its own that is stopped
 (`unverifiable`) if it runs past a minute plus ten seconds per minute of game time. That
 allows replay at 6x realtime; the slowest game measured, `ddp3` on the pinned FBNeo,
@@ -253,7 +273,7 @@ Under `--inbox`:
 |---|---|
 | `.staging/<key>/<name>` | an upload in progress |
 | `.staging/.partial/` | PUT bodies being received, renamed into place once whole and checked |
-| `keys/<key>.json` | the key's record, written at commit before the files move: `dir_name`, `game_id`, `game_config_matches`, the manifest's `files`, the commit time, then the outcome |
+| `keys/<key>.json` | the key's record, written at commit before the files move: `dir_name`, `game_id`, `game_config_matches`, `game_config_identical`, the manifest's `files`, the commit time, then the outcome |
 | `received/<dir_name>/` | committed, waiting for or in its verify, and `unverifiable` ones |
 | `verified/<game_id>/<dir_name>/` | replayed with no desync: what `gth export-shards` reads |
 | `desynced/<dir_name>/` | kept for the investigation; the frame and detail are in its record and receipt |
@@ -273,7 +293,7 @@ A verify replays the recording in a spawned process (one core per process), with
 - the BIOS from `<data dir>/system/`.
 
 Each comes from this machine, never from the upload. When one is missing, or the uploaded
-`game.toml` differs, the outcome is `unverifiable` with the reason, and the recording stays
+`game.toml` doesn't match, the outcome is `unverifiable` with the reason, and the recording stays
 in `received/` to be tried again at the next start.
 
 ## Running the receiver

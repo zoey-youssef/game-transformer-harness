@@ -229,6 +229,10 @@ change (docs/recording-format.md, "Versioning").
 | `atari_minimal_actions` | no | An Atari game's minimal action set: the ALE action numbers (0-17, docs/actions.md "Atari"), ascending, that ALE's `getMinimalActionSet` gives for the ROM. A protocol's `action_set = "atari_minimal"` needs it (docs/evaluation.md). Omitted: not an Atari game. |
 | `[core_options]` | no | `key = "value"` core options (`SET_VARIABLES` keys). Others keep the core's defaults. |
 
+A new top-level field also needs a decision in `gth receive`: whether a phone recording made
+with another value can still be replayed (`GAME_CONFIG_COMPARED` or `GAME_CONFIG_IGNORED`,
+docs/upload.md "Statuses"); `tests/receive/test_game_config.py` fails until it is in one.
+
 ### Settle frames
 
 Some cores keep state they derive while running outside their savestates, so the first frame
