@@ -48,18 +48,49 @@ table and RAM variable key (the other forms of `reset` and `content`, a savestat
      clear), from the end of the reset script on, where a BCD variable must already hold
      valid digits. Pin those checks in a ROM test (docs/testing.md, "ROM tests"), which
      skips on CI. Finding the addresses in the first place is RAM search (below).
-6. **Evidence**: commit each variable's search script in `games/<id>/searches/<variable>.toml`,
+6. **Life-loss detection** (required, like the `[reward]` table): `lives`, `playing` and
+   `game_over`, plus `stage`, `cleared` and an `[episode] continue` script where the game has
+   them (below, "RAM variables" and "Episode"). The players' rewinds, the reward's
+   `life_loss` and the ROM sweep all count deaths by the drop-of-one rule (below,
+   "RAM variables"), so check it on the real game, from the reset through GAME OVER:
+   - every ship lost takes `lives` down by exactly one, or `game_over` from 0 to 1, and is
+     counted once: where `lives` counts the ship in play (Zanac, the Psikyo games),
+     `game_over` turns 1 on the step `lives` reaches 0; where it counts the spares
+     (Gunhed), `game_over` alone counts the last ship;
+   - nothing else counts: `playing` is 1 whenever the ship can die (under a stage banner
+     too: Zanac's ship dies under "AREA n") and 0 at power-on, on the first title and in the
+     attract demo, so a demo's deaths and power-on RAM don't count; a continue refilling
+     `lives`, a stage clear and the ending don't either (check `terminate` across a stage
+     clear: "Example: Gunhed").
+
+   A variable the game can't give (Zanac's `cleared`: no scripted run reaches its ending) is
+   left out with the reason in the README; the rest are not optional. The exception is the
+   Atari games on the ALE core (below, "Atari (ALE core)"): `lives`, `game_over` and the
+   score come from ALE itself and the episode starts in play at ALE's reset (no power-on
+   RAM, no attract demo), so they take exactly `score`, `lives` and `game_over`
+   (`tests/test_ale.py` pins that) and neither the extra variables nor a `[reward]` table
+   (step 8).
+7. **Evidence**: commit each variable's search script in `games/<id>/searches/<variable>.toml`,
    and write `games/<id>/README.md`: where each part of the config came from (buttons, reset,
    each address and its source, what its values mean), scoring notes, and how to make any
    savestate a script needs (savestates are never committed: `*.state` is git-ignored).
-7. **Reward**: a `[reward]` table (below, "Reward"): `GameReward` refuses a game without one.
-8. **Test**: `tests/test_<id>.py`, ROM tests taking the `rom` and `core` fixtures, so they skip
-   with a reason without the ROM or the pinned core (docs/testing.md, "ROM tests"): a scripted
-   session from the reset, recorded, that checks with `assert_ram` that the score rises, the
-   lives fall and the episode ends where it should, then replays the recording to the end
-   (a desync raises); and one test per search script that it still narrows to the config's
-   address.
-9. **Sweep**: record the game's numbers in the ROM sweep (`--record --game <id>`,
+8. **Reward**: a `[reward]` table (below, "Reward"): `GameReward` refuses a game without one.
+   Atari games are exempt (step 6): their reward is the score, ALE's own.
+9. **Test**: `tests/test_<id>.py`, ROM tests taking the `rom` and `core` fixtures, so they skip
+   with a reason without the ROM or the pinned core (docs/testing.md, "ROM tests"):
+   - a scripted session from the reset, recorded, that checks with `assert_ram` that the
+     score rises, the lives fall and the episode ends where it should, then replays the
+     recording to the end (a desync raises);
+   - the life-loss rule on that session with the `[reward]` table: the steps where ships
+     are lost, pinned (Zanac's `[(52, 2, 0), (215, 1, 0), (283, 0, 1)]`: step, `lives`,
+     `game_over`), `life_loss` 1 on exactly those steps and the GAME OVER step counted once;
+   - frame by frame from power-on with no input, through the attract demo: no loss counted
+     while `playing` is 0, and `playing` turning 1 where the reset script starts the game
+     (Gunhed's `test_the_attract_demo_is_not_play`);
+   - a continue (its step, `lives` refilled, no extra loss) and a stage clear (`stage_clear`
+     once, the episode going on), where the game has them;
+   - one test per search script that it still narrows to the config's address.
+10. **Sweep**: record the game's numbers in the ROM sweep (`--record --game <id>`,
    docs/testing.md, "ROM sweep"), which checks the rewind rules on its RAM variables and its
    shown picture (`orientation`, `crop`) from then on. A warning it gives is a rule gap: fix
    the config, or pin the warning in `known_warnings` with the reason and raise it as a bug.
@@ -227,7 +258,7 @@ change (docs/recording-format.md, "Versioning").
 | `[reset]` | yes | How an episode starts (below). |
 | `[ram.<name>]` | no | Named RAM variables (below). |
 | `[episode]` | yes | `terminate`: when an episode ends; `continue`: the inputs that spend another credit there (below). |
-| `[reward]` | no | The weight of each reward term (below, "Reward"). Omitted: no config reward for the game yet (a finished game needs one: "Adding a game", step 7). |
+| `[reward]` | no | The weight of each reward term (below, "Reward"). Omitted: no config reward for the game yet (a finished game needs one: "Adding a game", step 8). |
 | `sprite_hw` | no | The board whose sprite list labels shards (docs/recording-format.md, "Sprite labels"): one of the boards in that section's table, which links each board's doc (docs/sprite-boards/). A board the table marks as a stub parses but fails to bind ("decoder not written"), so set it only once its decoder lands. Omitted: the game has no sprite labels, and `--sprites yes` refuses it. |
 | `atari_minimal_actions` | no | An Atari game's minimal action set: the ALE action numbers (0-17, docs/actions.md "Atari"), ascending, that ALE's `getMinimalActionSet` gives for the ROM. A protocol's `action_set = "atari_minimal"` needs it (docs/evaluation.md). Omitted: not an Atari game. |
 | `[core_options]` | no | `key = "value"` core options (`SET_VARIABLES` keys). Others keep the core's defaults. |
@@ -426,9 +457,11 @@ encoding = "le"
   (docs/human-play.md, "Rewind"), so `lives` must fall by one on every lost life that
   doesn't end the game. A game with both whose `lives` counts the ship in play (not only the
   spares) must set `game_over` to 1 on the step `lives` reaches 0, or the reward's
-  `life_loss` counts the last life twice ("Reward" below). `playing`, a flag that is 1 while
-  the player is in control and anything else (0 under a banner, at game over) otherwise,
-  limits that to play: give it to a game whose `lives` changes outside play (Zanac's).
+  `life_loss` counts the last life twice ("Reward" below). `playing`, a flag that is 1
+  whenever the ship can die (under a stage banner too) and 0 outside a game (power-on, the
+  first title, the attract demo), limits that to play; every game added now has it ("Adding
+  a game", step 6), and a game without it counts every drop of one, a demo's deaths
+  included.
   `cleared` is a flag that is 1 once the game is cleared (its last boss beaten, at the
   ending), for the 1CC rate; a stage's clear is `stage` going up.
 
@@ -641,16 +674,40 @@ What narrows a search fastest (from the Gunhed, Psikyo and Zanac searches):
   position), use 1-frame steps or `--watch`: sampled once a second it aliases, so its
   `changed` or `increased` pattern is unrelated to what it does between samples. Slow values
   like the score are fine with long steps, since a step compares only its two ends.
+- Find flags (`playing`, `game_over`, a mode byte) and check deaths by sampling the RAM
+  every frame, not every `env.step`: run the core one frame at a time
+  (`env._core.run_inputs([(buttons, 1)])`, then `env._core.read_ram(config)` or a dump of
+  `env._core.memory(2)`), as `test_the_attract_demo_is_not_play` in `tests/test_gunhed.py`
+  does. `env._core` is internal: use it in tests and one-off discovery scripts, never in
+  library code. The players and the ROM sweep apply the drop-of-one rule per frame, so a
+  flag that is right only at step boundaries can still let a death through (Zanac's first
+  play flag read 0 under the "AREA n" banner, where the ship already dies), and a step of
+  several frames can hide a short-lived value or two drops at once. Zanac's `playing` (games/zanac/
+  README.md) was found by dumping the work RAM every frame from power-on, through the
+  attract demo and a game.
 - HUD digits drawn as sprites put the score's digits in OAM or sprite RAM, so an `equals`
   search can hit those copies as well as the variable. Check a hit's neighbours and that it
   survives a screen change (a pause or a game over) before pinning it.
-- On FBNeo (checked on the Psikyo games) a savestate holds the core's RAM verbatim, so a
-  search can find a value, and a test can poke it, by editing the bytes in
-  `core.serialize()` and loading the result (the work RAM appears once in the state; check
-  that on another core before patching). That keeps a ship alive, or holds a boss on screen, for a
-  search that needs a state play can't reach.
+- A savestate holds the core's work RAM verbatim (poked this way on FBNeo, `mednafen_pce_fast`
+  and `fceumm`: the Psikyo games, Gunhed and Zanac), so a search can find a value, and a
+  test can poke it, by editing the bytes in `core.serialize()` and loading the result.
+  `poke_work_ram(env, offset, value)` in `tests/ram_support.py` does that for `system_ram`
+  (`memory(2)`): it finds the dumped work RAM inside the state, writes the byte at that
+  offset and unserializes. It only asserts that the RAM is found, not that it appears once
+  or that the poke took (a core keeping a second copy would restore the old byte from it),
+  so check a new core first: `state.count(env._core.memory(2)) == 1`, and the byte reads
+  back changed after the poke. The tests use it to keep a ship
+  alive (setting `lives` back to 3) until a stage clear, and to turn Gunhed's invincibility
+  byte on; it also holds a boss on screen for a search that needs a state play can't reach.
 - Only one core can be loaded per process (docs/architecture.md): close an environment
   before making another, and run parallel ones in separate processes.
+- Power-on RAM isn't the game's yet: fceumm's work RAM is all 0xFF and FBNeo's Psikyo boards
+  hold other values until the game clears them in its first frames (Zanac's `lives` byte
+  goes 255 to 0 on frame 5, Gunbird's 202 to 0 on frame 12; docs/human-play.md, "Rewind").
+  In a dump from power-on that reads as a huge `lives` drop, and Zanac's `game_over`
+  (`lives` byte `equals = 0`) going 0 to 1 on frame 5: ignore everything before `playing`
+  first turns 1. That is also why the rule needs `playing` exactly 1 on the frame before
+  (0xFF is nonzero) and why a game whose `lives` byte holds junk at power-on needs `playing`.
 - A position (the player's `x` and `y`) answers the d-pad a few frames late and keeps
   moving 2-3 frames after release: put a settle step (no `expect`, so it rebases) after
   each move before an `equal` step, move along one axis and then across, and keep the

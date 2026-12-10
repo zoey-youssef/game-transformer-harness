@@ -128,11 +128,12 @@ examples. No bomb is used for you: bomb after a rewind yourself if it makes sens
   `playing` is read before the frame since a game may end play on its last death's frame,
   and must be exactly 1 since power-on RAM may hold a nonzero one (fceumm's 0xFF). A game
   without `playing` counts every drop of one, so a death in its title demo, if a recording
-  runs there, rewinds too; give a game whose `lives` changes outside
-  play a `playing` variable. `lives`, `playing` and `game_over` are read by the player only, to decide
-  when to rewind (`Session::watch` returns what it watches, and `Session::watches_playing`
-  whether `playing` is among them, for tools that count deaths as the player does, such as
-  the ROM sweep); nothing read from RAM goes into the observations. A game without `lives` (or whose `lives` the core's
+  runs there, rewinds too; every game added now has `playing` (docs/games.md, "Adding a
+  game", step 6), the Atari games excepted (ALE starts them in play). `lives`, `playing`
+  and `game_over` are read by the player only, to decide when to rewind
+  (`Session::watch` returns what it watches, and `Session::watches_playing` whether
+  `playing` is among them, for tools that count deaths as the player does, such as the ROM
+  sweep); nothing read from RAM goes into the observations. A game without `lives` (or whose `lives` the core's
   memory doesn't hold) rewinds on the hotkey only, and `gth-play` says so at start:
   `rewind: MANUAL ONLY ...` and why. `--rewind-seconds 0` turns both off. On Gunhed,
   `lives` counts the spare ships, so losing the last ship (`lives` 0, then game over) is no
