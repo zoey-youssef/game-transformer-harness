@@ -52,13 +52,14 @@ table and RAM variable key (the other forms of `reset` and `content`, a savestat
    and write `games/<id>/README.md`: where each part of the config came from (buttons, reset,
    each address and its source, what its values mean), scoring notes, and how to make any
    savestate a script needs (savestates are never committed: `*.state` is git-ignored).
-7. **Test**: `tests/test_<id>.py`, ROM tests taking the `rom` and `core` fixtures, so they skip
+7. **Reward**: a `[reward]` table (below, "Reward"): `GameReward` refuses a game without one.
+8. **Test**: `tests/test_<id>.py`, ROM tests taking the `rom` and `core` fixtures, so they skip
    with a reason without the ROM or the pinned core (docs/testing.md, "ROM tests"): a scripted
    session from the reset, recorded, that checks with `assert_ram` that the score rises, the
    lives fall and the episode ends where it should, then replays the recording to the end
    (a desync raises); and one test per search script that it still narrows to the config's
    address.
-8. **Sweep**: record the game's numbers in the ROM sweep (`--record --game <id>`,
+9. **Sweep**: record the game's numbers in the ROM sweep (`--record --game <id>`,
    docs/testing.md, "ROM sweep"), which checks the rewind rules on its RAM variables and its
    shown picture (`orientation`, `crop`) from then on. A warning it gives is a rule gap: fix
    the config, or pin the warning in `known_warnings` with the reason and raise it as a bug.
@@ -218,7 +219,7 @@ change (docs/recording-format.md, "Versioning").
 | `[reset]` | yes | How an episode starts (below). |
 | `[ram.<name>]` | no | Named RAM variables (below). |
 | `[episode]` | yes | `terminate`: when an episode ends; `continue`: the inputs that spend another credit there (below). |
-| `[reward]` | no | The weight of each reward term (below, "Reward"). Omitted: no config reward for the game yet. |
+| `[reward]` | no | The weight of each reward term (below, "Reward"). Omitted: no config reward for the game yet (a finished game needs one: "Adding a game", step 7). |
 | `sprite_hw` | no | The board whose sprite list labels shards (docs/recording-format.md, "Sprite labels"): one of the boards in that section's table, which links each board's doc (docs/sprite-boards/). A board the table marks as a stub parses but fails to bind ("decoder not written"), so set it only once its decoder lands. Omitted: the game has no sprite labels, and `--sprites yes` refuses it. |
 | `atari_minimal_actions` | no | An Atari game's minimal action set: the ALE action numbers (0-17, docs/actions.md "Atari"), ascending, that ALE's `getMinimalActionSet` gives for the ROM. A protocol's `action_set = "atari_minimal"` needs it (docs/evaluation.md). Omitted: not an Atari game. |
 | `[core_options]` | no | `key = "value"` core options (`SET_VARIABLES` keys). Others keep the core's defaults. |
