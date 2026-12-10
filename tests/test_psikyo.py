@@ -738,15 +738,10 @@ def test_position_search_scripts_keep_the_configs_word(game_id, axis, rom, core)
     assert len({offset for offset, view in words if view == "le2" and offset % 2 == 0}) <= 6, words
 
 
-# Training weights for Gunbird's reward, as a test's own (the game has no [reward] table).
-GUNBIRD_WEIGHTS = "\n[reward]\nstage_clear = 1.0\nlife_loss = -1.0\nscore = 0.01\n"
-
-
 def _gunbird_env(rom, core, credits, record=None):
     content = rom("gunbird")
     core_path = core("gunbird")
-    text = (GAMES_DIR / "gunbird" / "game.toml").read_text()
-    config = _native.GameConfig.parse(text + GUNBIRD_WEIGHTS, "gunbird")
+    config = _native.GameConfig.load(GAMES_DIR / "gunbird" / "game.toml")
     env = RetroEnv(
         config,
         core_path=core_path,
@@ -768,6 +763,42 @@ def _gunbird_env(rom, core, credits, record=None):
         game_id="gunbird",
     )
     return env, content, core_path
+
+
+def test_gunbird_s_reward_on_one_credit(rom, core):
+    """Gunbird's `[reward]` table (game.toml) on one credit, as training runs it: every step's
+    reward is -1.0 per ship lost plus 0.00001 per point, each of the three ships gives exactly
+    one -1.0 on the step `lives` falls (the last on the GAME OVER step, where `game_over` goes
+    1 with it, counted once), and the score terms sum to the final score: on one credit the
+    continue screen is never reached, so its added 1 can't count."""
+    env, _, _ = _gunbird_env(rom, core, credits=1)
+    try:
+        weights = env.config.reward_weights
+        assert weights == {"stage_clear": 1.0, "life_loss": -1.0, "score": 0.00001}
+        _, info = env.reset()
+        losses, points, total = [], [], 0.0
+        for step in itertools.count(1):
+            before = info["ram"]
+            _, reward, terminated, truncated, info = env.step(SHOT if step % 2 else NOOP)
+            ram, terms = info["ram"], info["reward_terms"]
+            assert not truncated
+            assert reward == pytest.approx(-terms["life_loss"] + 0.00001 * terms["score"])
+            assert terms["life_loss"] == int(ram["lives"] == before["lives"] - 1), (step, ram)
+            assert terms["stage_clear"] == 0 and terms["score"] == ram["score"] - before["score"]
+            total += reward
+            if terms["life_loss"]:
+                losses.append((step, ram["lives"], ram["game_over"]))
+            points.append(terms["score"])
+            if terminated:
+                break
+            assert step < 2000, "no GAME OVER"
+    finally:
+        env.close()
+    assert [(lives, over) for _, lives, over in losses] == [(2, 0), (1, 0), (0, 1)], losses
+    assert losses[-1][0] == step, "the last ship is lost on the GAME OVER step"
+    final = info["ram"]["score"]
+    assert sum(points) == final > 100
+    assert total == pytest.approx(-3.0 + 0.00001 * final)
 
 
 def test_gunbird_continues_and_its_recording_replays_through_them(rom, core, tmp_path):
@@ -808,7 +839,7 @@ def test_gunbird_continues_and_its_recording_replays_through_them(rom, core, tmp
         final = info["ram"]["score"]
         assert sums == {"stage_clear": 0, "life_loss": 6, "score": final - 1}, (sums, final)
         assert final > 100, "points scored"
-        assert total == pytest.approx(-6.0 + 0.01 * (final - 1))
+        assert total == pytest.approx(-6.0 + 0.00001 * (final - 1))
     finally:
         env.close()
     (path,) = env.recordings
@@ -870,7 +901,8 @@ def test_gunbird_s_ram_through_a_whole_game(rom, core):
     13 times, at the pinned steps, and never down; `playing` reads 0 only under loop 1's
     stage-clear scenes (loop 2's have none, and loop 1's end reads 64, so 0 too) and at the
     ending, and no ship is lost while it does; `cleared` reads 1 only at the ending, where the
-    episode ends (`terminate = "lives == 0 || cleared"`) with ships left. Takes about 90
+    episode ends (`terminate = "lives == 0 || cleared"`) with ships left. Every step's reward
+    is the `[reward]` table's: +1.0 a stage, -1.0 a ship, 0.00001 a point. Takes about 90
     seconds (171749 frames)."""
     env, _, _ = _gunbird_env(rom, core, credits=2)
     lives = tomllib.loads((GAMES_DIR / "gunbird" / "game.toml").read_text())["ram"]["lives"]
@@ -878,12 +910,16 @@ def test_gunbird_s_ram_through_a_whole_game(rom, core):
     try:
         _, info = env.reset()
         deaths, stages, credit_2, sums = [], [], None, dict.fromkeys(TERMS, 0)
+        most_points = 0
         before = dict(info["ram"])
         for step in itertools.count(1):
             if step % 20 == 1:
                 direction = rng.randrange(9)
-            _, _, terminated, truncated, info = env.step(direction * 16 + step % 2)
+            _, reward, terminated, truncated, info = env.step(direction * 16 + step % 2)
             ram, terms = info["ram"], info["reward_terms"]
+            expected = terms["stage_clear"] - terms["life_loss"] + 0.00001 * terms["score"]
+            assert reward == pytest.approx(expected), (step, reward, terms)
+            most_points = max(most_points, terms["score"])
             sums = {name: sums[name] + terms[name] for name in TERMS}
             assert not truncated
             if ram["lives"] < before["lives"]:  # the raw byte: life_loss already reads playing
@@ -920,5 +956,8 @@ def test_gunbird_s_ram_through_a_whole_game(rom, core):
         assert info["credit"] == 2 and ram["stage"] == 13 and ram["lives"] > 0, info
         assert ram["playing"] == 0 and sums["stage_clear"] == 13, (ram, sums)
         assert env._core.frames_run == 892 + 3 * step + 196
+        # The most points one step scores at the pin, so the score weight (0.00001) keeps a
+        # step's score term at 0.05 at most, small next to a stage or a ship (game.toml).
+        assert most_points == 5000, most_points
     finally:
         env.close()

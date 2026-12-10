@@ -3,8 +3,8 @@
 # a836e52 (src/burn/drv/psikyo/d_psikyo.cpp, gunbirdRomDesc), SHA-1s from MAME 0.289
 # (src/mame/psikyo/psikyo.cpp), whose CRC-32 matches for every member (docs/roms.md, "Content
 # tables"). Not listed: 3020.u19, 3021.u69, never dumped (NODUMP in both drivers, so no set
-# holds them). [reset], [episode] and the orientation are final (games/gunbird/README.md,
-# "Reset" and "Orientation").
+# holds them). [reset], [episode], [reward] and the orientation are final
+# (games/gunbird/README.md, "Reset", "Reward" and "Orientation").
 
 core = "fbneo"
 settle_frames = 1         # FBNeo dupes a fresh process's first frame: verified (docs/games.md)
@@ -128,3 +128,12 @@ continue = [
   { press = ["start"], frames = 8 },
   { press = [], frames = 90 },
 ]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; games/gunbird/README.md, "Reward"). A stage is
+# +1 as the next one starts, each ship lost -1 (GAME OVER's included, once), and a point
+# 0.00001, so a step's points (at most 5000 over a whole game at the pin: 0.05) stay small
+# next to either.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.00001

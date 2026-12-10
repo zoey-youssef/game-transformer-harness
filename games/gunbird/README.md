@@ -131,6 +131,27 @@ What the values mean:
   (docs/games.md, "Credits"). With `credits=1` (evaluation, captures, benchmarks) the episode
   just ends there.
 
+## Reward
+
+`[reward]` in `game.toml` is the training reward (docs/games.md, "Reward"): `stage_clear =
+1.0`, `life_loss = -1.0`, `score = 0.00001`, the first-loop experiment's weights (research
+`experiments/2026-12-09-first-loop/plan.md`, "Reward"). Checked against the pinned core by
+`tests/test_psikyo.py`:
+
+- **life_loss**: `lives` counts the ship in play and `game_over` goes 1 on the step it
+  reaches 0 ("RAM variables" above), so each ship lost is one -1.0, the last (GAME OVER's)
+  included and never twice: on one credit the three losses are on the three steps `lives`
+  falls (`test_gunbird_s_reward_on_one_credit`), and on two, six, the continue's step
+  counting the last ship of credit 1 (`test_gunbird_continues_and_its_recording_replays_through_them`).
+- **stage_clear**: +1.0 on the step `stage` goes up, as each next stage starts, 13 times over
+  a whole game (`test_gunbird_s_ram_through_a_whole_game`).
+- **score**: the score terms sum to the points scored. On one credit the episode ends at GAME
+  OVER, before the continue screen, so the continue's added 1 (the ones digit) never reaches
+  the score term. With more credits it doesn't either: the continue script runs after the
+  step's own frames and the step's reward covers those only, so the 1 is never counted
+  (the two-credit test pins its sum at the final score minus 1). The most points one step
+  scores over a whole game is 5000, so the score term stays at 0.05 or less a step.
+
 ## A whole game, checked
 
 `tests/test_psikyo.py::test_gunbird_s_ram_through_a_whole_game` plays from the reset on two
