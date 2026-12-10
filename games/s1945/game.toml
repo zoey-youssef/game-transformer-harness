@@ -3,8 +3,8 @@
 # a836e52 (src/burn/drv/psikyo/d_psikyo.cpp, s1945RomDesc), SHA-1s from MAME 0.289
 # (src/mame/psikyo/psikyo.cpp), whose CRC-32 matches for every member (docs/roms.md, "Content
 # tables"). Not listed: 4-u59.bin, never dumped (NODUMP in both drivers, so no set holds it).
-# [reset], [episode] and the orientation are final (games/s1945/README.md, "Reset" and
-# "Orientation").
+# [reset], [episode], [reward] and the orientation are final (games/s1945/README.md, "Reset",
+# "Episode", "Reward" and "Orientation").
 
 core = "fbneo"
 settle_frames = 1         # FBNeo dupes a fresh process's first frame: verified (docs/games.md)
@@ -52,8 +52,33 @@ encoding = "le"           # (the attract demo sets it too; 0 outside a game)
 [ram.stage]
 memory = "system_ram"
 offset = 0x2220
-size = 1                  # stages cleared, 0 in the first; +1 at each boss kill;
-encoding = "le"           # 0 again from GAME OVER
+size = 1                  # stages cleared, 0 in the first; +1 at each boss kill but the last
+encoding = "le"           # (8 stages a loop, 2 loops: 15 in the last stage and at the
+                          # ending); 0 again from GAME OVER
+
+# GAME OVER and the ending come from the game's mode byte (0x2226, the 68k byte 0x2227) and
+# the lives byte.
+[ram.playing]
+memory = "system_ram"
+offset = 0x2226
+size = 1                  # the mode: 1 in play, through every death, the continue screen and
+encoding = "le"           # a continue; 2 under loop 1's stage-clear scenes, 64 at loop 1's
+equals = 1                # end, 0 at the ending, 4 on the title, 8 in the attract demo
+
+[ram.game_over]
+memory = "system_ram"
+offset = 0x1154
+size = 1                  # the lives byte at 0: 1 from the step the last ship is lost (as
+encoding = "le"           # lives reaches 0) until a continue; outside play (title, attract),
+equals = 0                # where lives is also 0, `playing` keeps it from counting
+
+[ram.cleared]
+memory = "system_ram"
+offset = 0x2226
+size = 1                  # the mode at 0: the game is cleared, from the ending (as loop 2's
+encoding = "le"           # last boss falls) until the title. It is 0 too after a GAME OVER's
+equals = 0                # countdown runs out (867 frames on), and at power-on, but an
+                          # episode never gets there: lives == 0 ends it first
 
 # The ship's position, in pixels of the upright (turned) screen, 224 wide and 320 tall: x from
 # the left (10 to 213 under the d-pad), y from the BOTTOM (24 to 272), 64 and 64 at the
@@ -89,4 +114,23 @@ script = [
 ]
 
 [episode]
-terminate = "lives == 0"   # GAME OVER: the last ship lost (lives counts the one in play)
+# GAME OVER (the last ship lost: lives counts the one in play), or the game cleared.
+terminate = "lives == 0 || cleared"
+# The continue screen takes a coin from 16 frames after GAME OVER (60 here, for margin); the
+# next ship answers the d-pad 76 frames after start (90 here). It keeps the stage, and the
+# score's ones digit counts the continues.
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 90 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; games/s1945/README.md, "Reward"). A stage is +1
+# at its boss kill, each ship lost -1 (GAME OVER's included, once), and a point 0.00004, so a
+# typical stage's points (about 24000) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.00004

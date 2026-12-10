@@ -163,6 +163,7 @@ auto_rewind = false
 seed = 1
 deaths = [1599, 2520, 3310]
 game_over = 3310
+first_playing = 954
 shown = [224, 320]
 aspect = 0.75
 auto_rewind = true

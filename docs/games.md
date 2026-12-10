@@ -166,7 +166,8 @@ file's header comment what is still a stub.
 ### Example: Psikyo (FBNeo arcade)
 
 `games/gunbird` and `games/s1945` run live episodes: the reset starts a one-player game and
-`lives == 0` ends it (each game's README, "Reset"). Both are vertical, at `orientation = 270`
+`lives == 0 || cleared` ends it, at GAME OVER or the ending (each game's README, "Reset" and
+"Episode"). Both are vertical, at `orientation = 270`
 (each game's README, "Orientation"):
 
 - **Reset**: from power-on, 600 idle frames (a coin counts from about frame 100), Select (the
@@ -196,6 +197,16 @@ file's header comment what is still a stub.
 - **Stage** counts stages cleared; to reach a boss without playing well, the dumps rewrote
   the lives byte through a savestate (find the work RAM's bytes in `core.serialize()`,
   patch, `unserialize`), so there is no committed stage script.
+- **Mode**: both games keep a mode byte (Gunbird's 0x274, Strikers 1945's 0x2226) with the
+  same values: 1 in play (deaths and the continue screen included), 2 under loop 1's
+  stage-clear scenes, 64 at loop 1's end, 0 at the ending (and after a GAME OVER's
+  countdown, and at power-on), 4 on the title, 8 in the attract demo. `playing` is mode 1
+  and `cleared` mode 0; `game_over` is the `lives` byte at 0. Found by dumping the work RAM
+  every other frame from power-on through the title and the demo and through a game, and
+  keeping the bytes that hold one value over all of play and never outside it.
+- **Continue**: both take a coin from 16 frames after GAME OVER and answer the d-pad about 75
+  frames after Start, so they share one continue script; the score's ones digit counts the
+  continues. Both need `credits=1` for now (env.py can't yet tell the ending from a GAME OVER).
 
 ### Atari (ALE core)
 

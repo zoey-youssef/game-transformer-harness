@@ -141,10 +141,10 @@ What the values mean:
 - **life_loss**: `lives` counts the ship in play and `game_over` goes 1 on the step it
   reaches 0 ("RAM variables" above), so each ship lost is one -1.0, the last (GAME OVER's)
   included and never twice: on one credit the three losses are on the three steps `lives`
-  falls (`test_gunbird_s_reward_on_one_credit`), and on two, six, the continue's step
-  counting the last ship of credit 1 (`test_gunbird_continues_and_its_recording_replays_through_them`).
+  falls (`test_the_reward_on_one_credit`), and on two, six, the continue's step
+  counting the last ship of credit 1 (`test_continues_and_their_recording_replays_through_them`).
 - **stage_clear**: +1.0 on the step `stage` goes up, as each next stage starts, 13 times over
-  a whole game (`test_gunbird_s_ram_through_a_whole_game`).
+  a whole game (`test_the_ram_through_a_whole_game`).
 - **score**: the score terms sum to the points scored. On one credit the episode ends at GAME
   OVER, before the continue screen, so the continue's added 1 (the ones digit) never reaches
   the score term. With more credits it doesn't either: the continue script runs after the
@@ -154,7 +154,7 @@ What the values mean:
 
 ## A whole game, checked
 
-`tests/test_psikyo.py::test_gunbird_s_ram_through_a_whole_game` plays from the reset on two
+`tests/test_psikyo.py::test_the_ram_through_a_whole_game` plays from the reset on two
 credits at frameskip 3, the shot tapped and a seeded random direction every 20 steps; after
 the first credit's GAME OVER the lives byte is put back to 3 through a savestate whenever it
 reads 1, so the game goes on to the end (about 90 seconds). It pins each event's step; the
