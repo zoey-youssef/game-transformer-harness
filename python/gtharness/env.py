@@ -580,8 +580,8 @@ class RetroEnv(gym.Env[Observation, Action]):
                     f"the game's episode.continue script ran on credit {self._credit - 1} and"
                     " episode.terminate still holds: the script misses the continue screen, or"
                     " the episode ended where no continue follows (the game cleared, as"
-                    " Gunbird's `cleared` ends it: the env doesn't yet tell a clear from a"
-                    " GAME OVER, so such a game needs credits=1)"
+                    " Gunbird's and Gunhed's `cleared` end it: the env doesn't yet tell a clear"
+                    " from a GAME OVER, so such a game needs credits=1)"
                 )
         self._ram = ram
         if cut:

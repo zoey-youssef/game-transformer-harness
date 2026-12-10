@@ -32,7 +32,8 @@ process `tests/fresh_load.py` runs too) and `play_replays` (the benchmark's dete
 on a game). pytest imports test files with `--import-mode=importlib`, so tests can't import
 each other: shared test code goes in a `conftest.py` fixture, or, for plain helpers that
 tests call, a module in `tests/` itself, which is on pytest's `pythonpath`
-(`testcore_files.py`; `receive_support.py`, the helpers of the receiver's tests in
+(`testcore_files.py`; `ram_support.py`, which writes a game's work RAM through a savestate;
+`receive_support.py`, the helpers of the receiver's tests in
 `tests/receive/`, whose fixtures `setup` and `server` are in `tests/receive/conftest.py`).
 The test core is deterministic, so tests assert exact frames, RAM values and hashes rather than
 ranges (docs/libretro.md, "Test core").
@@ -213,9 +214,8 @@ warning = "lives fell 3 -> 2 at frame 250 with `playing` 0: not counted"
 reason = "A bug, not a pass: ..."
 ```
 
-Two are pinned today, both bugs to fix: Zanac's ship can die under the AREA banner, where
-`playing` is 0; Gunhed's last death ends the game through `mode` without changing `lives`.
-When a rule fix removes one, the sweep fails until its pin is removed too.
+None is pinned today. When a rule fix removes one, the sweep fails until its pin is removed
+too.
 
 **Stale expectations:** an entry in `rom_sweep.toml` whose game has no
 `games/<id>/game.toml` fails the sweep (`STALE`), whichever games run.

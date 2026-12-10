@@ -1,6 +1,7 @@
 # Gunhed (PC Engine HuCard, Japan, English), Compile/Hudson; the Japanese Blazing Lazers.
 # Hashes of the user's dump (~/roms/manifest.md: size and SHA-1 from the manifest, CRC-32
-# from the file). Where the buttons, reset and RAM variables come from: README.md here.
+# from the file). Where the buttons, reset, RAM variables, continue and reward come from:
+# README.md here.
 
 core = "mednafen_pce_fast"
 settle_frames = 0
@@ -49,21 +50,60 @@ encoding = "le"
 [ram.stage]
 memory = "system_ram"
 offset = 0x90
-size = 1                  # the area, from 1
-encoding = "le"
+size = 1                  # the area, from 1 to 9: +1 during each area clear (while `mode` is
+encoding = "le"           # 0x80), kept by a continue; back to 1 as the ending starts
 
 [ram.mode]
 memory = "system_ram"
 offset = 0x375
-size = 1                  # 0 playing, 0x80 during an area clear, 0x40 from GAME OVER on
+size = 1                  # 0 playing, 0x80 during an area clear and from the ending on, 0x40
+                          # from GAME OVER until a continue
 encoding = "le"
 
 [ram.game_over]
 memory = "system_ram"
-offset = 0x375            # `mode` read as a flag, so the death that ends the game rewinds (README)
-size = 1
-encoding = "le"
+offset = 0x375            # `mode` read as a flag: 1 from GAME OVER (the last ship lost, which
+size = 1                  # `lives` doesn't count) until a continue; the players' rewinds and
+encoding = "le"           # life_loss count that ship by it (README)
 equals = 64
 
+# The game's state byte (0xc7): 0 at boot and on the title reached without input, 1 on the title
+# after the intro is skipped (the reset script's) and in the attract demo, 2 from Run on the
+# title through every area, area clear, GAME OVER and continue, 3 from the ending (THE END) on,
+# then 0 at the title again.
+[ram.playing]
+memory = "system_ram"
+offset = 0xc7
+size = 1                  # 2: a player's game. Keeps the attract demo's deaths and GAME OVERs
+encoding = "le"           # (lives and mode change there too) from counting
+equals = 2
+
+[ram.cleared]
+memory = "system_ram"
+offset = 0xc7
+size = 1                  # 3: the game is cleared, from 4 frames after Area 9's boss clear
+encoding = "le"           # puts `stage` back to 1, through THE END and the credits
+equals = 3
+
 [episode]
-terminate = "mode == 64"   # GAME OVER; not "!= 0", which an area clear also is
+# GAME OVER (`mode` 0x40), or the game cleared; not `mode != 0`, which an area clear also is.
+terminate = "game_over || cleared"
+# The CONTINUE / GAME OVER screen takes Run from 685 frames after `mode` turns 0x40 (720 here,
+# for margin) with the cursor on CONTINUE, and waits for it forever; the next ship answers the
+# d-pad 180 frames after Run (200 here). A continue keeps the area, puts `lives` back to 2,
+# `bombs` to 3 and the score to 0, and is offered without limit (there is no credit count).
+continue = [
+  { press = [], frames = 720 },
+  { press = ["start"], frames = 8 },     # Run: CONTINUE
+  { press = [], frames = 200 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). An area is +1 as `stage`
+# goes up during its clear (Areas 1 to 8; Area 9's clear is the ending, which ends the
+# episode instead), each ship lost -1 (the last through `game_over`, once), and a point
+# 0.000004, so a typical area's points (a median of about 250000 over Areas 1 to 8 in the
+# README's scripted run) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000004

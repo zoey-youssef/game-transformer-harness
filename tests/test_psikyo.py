@@ -47,6 +47,7 @@ from gtharness.ramsearch import assert_ram, run_script
 from gtharness.record import Record
 from gtharness.rewards import TERMS, GameReward, score_delta
 from gtharness.shards import SPRITE_VISIBLE, Shard, ShardOptions, export_shards
+from ram_support import poke_work_ram
 
 GAMES = ["gunbird", "s1945"]
 # The core's own picture size, so frames compare unresized.
@@ -688,12 +689,7 @@ def test_lives_stay_up_through_a_stage_clear(game_id, rom, core):
             if fly_off is None and ram["y"] > 272:
                 fly_off = step
             if ram["lives"] == 1:
-                # The work RAM appears once in the state (docs/games.md, "RAM search").
-                state = bytearray(env._core.serialize())
-                at = state.find(env._core.memory(2))
-                assert at >= 0
-                state[at + lives["offset"]] = 3
-                env._core.unserialize(bytes(state))
+                poke_work_ram(env, lives["offset"], 3)
         assert cleared == STAGE_CLEAR_STEP[game_id]
         assert top > 272 and fly_off is not None, top
         assert abs(fly_off - cleared) < STAGE_FLY_OFF, (fly_off, cleared)
@@ -948,11 +944,7 @@ def test_gunbird_s_ram_through_a_whole_game(rom, core):
                 assert ram["stage"] < 7, (step, ram)
             assert step < 60_000, "no ending"
             if credit_2 is not None and ram["lives"] == 1:
-                state = bytearray(env._core.serialize())
-                at = state.find(env._core.memory(2))
-                assert at >= 0
-                state[at + lives["offset"]] = 3
-                env._core.unserialize(bytes(state))
+                poke_work_ram(env, lives["offset"], 3)
                 ram = {**ram, "lives": 3}
             before = dict(ram)
         assert deaths == GUNBIRD_GAME["deaths"]

@@ -93,13 +93,18 @@ file's header comment what is still a stub.
 - **Episode end**: check `terminate` across a stage clear, not only across deaths. Gunhed's
   byte 0x375 looked like a game-over flag in every run that only died, but it is a mode
   byte that is also 0x80 during each area clear, so `!= 0` would have ended every episode
-  at the first boss; `terminate = "mode == 64"` names the GAME OVER value. `lives` counts
-  the spare ships, so it doesn't drop for the last one: `game_over` (the same byte with
-  `equals = 64`) counts that death for the players' rewinds.
+  at the first boss; `game_over` (the same byte with `equals = 64`) names the GAME OVER
+  value. `lives` counts the spare ships, so it doesn't drop for the last one: `game_over`
+  counts that death for the players' rewinds and the reward. Play the game to its ending
+  too (with a cheat's invincibility byte), for `cleared` and what the RAM does there:
+  Gunhed's `stage` goes back to 1 at the ending, and its state byte gives both `playing`
+  (the attract demo kept out) and `cleared`.
 - **Test**: `tests/test_gunhed.py` shoots for 150 steps from the reset (the score reaches
   1300), then flies up into the enemies until GAME OVER, pinning the steps where ships are
   lost, and replays the recording; from a savestate before the Area 1 clear it plays into
-  Area 2 and checks the episode goes on. The pinned numbers hold on the pinned core.
+  Area 2 and checks the episode goes on. Other tests check the `[reward]` table on one
+  credit, a continue and its recording, and the RAM rules over a whole game to the ending.
+  The pinned numbers hold on the pinned core.
 
 ### Example: Zanac (NES)
 
