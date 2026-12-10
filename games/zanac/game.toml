@@ -54,6 +54,15 @@ size = 1                  # the mode byte: 15 from a game's start through GAME O
 encoding = "le"
 equals = 15               # so `playing` reads 1 in a game, 0 at power-on, on the first title and in the demo
 
+# GAME OVER is the lives byte at 0: it goes 1 on the step the last ship is lost, as lives
+# reaches 0 (lives counts the ship in play), so that ship's life_loss counts once.
+[ram.game_over]
+memory = "system_ram"
+offset = 0x32
+size = 1                  # the lives byte at 0: 1 from the step the last ship is lost until a
+encoding = "le"           # continue (or a new game) refills it; at power-on and on the first
+equals = 0                # title, where lives is not yet set, `playing` keeps it from counting
+
 [ram.area_playing]
 memory = "system_ram"
 offset = 0x31a
@@ -61,4 +70,25 @@ size = 1                  # 1 while an area plays; 0 under the AREA banner, betw
 encoding = "le"
 
 [episode]
-terminate = "lives == 0"  # the last ship is lost: GAME OVER (no continues are used)
+terminate = "lives == 0"  # the last ship is lost: GAME OVER
+# CONTINUE on the title's menu: the title after GAME OVER takes Start from about 900 frames
+# after lives reaches 0 (960 here, for margin); Start opens the GAME START / CONTINUE menu,
+# Down moves to CONTINUE and Start takes it. The game goes on in the area it ended in, with 3
+# ships and the score at 0; the ship answers the d-pad 54 frames after that Start.
+continue = [
+  { press = [], frames = 960 },
+  { press = ["start"], frames = 6 },    # title: opens the menu
+  { press = [], frames = 20 },
+  { press = ["down"], frames = 6 },     # menu: CONTINUE
+  { press = [], frames = 10 },
+  { press = ["start"], frames = 6 },
+  { press = [], frames = 54 },          # the area's banner; the ship answers the d-pad
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; games/zanac/README.md, "Reward"). An area is +1
+# as the next one starts, each ship lost -1 (GAME OVER's included, once), and a point
+# 0.000025, so a typical area's points come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000025
