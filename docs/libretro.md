@@ -127,7 +127,7 @@ Our Genesis Plus GX and PCE Fast forks (docs/cores.md, "Forks") expose a frame's
 through `retro_get_memory_data`, read with `Core::memory(id)` like any core memory (any `u32`
 id reaches the core; `None` when it returns `NULL` or size 0). `libretro.h` gives the standard
 ids the low byte (`RETRO_MEMORY_MASK`) and leaves the rest to cores, so the private ids are
-`0x4754xxxx` ("GT"), unique across both cores. Each is a read-only view of the core's own
+`0x4754xxxx` ("GT"), unique across our cores. Each is a read-only view of the core's own
 storage, or a copy the core makes outside its serialize path: none is in a savestate, so
 state sizes and contents are the same as upstream's. Don't write through them. "Host order"
 is little-endian on every platform the harness builds for.

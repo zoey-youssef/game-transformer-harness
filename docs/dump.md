@@ -117,7 +117,7 @@ the screenshot shows it blank: `FLAGS` bit 3 tells them apart.
 | 10 | `SCROLL_X` | the X scroll the line is drawn with: `BXR` |
 | 11 | `SCROLL_Y` | the background row the line draws: `(BYR + LINE) & 0x1FF` on a displayed line, else `BYR` |
 | 12 | `FLAGS` | bit 0 background on, bit 1 sprites on, bit 2 burst mode (both off), bit 3 the line is displayed |
-| 13 | `LINE` | the line's number in the display, from 0; 0 outside it |
+| 13 | `LINE` | the VDC's line counter for the line: 0 is the first displayed line, and a raster interrupt comes on line `RCR - 64`; 0 outside the display |
 | 14 | `MWR_LATCHED` | the `MWR` the line is drawn with: `MWR`, with its CG mode bit 7 |
 | 15 | `VCE_CR` | the VCE's control register: bits 0-1 dot clock (0 = 5.37, 1 = 7.16, 2 = 10.74 MHz), bit 2 263 lines, bit 7 grayscale |
 
@@ -132,9 +132,14 @@ line, `MWR_LATCHED` bit 7 is always 0, and it adds a `palette-writes.bin`. ppu's
 ### Format version
 
 `formatVersion` (`FORMAT_VERSION` in the package) is one number for every system. Raise it, and
-change the readers (ppu's `tools/dump/`), when something a dump already had changes its
-meaning, layout or size, or goes away. A new system, file or key doesn't raise it, so readers
-must ignore keys they don't know. A dump without the key is from before it was added
+change the readers (ppu's `tools/dump/`), when:
+
+- something a dump already had changes its meaning, layout or size, or goes away;
+- a system's dumps gain a file: readers may refuse files they don't know, as ppu's
+  `import-scene.py` does.
+
+A new system doesn't raise it, since no reader has dumps of it yet. Neither does a new
+`info.txt` key, so readers must ignore keys they don't know. A dump without the key is from before it was added
 (2026-12-12) and has version 1's formats.
 
 ## PC Engine framing

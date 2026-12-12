@@ -35,8 +35,9 @@ from gtharness.errors import ConfigError, HarnessError
 
 FORMAT_VERSION = 1
 """``info.txt``'s ``formatVersion``. Readers outside this repo (ppu) check it: raise it when a
-file or key that exists already changes its meaning, layout or size, or goes away. New systems,
-files and keys don't raise it (docs/dump.md, "Format version")."""
+file or key that exists already changes its meaning, layout or size, or goes away, and when a
+system's dumps gain a file. New systems and keys don't raise it (docs/dump.md, "Format
+version")."""
 
 
 @dataclass
