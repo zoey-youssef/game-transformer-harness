@@ -286,6 +286,39 @@ def test_pce_rows_follow_the_initial_scanline_option(
     assert on.sum() == (240 if initial == 3 else 237)
 
 
+@pytest.mark.parametrize(
+    ("cr", "stored_cr", "flags"),
+    [
+        (0x1FFF, 0x18EF, 0b0011),  # bits 8-10 cleared, EX 3 as 2; both layers on
+        (0x0010, 0x0010, 0b0100),  # EX 1 kept; both layers off: burst mode
+        (0x00A0, 0x00A0, 0b0001),  # EX 2 kept; background only
+        (0x0040, 0x0040, 0b0010),  # sprites only
+    ],
+)
+def test_pce_rows_follow_the_documented_register_rules(cr: int, stored_cr: int, flags: int):
+    """Every field's rule (docs/dump.md, "PC Engine") on registers made to tell it apart: the
+    test core's and most games' don't set the bits that the rules change."""
+    vdc = [0] * 20
+    vdc[0x05:0x0A] = [cr, 0x0164, 0x0123, 0x01FF, 0x00D9]  # CR, RCR, BXR, BYR, MWR (CG mode)
+    vdc[0x0A:0x0F] = [0x0202, 0x031F, 0x0F02, 0x0002, 0x0003]  # HSR, HDR, VSR, VDR, VCR
+    registers = struct.pack("<20H8B", *vdc, 0x1F, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0, 0)  # VCE CR $FF
+    # The display is VDC lines 17 to 19: rows 1 to 3 of five from line 16.
+    rows = pce.rows_of(registers, 16, 5)
+    registers_stored = [stored_cr, 0x0164, 0x0123, 0x01FF, 0x00D9,
+                        0x0202, 0x031F, 0x0F02, 0x0002, 0x0003]  # fmt: skip
+    expected = [
+        [*registers_stored, 0x0123, scroll_y, flags | displayed, line, 0x00D9, 0x87]
+        for scroll_y, displayed, line in [
+            (0x1FF, 0, 0),
+            (0x1FF, 8, 0),
+            (0x000, 8, 1),  # the background row wraps at 512
+            (0x001, 8, 2),
+            (0x1FF, 0, 0),
+        ]
+    ]
+    assert rows.tolist() == expected
+
+
 def test_a_replay_dumps_in_the_dump_framing_and_keeps_its_ram_checks(
     testcore_path: Path, testcore_data: Path, tmp_path: Path
 ):
@@ -323,16 +356,18 @@ def test_a_reused_output_directory_holds_only_the_last_dump(
 
 
 class FakeSource:
-    """A dump's source whose core answers ``memory`` (id to bytes), with a black frame."""
+    """A dump's source whose core answers ``memory`` (id to bytes) and ``options``, with a
+    black frame."""
 
-    def __init__(self, memory: dict[int, bytes]):
+    def __init__(self, memory: dict[int, bytes], options: dict[str, str] | None = None):
         self._memory = memory
+        self._options = options or {}
 
     def memory(self, id: int) -> bytes | None:
         return self._memory.get(id)
 
     def option(self, key: str) -> str | None:
-        return None
+        return self._options.get(key)
 
     def native_frame(self) -> np.ndarray:
         return np.zeros((224, 320, 3), dtype=np.uint8)
@@ -374,18 +409,31 @@ def test_the_scan_header_keeps_its_order():
     )  # fmt: skip
 
 
-@pytest.mark.parametrize("system", [genesis.SYSTEM, pce.SYSTEM], ids=lambda system: system.name)
-def test_a_system_writes_the_files_it_declares(
-    system, testcore_path: Path, testcore_data: Path, tmp_path: Path
-):
-    """What a system doesn't declare, a later dump into the same directory would leave there."""
-    assert system in table.SYSTEMS
-    video = {"Genesis": "genesis", "PC Engine": "pce"}[system.name]
-    written = dump.dump_rom(content_of(testcore_data), "gth_testcore", 1, tmp_path / "dump",
-                            testcore_data, core_options={"gth_testcore_video": video},
-                            core_path=testcore_path)  # fmt: skip
-    assert set(written.files) == {*system.files, "screenshot.png"}
-    assert {*system.files, "screenshot.png", "info.txt"} <= set(dump.DUMP_FILES)
+FAKE_SOURCES = {
+    "Genesis": FakeSource(GENESIS_MEMORY),
+    "Sega CD": FakeSource(GENESIS_MEMORY | {_native.MEMORY_SCD_REGS: bytes(512)}),
+    "PC Engine": FakeSource(
+        {
+            _native.MEMORY_VIDEO_RAM: bytes(0x10000),
+            _native.MEMORY_PCE_SAT: bytes(512),
+            _native.MEMORY_PCE_PALETTE: bytes(1024),
+            _native.MEMORY_PCE_REGISTERS: bytes(48),
+        },
+        {"pce_fast_initial_scanline": "0"},
+    ),
+}
+"""A blank source for every system in `table.SYSTEMS`."""
+
+
+@pytest.mark.parametrize("system", table.SYSTEMS, ids=lambda system: system.name)
+def test_every_system_is_told_apart_and_writes_what_it_declares(system):
+    """A new system fails here until it has a fake source. A file it writes but doesn't declare
+    would stay behind when a later dump reuses the directory."""
+    assert system.name in FAKE_SOURCES, "add the new system's blank source to FAKE_SOURCES"
+    source = FAKE_SOURCES[system.name]
+    assert dump.system_of(source) is system
+    assert set(dump.dump_frame(source, 1, {}).files) == {*system.files, "screenshot.png"}
+    assert set(system.scan(source)) == set(system.scan_columns)
 
 
 def test_a_failed_open_leaves_the_core_free(

@@ -184,7 +184,10 @@ The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`). To
    Sega CD does before Genesis. Otherwise it goes last, which puts its new `--scan` columns
    last.
 4. Describe its files above, and test it against fake memory in the test core
-   (`gth_testcore_video`, libretro.md) or a fake source (`tests/test_dump.py`).
+   (`gth_testcore_video`, libretro.md) or a fake source (`tests/test_dump.py`). Give it a
+   blank source in that file's `FAKE_SOURCES` too: a test over every system in `SYSTEMS` fails
+   until it has one. Test each rule that changes or derives a value on input made to show it,
+   as the PC Engine's rows are: the pinned bytes below catch only what their frames use.
 
 ## Checks
 
@@ -194,11 +197,16 @@ The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`). To
   (`gth_testcore_video`). The checks cover the CRAM conversion, PCE rows for both initial
   scanlines, the framing options over a recording's (the dump and a full replay with them
   pass their checks), `--scan` and `--rom`, a reused output directory, and the CLI's errors.
+- **PC Engine rows (CI).** Each rule for `registers.bin`'s fields is checked on registers made
+  to show it: CR's cleared bits and `EX` 3, the burst flag, `MWR_LATCHED`'s CG mode bit, the
+  `VCE_CR` bits kept, and `SCROLL_Y` and `LINE` in and outside the display.
 - **Sega CD (CI).** The test core doesn't fake the Mega-CD's ids, so its detection, scan
   columns and warning are checked on a fake source in Python.
 - **Pinned bytes.** `tests/dump_digests.json` holds the SHA-256 of every file of the test
-  core's dumps and scans (the screenshot's is of its pixels), so a refactor can't change a
-  format unnoticed. A deliberate format change updates it in the same commit. The same check
+  core's dumps and scans (the screenshot's is of its pixels), so a refactor
+  that changes those bytes fails. It covers only the values those frames hold: the test core's
+  registers don't reach every rule, which is why the PC Engine's have their own test. A
+  deliberate format change updates it in the same commit. The same check
   runs on one frame each of a Truxton and a Gunhed recording when `GTH_RECORDINGS_DIR` names a
   directory of the user's recordings (`<game>/<name>.gthrec`, as `gth receive`'s `verified/`);
   it skips without them, as on CI, and after a core bump, since a recording replays only on the
