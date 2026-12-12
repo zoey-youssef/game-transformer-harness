@@ -177,10 +177,16 @@ auto_rewind = false
 
 [truxton-md]
 seed = 1
-deaths = []
+deaths = [766, 1646, 2306]
+game_over = 2564
+first_playing = 369
 shown = [320, 224]
 aspect = 1.5238
-auto_rewind = false
+auto_rewind = true
+
+[[truxton-md.known_warnings]]
+warning = "the game ended at frame 2564 without a death counted there (the last at 2306): the death that ends the game doesn't rewind"
+reason = "Not a gap: the last ship's hit is counted, and rewinds, at frame 2306. The episode ends 258 frames later, when the scene does, because an extra ship earned by its last shots would go on (games/truxton-md/README.md, \"Credits\")"
 
 [zanac]
 seed = 1

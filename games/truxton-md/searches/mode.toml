@@ -1,0 +1,31 @@
+# The game's mode: sit still from the reset. It holds through the three ships, changes when the
+# continue screen comes up (frame 2237 from power-on), and is back when Start continues.
+# gth ram-search truxton-md data games/truxton-md/searches/mode.toml
+space = "system_ram"
+views = ["le2"]
+
+[[step]]
+expect = "equals"
+value = 3
+
+[[step]]                  # the third ship is hit (frame 1976); no screen yet
+frames = 1600
+expect = "equal"
+
+[[step]]                  # the continue screen counts down
+frames = 400
+expect = "equals"
+value = 4
+
+[[step]]
+frames = 100
+expect = "equal"
+
+[[step]]                  # Start: the game goes on
+press = ["start"]
+frames = 4
+
+[[step]]
+frames = 200
+expect = "equals"
+value = 3

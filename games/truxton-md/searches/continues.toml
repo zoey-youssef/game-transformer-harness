@@ -1,0 +1,31 @@
+# The continues left: the continue screen offers them. Sit still from the reset to the screen
+# (frame 2237 from power-on), continue, and do it again: 6, 5, 4.
+# gth ram-search truxton-md data games/truxton-md/searches/continues.toml
+space = "system_ram"
+views = ["le2", "bcd2-swap16"]
+
+[[step]]
+expect = "equals"
+value = 6
+
+[[step]]                  # two ships lost, the third hit
+frames = 1600
+expect = "equal"
+
+[[step]]                  # the continue screen
+frames = 450
+expect = "equals"
+value = 5
+
+[[step]]
+press = ["start"]
+frames = 4
+
+[[step]]
+frames = 300
+expect = "equal"
+
+[[step]]                  # three more ships lost: the screen again
+frames = 1850
+expect = "equals"
+value = 4

@@ -1,10 +1,6 @@
-# Truxton (Genesis, World; Tatsujin), Toaplan. Capture-ready entry for X4 (docs/games.md):
-# only [content] is final (the hashes of the user's dump: size and SHA-1 from
-# ~/roms/manifest.md, CRC-32 from the file) and the core, orientation and the shot
-# and bomb buttons (checked in-game by tests/test_truxton_md.py: RetroPad A is the Genesis
-# C button, which fires, and RetroPad B the Genesis B button, which drops the bomb). The
-# [reset] script and `terminate` are stubs, and there is no [ram] or sprite_hw: they come
-# with the RL/BC work.
+# Truxton (Genesis, World; Tatsujin), Toaplan. Hashes of the user's dump: size and SHA-1 from
+# ~/roms/manifest.md, CRC-32 from the file. Where the buttons, reset, RAM variables, continue
+# and reward come from: README.md here. There is no sprite_hw yet.
 
 core = "genesis_plus_gx"
 settle_frames = 0
@@ -16,12 +12,138 @@ size = 524288
 sha1 = "90039844478e7cb99951fdff1979c3bda04d080a"
 crc32 = "5bd0882d"
 
+# The core maps RetroPad A to the Genesis C button and B to the Genesis B button.
 [buttons]
-a = "shot"
-b = "bomb"
+a = "shot"                # C: fire
+b = "bomb"                # B: the skull bomb
 
+# From power-on to the first frame the ship answers the d-pad and the shot, 450 frames;
+# RetroEnv.reset then runs `frameskip` more before the first action.
 [reset]
-script = [{ press = [], frames = 1 }]   # stub
+script = [
+  { press = [], frames = 300 },         # the SEGA logo and the title
+  { press = ["start"], frames = 4 },    # EASY / NORMAL / HARD, the cursor on NORMAL
+  { press = [], frames = 60 },
+  { press = ["start"], frames = 4 },    # NORMAL: start the game
+  { press = [], frames = 82 },          # the stage is uncovered; the ship answers from here
+]
+
+# Offsets in the 64 KB work RAM (68k $FF0000-$FFFFFF). The core keeps it as host-endian 16-bit
+# words, so a 68k word is `le` at its even offset. searches/ holds the scripts.
+[ram.score]
+memory = "system_ram"
+offset = 0x42
+size = 4                  # 8 BCD digits counting tens: the HUD's number without its last 0
+encoding = "bcd"
+swap16 = true
+scale = 10
+
+[ram.spares]
+memory = "system_ram"
+offset = 0x4e
+size = 2                  # ships in reserve: 2 in play at the start. Each launch takes one, a
+encoding = "le"           # round clear adds one, so it also falls with no ship lost
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x50
+size = 2                  # 3 for every new ship
+encoding = "le"
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x06
+size = 2                  # 0 and 1 the SEGA logo, 2 the title, 3 a game or the attract demo,
+encoding = "le"           # 4 the continue screen
+
+[ram.flags]
+memory = "system_ram"
+offset = 0x00             # bits: 0x80 not a player's game (title, demo), 0x40 the scene is over,
+size = 1                  # 0x20 a round is cleared and the controls are locked, 0x10 the ship
+encoding = "le"           # explodes, 0x08 invincible (a debug flag), 0x04 always set, 0x01 fade-in
+
+[ram.exploding]
+memory = "system_ram"
+offset = 0x00
+size = 1
+encoding = "le"
+mask = 0x10               # that bit of `flags`: from the frame the ship is hit to the next launch
+
+[ram.launch]
+memory = "system_ram"
+offset = 0x1820
+size = 2                  # two state bytes of the scene, many values in play. Only 0 matters:
+encoding = "le"           # it is 0 from a scene's end to the next launch, and never in play
+
+[ram.section]
+memory = "system_ram"
+offset = 0x32
+size = 2                  # the checkpoint within the round, 0 to 100
+encoding = "le"
+
+[ram.round_stage]
+memory = "system_ram"
+offset = 0x34
+size = 2                  # stages cleared in this round, 0 to 4: the HUD's STAGE less 1
+encoding = "le"
+
+[ram.round]
+memory = "system_ram"
+offset = 0x36
+size = 2                  # rounds cleared: the HUD's ROUND less 1; 5 once the game is cleared
+encoding = "le"
+
+[ram.continues]
+memory = "system_ram"
+offset = 0x30
+size = 2                  # continues left: 6 at the start, +10 for each round cleared
+encoding = "le"
+
+# The spares, plus the ship in play until it is hit: 3 at the start. It falls by one as each
+# ship is hit, the last included, where it reaches 0.
+[ram.lives]
+sum = [{ var = "spares" }, { when = "launch != 0 && exploding == 0" }]
+
+# The last ship is hit: 1 from the frame `lives` reaches 0, back to 0 if its last shots earn an
+# extra ship while it explodes.
+[ram.game_over]
+sum = [{ when = "spares == 0 && exploding != 0" }]
+
+# 1 while a ship of a player's game is out and can be hit: none of the bits from 0x10 up is
+# set. 0 while it explodes and at a round clear, so a launch taking a spare isn't a death, and 0
+# in the attract demo.
+[ram.playing]
+sum = [{ when = "launch != 0 && flags < 16" }]
+
+# Stages cleared in all, 5 a round, up to 25. `round_stage` goes back to 0 five frames after
+# `round` goes up; `section` does on the same frame, so the sum never counts both. At the ending
+# neither goes back.
+[ram.stage]
+sum = [
+  { var = "round", times = 5 },
+  { var = "round_stage", when = "section != 0 && round < 5" },
+]
+
+[ram.cleared]
+memory = "system_ram"
+offset = 0x36
+size = 2
+encoding = "le"
+equals = 5                # `round` at 5: the ending has started
 
 [episode]
-terminate = "0"           # stub: never ends
+# The scene ends with no ship left, about 258 frames after the last hit, or the game is cleared.
+# Not at the hit: its last shots can still earn an extra ship, and the game goes on. `mode` is 3
+# at both ends; it isn't when a continue was asked for with none left (the game is back on its
+# title), where the env then fails.
+terminate = "(game_over && launch == 0) || cleared || mode != 3"
+continue = [
+  { press = [], frames = 140 },
+  { press = ["start"], frames = 4 },     # on the continue screen
+  { press = [], frames = 90 },
+]
+
+[reward]
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000005

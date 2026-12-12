@@ -58,6 +58,9 @@ table and RAM variable key (the other forms of `reset` and `content`, a savestat
      counted once: where `lives` counts the ship in play (Zanac, the Psikyo games),
      `game_over` turns 1 on the step `lives` reaches 0; where it counts the spares
      (Gunhed), `game_over` alone counts the last ship;
+   - `terminate` waits until the game can't go on: if points scored as the last ship explodes
+     can still earn an extra one (Truxton), end the episode when the game gives up the scene, not at
+     the hit. Otherwise the continue script runs, and presses Start, in a live game;
    - nothing else counts: `playing` is 1 whenever the ship can die (under a stage banner
      too: Zanac's ship dies under "AREA n") and 0 at power-on, on the first title and in the
      attract demo, so a demo's deaths and power-on RAM don't count; a continue refilling
@@ -515,6 +518,8 @@ sum = [
   reading the sum fails with an error that names that variable.
 - The variables a sum reads are in the table too, so they appear in `info["ram"]` beside it.
 - Use one only where a plain variable can't say it: first look for a byte that holds the value.
+  `games/truxton-md` is the worked example: its README.md says why its counter of spare ships
+  can't be `lives`.
 
 RAM variables are for rewards, episode ends and logging, never for the policy: game RAM is
 never part of an observation (architecture.md, "Observations and RAM"). `RetroEnv` passes

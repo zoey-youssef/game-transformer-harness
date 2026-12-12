@@ -1,0 +1,26 @@
+# The bombs: the HUD (the skulls at the bottom left) shows 3 at the start and 2 after one is
+# used (Genesis B, RetroPad B).
+# gth ram-search truxton-md data games/truxton-md/searches/bombs.toml
+space = "system_ram"
+views = ["le2", "bcd2-swap16"]
+
+[[step]]
+expect = "equals"
+value = 3
+
+[[step]]                  # nothing pressed: unchanged
+frames = 60
+expect = "equal"
+
+[[step]]                  # bomb
+press = ["b"]
+frames = 4
+expect = "decreased"
+
+[[step]]                  # the blast plays out; nothing else changes the count
+frames = 200
+expect = "equal"
+
+[[step]]
+expect = "equals"
+value = 2

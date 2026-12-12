@@ -109,6 +109,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 |---|---|---|
 | Gunhed | `gunhed` | the user's dump (`~/roms/manifest.md`); the rest of the config: `games/gunhed/README.md` |
 | Zanac | `zanac` | the user's dump (`~/roms/manifest.md`); the rest of the config: `games/zanac/README.md` |
+| Truxton | `truxton-md` | the user's dump (`~/roms/manifest.md`); the rest of the config: `games/truxton-md/README.md` |
 | Lightening Force | `lightening-force` | the user's dump (`~/roms/manifest.md`); only `[content]` is final until G3 |
 | Alien, Assault, Demon Attack, Gravitar, Ms. Pac-Man, Phoenix, Pong, Robot Tank, Seaquest, Space Invaders, Stargunner, Yars' Revenge | `atari-<rom>` (`atari-ms-pacman`, docs/games.md, "Atari (ALE core)") | the ROMs ale-py 0.12.1 bundles ("Atari ROMs" below); MD5s from ALE's game table |
 | Battle Garegga, Ketsui, DoDonPachi III and DoDonPachi Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | `bgaregga`, `ket`, `ddp3`, `ddpdojblk` (in `ddp3.zip`, `in_parent`), `gunbird`, `s1945` | names, sizes and CRC-32s from the pinned FBNeo's driver tables (`a836e52`, below); SHA-1s from MAME 0.289 (below); `[content]` and `orientation` (270) are final for all six; the rest is final for `gunbird` and `s1945` (`[buttons]`, `[ram]`, `[reset]` and `[episode]`) and a stub for the others until G4-G6 |

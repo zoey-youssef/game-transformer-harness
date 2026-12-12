@@ -214,8 +214,9 @@ warning = "lives fell 3 -> 2 at frame 250 with `playing` 0: not counted"
 reason = "A bug, not a pass: ..."
 ```
 
-None is pinned today. When a rule fix removes one, the sweep fails until its pin is removed
-too.
+Truxton's is the only one pinned today, and no gap: its last death is counted at the hit, and
+its episode ends later (games/truxton-md/README.md, "Credits"). When a rule fix removes one,
+the sweep fails until its pin is removed too.
 
 **Stale expectations:** an entry in `rom_sweep.toml` whose game has no
 `games/<id>/game.toml` fails the sweep (`STALE`), whichever games run.

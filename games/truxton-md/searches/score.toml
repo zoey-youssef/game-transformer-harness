@@ -1,0 +1,38 @@
+# The score: hold the shot from the reset, and compare with the HUD (top right) after each
+# pause. The HUD's last digit is always 0 and isn't in memory, so the script looks for the number
+# without it (160 for 1600). Only the 4-byte view is searched: the run stays below 100000, where
+# the low word alone would match too. tests/test_truxton_md.py goes past it, to 4.5 million.
+# gth ram-search truxton-md data games/truxton-md/searches/score.toml
+space = "system_ram"
+views = ["bcd4-swap16"]
+
+[[step]]
+expect = "equals"
+value = 0
+
+[[step]]
+press = ["a"]
+frames = 540
+
+[[step]]                  # the HUD shows 1600
+frames = 60
+expect = "equals"
+value = 160
+
+[[step]]
+press = ["a"]
+frames = 240
+
+[[step]]                  # the HUD shows 4900
+frames = 60
+expect = "equals"
+value = 490
+
+[[step]]
+press = ["a"]
+frames = 840
+
+[[step]]                  # the HUD shows 8180
+frames = 60
+expect = "equals"
+value = 818

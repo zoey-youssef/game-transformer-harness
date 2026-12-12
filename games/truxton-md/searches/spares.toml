@@ -1,0 +1,29 @@
+# The ships in reserve: sit still from the reset and let the enemies hit the ship. The HUD (the
+# ship icons at the bottom right) shows 2, then 1 once the second ship is launched (frame 949
+# from power-on), then 0 with the third (frame 1529). It doesn't move at the hits (frames 816,
+# 1396, 1976): `lives` in game.toml is made from it for that reason.
+# gth ram-search truxton-md data games/truxton-md/searches/spares.toml
+space = "system_ram"
+views = ["le2", "bcd2-swap16"]
+
+[[step]]
+expect = "equals"
+value = 2
+
+[[step]]                  # hit at frame 816, not launched yet: unchanged
+frames = 450
+expect = "equal"
+
+[[step]]
+frames = 100
+expect = "equals"
+value = 1
+
+[[step]]                  # the second ship is hit
+frames = 430
+expect = "equal"
+
+[[step]]
+frames = 150
+expect = "equals"
+value = 0

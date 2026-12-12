@@ -398,7 +398,7 @@ fn a_rewind_holds_the_recording_open_and_resume_goes_on_in_it() {
     assert_eq!(Recording::open(&dirs[0]).unwrap().meta.rewind.len(), 1);
 }
 
-/// The test core's game has no `lives` (like Ketsui or Truxton): open says there is no
+/// The test core's game has no `lives` (like Ketsui or Thunder Force III): open says there is no
 /// automatic rewind, and the player's pause (`Native.hold`, a tap) keeps the recording
 /// open so the pause menu's Rewind works. After the app leaves the screen (`pause`), the
 /// recording is finished and Rewind says why it can't, instead of doing nothing.
