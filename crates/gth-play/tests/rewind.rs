@@ -269,6 +269,44 @@ fn watch_reads_the_variables_deaths_count_from() {
     session.close().unwrap();
 }
 
+/// `lives` and `playing` as sums: the session reads the variables they add up, so a death
+/// counts as with plain ones, and one it can't read stops automatic rewinds.
+#[test]
+fn a_death_counts_through_sums() {
+    let _serial = serial();
+    let out = TempDir::new("play-rewind");
+    let game = |spares: u32| {
+        let text = testcore_game_with(&[("spares", spares), ("last", 3)]).to_toml();
+        let sums = "[ram.lives]\nsum = [{ var = \"spares\" }, { when = \"last < 2\" }]\n\
+                    [ram.playing]\nsum = [{ when = \"last > 0 && last < 3\" }]\n\n";
+        let text = text.replacen("[episode]", &format!("{sums}[episode]"), 1);
+        GameConfig::parse(&text, "sums").unwrap()
+    };
+    let mut session = session_of(&out.0, 45, game(8));
+    assert_eq!(session.rewind_mode(), RewindMode::Auto);
+    assert!(session.watches_playing());
+    session.toggle_recording().unwrap();
+    // One spare, then score 1: `playing` turns 1, `lives` (spare and ship) stays 2.
+    assert_eq!(play(&mut session, [SELECT, A, 0]), []);
+    assert_eq!(
+        (session.watch().lives, session.watch().playing),
+        (Some(2), Some(1))
+    );
+    // Score 2: the ship's term stops counting, so `lives` falls with no spare lost.
+    let events = play(&mut session, [A]);
+    let [event] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(rewound(event).2, RewindCause::Lives);
+    session.close().unwrap();
+    drop(session);
+
+    let mut session = session_of(&out.0, 45, game(4096));
+    assert!(matches!(session.rewind_mode(), RewindMode::ManualOnly(why)
+            if why.contains("`lives`") && why.contains("variable spares")));
+    session.close().unwrap();
+}
+
 // Runs the gth-play binary, which needs the desktop feature.
 #[cfg(feature = "desktop")]
 #[test]

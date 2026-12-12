@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use gth_config::{MemoryId, RamVar};
+use gth_config::{MemoryId, RamValue};
 use gth_core::Core;
 use gth_frame::PixelFormat;
 use sha1::{Digest, Sha1};
@@ -131,7 +131,7 @@ fn truncated(hasher: Sha1) -> u64 {
 
 impl Check {
     /// The core's state now, after `frame` frames.
-    pub(crate) fn take(core: &mut Core, frame: u64, vars: &BTreeMap<String, RamVar>) -> Check {
+    pub(crate) fn take(core: &mut Core, frame: u64, vars: &BTreeMap<String, RamValue>) -> Check {
         let frame_hash = core.with_frame(|f| {
             let mut hasher = Sha1::new();
             hasher.update((f.width as u64).to_le_bytes());
@@ -149,8 +149,8 @@ impl Check {
         hasher.update(core.memory(MemoryId::SystemRam.id()).unwrap_or(&[]));
         let ram_hash = truncated(hasher);
         let ram = vars
-            .iter()
-            .map(|(name, var)| core.read_ram(name, var).ok())
+            .keys()
+            .map(|name| core.read_ram_value(name, vars).ok())
             .collect();
         Check {
             frame,

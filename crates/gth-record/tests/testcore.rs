@@ -102,6 +102,14 @@ fn five_thousand_random_frames_replay_without_desync() {
     );
     assert_eq!(recording.meta.core.library_name, "gth-testcore");
     let steps = recording.meta.steps;
+    // Each check holds every [ram] value in name order, the sum (`total`) among them.
+    let column = |name: &str| recording.game.ram.keys().position(|n| n == name).unwrap();
+    let [total, score, odd] = ["total", "score", "score_odd"].map(column);
+    for check in &recording.checks {
+        let (score, odd) = (check.ram[score].unwrap(), check.ram[odd].unwrap());
+        assert_eq!(odd, score % 2);
+        assert_eq!(check.ram[total], Some(7 + 2 * score - odd));
+    }
 
     let mut replayer = replay(&path, &content(&dir.0)).unwrap();
     let mut replayed_steps = 0;
@@ -485,10 +493,10 @@ fn the_recorder_stops_where_open_would_refuse() {
     let dir = TempDir::new("record-test");
     // So many RAM variables that checks.bin reaches its 256 MiB ceiling within 300 frames.
     let mut game = testcore_game();
-    let var = *game.ram.values().next().unwrap();
+    let var = game.ram["score"].clone();
     let vars = 100_000;
     for i in game.ram.len()..vars {
-        game.ram.insert(format!("filler{i}"), var);
+        game.ram.insert(format!("filler{i}"), var.clone());
     }
     let most = ((256u64 << 20) - 12) / (24 + 9 * vars as u64);
     let most = u32::try_from(most).unwrap();
@@ -1514,12 +1522,13 @@ fn a_replay_stops_where_the_episode_first_terminates() {
 
     // Another config's variables are checked against the core's memory first.
     let mut far = game.clone();
-    let mut score = far.ram["score"];
+    let mut score = *far.ram["score"].plain().unwrap();
     score.location = gth_config::Location::Memory {
         memory: MemoryId::SystemRam,
         offset: 1 << 30,
     };
-    far.ram.insert("score".into(), score);
+    far.ram
+        .insert("score".into(), gth_config::RamValue::Plain(score));
     let mut replayer = replay(&path, &content).unwrap();
     assert!(matches!(
         replayer.run_until_terminated(&far, 1_000),

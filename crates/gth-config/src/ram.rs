@@ -1,10 +1,14 @@
 //! RAM variables: where a value (score, lives, ...) lives in a core's memory and how it is
 //! encoded (docs/games.md, "RAM variables").
 
+use std::collections::BTreeMap;
+
 use gth_libretro_sys::{
     RETRO_MEMORY_RTC, RETRO_MEMORY_SAVE_RAM, RETRO_MEMORY_SYSTEM_RAM, RETRO_MEMORY_VIDEO_RAM,
 };
 use serde::{Deserialize, Serialize};
+
+use crate::Condition;
 
 /// A core memory exposed through `retro_get_memory_data`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,7 +95,128 @@ impl Encoding {
     }
 }
 
-/// One named RAM variable. Built only through validation, so its fields always agree.
+/// One named entry of `[ram]`: a plain variable, read from the core's memory, or a sum computed
+/// from plain ones.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RawRamVar", into = "RawRamVar")]
+pub enum RamValue {
+    Plain(RamVar),
+    Sum(RamSum),
+}
+
+impl RamValue {
+    /// The plain variable, unless this is a sum.
+    pub fn plain(&self) -> Option<&RamVar> {
+        match self {
+            RamValue::Plain(var) => Some(var),
+            RamValue::Sum(_) => None,
+        }
+    }
+}
+
+/// A derived value: its terms added up (docs/games.md, "Sums"). It reads plain variables only,
+/// never another sum, which [`GameConfig`](crate::GameConfig) checks with the names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RamSum {
+    pub terms: Vec<Term>,
+}
+
+/// One term of a [`RamSum`]: `var` (1 without one) x `times`, or 0 while `when` doesn't hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Term {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub var: Option<String>,
+    #[serde(default = "one_time", skip_serializing_if = "is_one")]
+    pub times: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Condition>,
+}
+
+fn one_time() -> i64 {
+    1
+}
+
+// serde passes a reference.
+fn is_one(times: &i64) -> bool {
+    *times == 1
+}
+
+impl RamSum {
+    /// The variables the sum reads, in its terms and their conditions, sorted, each once.
+    pub fn variables(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = (self.terms.iter())
+            .flat_map(|term| {
+                let when = term.when.iter().flat_map(Condition::variables);
+                term.var.as_deref().into_iter().chain(when)
+            })
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
+    /// The sum on its variables' values. Fails, naming it, if one is missing, or (for a sum
+    /// that wasn't validated with its variables) if the result doesn't fit an `i64`.
+    pub fn value(&self, values: &BTreeMap<String, i64>) -> Result<i64, String> {
+        let mut total = 0i64;
+        for term in &self.terms {
+            if let Some(when) = &term.when
+                && !when.eval(values)?
+            {
+                continue;
+            }
+            let value = match &term.var {
+                Some(name) => *values
+                    .get(name)
+                    .ok_or_else(|| format!("no value for RAM variable {name:?}"))?,
+                None => 1,
+            };
+            total = value
+                .checked_mul(term.times)
+                .and_then(|value| total.checked_add(value))
+                .ok_or("the sum doesn't fit an i64")?;
+        }
+        Ok(total)
+    }
+
+    /// Checks the sum against the `[ram]` table it is in: every variable it reads is a plain
+    /// one there, and its largest possible magnitude fits an `i64`.
+    pub(crate) fn check(&self, ram: &BTreeMap<String, RamValue>) -> Result<(), String> {
+        for name in self.variables() {
+            match ram.get(name) {
+                Some(RamValue::Plain(_)) => {}
+                Some(RamValue::Sum(_)) => {
+                    return Err(format!(
+                        "the sum reads {name:?}, which is a sum too; a sum reads plain variables \
+                         only"
+                    ));
+                }
+                None => {
+                    return Err(format!(
+                        "the sum reads {name:?}, which isn't a RAM variable"
+                    ));
+                }
+            }
+        }
+        let largest = (self.terms.iter())
+            .map(|term| {
+                let var = (term.var.as_ref())
+                    .and_then(|name| ram[name].plain())
+                    .map_or(1, RamVar::max_value);
+                var.saturating_mul(u128::from(term.times.unsigned_abs()))
+            })
+            .fold(0, u128::saturating_add);
+        if largest > i64::MAX as u128 {
+            return Err(format!(
+                "the sum can reach {largest}, which doesn't fit an i64"
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// One plain RAM variable. Built only through validation, so its fields always agree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawRamVar", into = "RawRamVar")]
 pub struct RamVar {
@@ -104,14 +229,17 @@ pub struct RamVar {
     pub swap16: bool,
     /// The decoded value is multiplied by this (a score stored in tens has `scale = 10`).
     pub scale: u32,
+    /// Keeps only these bits of the value, before `scale` (`le` and `be` only): one flag of a
+    /// byte that holds several.
+    pub mask: Option<u64>,
     /// Makes the variable a flag: it reads 1 when the (scaled) value equals this, else 0. A
     /// game's mode byte gives `playing` or `game_over` this way when no byte is exactly 1 at
     /// those times (Zanac's `playing` is its mode byte at 15, docs/games.md).
     pub equals: Option<i64>,
 }
 
-/// The TOML form: `memory` + `offset`, or `address`.
-#[derive(Serialize, Deserialize)]
+/// The TOML form: `memory` + `offset`, or `address`, with `size` and `encoding`; or `sum` alone.
+#[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRamVar {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,44 +248,112 @@ struct RawRamVar {
     offset: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     address: Option<usize>,
-    size: usize,
-    encoding: Encoding,
-    #[serde(default)]
-    swap16: bool,
-    #[serde(default = "one")]
-    scale: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    encoding: Option<Encoding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    swap16: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scale: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mask: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     equals: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sum: Option<Vec<Term>>,
 }
 
-fn one() -> u32 {
-    1
+impl TryFrom<RawRamVar> for RamValue {
+    type Error = String;
+
+    fn try_from(mut raw: RawRamVar) -> Result<Self, String> {
+        let Some(terms) = raw.sum.take() else {
+            return RamVar::try_from(raw).map(RamValue::Plain);
+        };
+        let RawRamVar {
+            memory: None,
+            offset: None,
+            address: None,
+            size: None,
+            encoding: None,
+            swap16: None,
+            scale: None,
+            mask: None,
+            equals: None,
+            sum: None,
+        } = raw
+        else {
+            return Err("a `sum` takes no other field: it has no bytes of its own".into());
+        };
+        if terms.is_empty() {
+            return Err("a `sum` needs at least one term".into());
+        }
+        if terms.iter().any(|term| term.times == 0) {
+            return Err("a term with times = 0 never counts".into());
+        }
+        Ok(RamValue::Sum(RamSum { terms }))
+    }
+}
+
+impl From<RamValue> for RawRamVar {
+    fn from(value: RamValue) -> Self {
+        match value {
+            RamValue::Plain(var) => var.into(),
+            RamValue::Sum(sum) => RawRamVar {
+                sum: Some(sum.terms),
+                ..RawRamVar::default()
+            },
+        }
+    }
 }
 
 impl TryFrom<RawRamVar> for RamVar {
     type Error = String;
 
     fn try_from(raw: RawRamVar) -> Result<Self, String> {
+        if raw.sum.is_some() {
+            return Err("a plain variable has no `sum`".into());
+        }
+        let size = raw.size.ok_or("missing field `size`")?;
+        let encoding = raw.encoding.ok_or("missing field `encoding`")?;
+        let (swap16, scale) = (raw.swap16.unwrap_or(false), raw.scale.unwrap_or(1));
         let location = match (raw.memory, raw.offset, raw.address) {
             (Some(memory), Some(offset), None) => Location::Memory { memory, offset },
             (None, None, Some(address)) => Location::Address(address),
             _ => return Err("give either `memory` and `offset`, or `address`".into()),
         };
-        if !(1..=8).contains(&raw.size) {
-            return Err(format!("size must be 1 to 8 bytes, not {}", raw.size));
+        if !(1..=8).contains(&size) {
+            return Err(format!("size must be 1 to 8 bytes, not {}", size));
         }
-        if raw.swap16 && !raw.size.is_multiple_of(2) {
-            return Err(format!("swap16 needs an even size, not {}", raw.size));
+        if swap16 && !size.is_multiple_of(2) {
+            return Err(format!("swap16 needs an even size, not {}", size));
         }
-        if raw.scale == 0 {
+        if scale == 0 {
             return Err("scale must be at least 1".into());
+        }
+        if let Some(mask) = raw.mask {
+            if !matches!(encoding, Encoding::Le | Encoding::Be) {
+                return Err(format!(
+                    "mask needs the encoding le or be, not {}: it keeps bits",
+                    encoding.name()
+                ));
+            }
+            let bits = (1u128 << (8 * size)) - 1;
+            if mask == 0 || u128::from(mask) > bits {
+                return Err(format!(
+                    "mask = {mask:#x} keeps no bits of {size} bytes, or bits past them \
+                     (0x1 to {bits:#x})"
+                ));
+            }
         }
         let var = RamVar {
             location,
-            size: raw.size,
-            encoding: raw.encoding,
-            swap16: raw.swap16,
-            scale: raw.scale,
+            size,
+            encoding,
+            swap16,
+            scale,
+            mask: raw.mask,
             equals: raw.equals,
         };
         // A signed variable's largest magnitude is its most negative value, which may reach
@@ -186,6 +382,13 @@ impl TryFrom<RawRamVar> for RamVar {
                     var.size, var.encoding, var.scale
                 ));
             }
+            if let Some(mask) = var.mask
+                && (value / scale) as u64 & !mask != 0
+            {
+                return Err(format!(
+                    "equals = {equals} has bits that mask = {mask:#x} drops"
+                ));
+            }
         }
         Ok(var)
     }
@@ -201,11 +404,13 @@ impl From<RamVar> for RawRamVar {
             memory,
             offset,
             address,
-            size: var.size,
-            encoding: var.encoding,
-            swap16: var.swap16,
-            scale: var.scale,
+            size: Some(var.size),
+            encoding: Some(var.encoding),
+            swap16: Some(var.swap16),
+            scale: Some(var.scale),
+            mask: var.mask,
             equals: var.equals,
+            sum: None,
         }
     }
 }
@@ -223,6 +428,16 @@ impl RamVar {
         }
     }
 
+    /// The largest magnitude the variable can read: 1 for a flag, else its bytes' largest value
+    /// under the mask, scaled.
+    fn max_value(&self) -> u128 {
+        match (self.equals, self.mask) {
+            (Some(_), _) => 1,
+            (None, Some(mask)) => u128::from(mask) * u128::from(self.scale),
+            (None, None) => self.max_raw() * u128::from(self.scale),
+        }
+    }
+
     /// Decodes the variable's `size` bytes: its value, or with `equals` 1 when the value
     /// equals it and 0 otherwise. Fails on a BCD nibble or a `digits` byte above 9 (or, for a
     /// variable built without validation, a value that doesn't fit an `i64` after scaling:
@@ -235,7 +450,7 @@ impl RamVar {
         })
     }
 
-    /// The scaled value of the variable's bytes, before `equals`.
+    /// The masked and scaled value of the variable's bytes, before `equals`.
     fn decode_value(&self, input: &[u8]) -> Result<i64, String> {
         assert_eq!(input.len(), self.size, "caller reads `size` bytes");
         let mut buffer = [0u8; 8];
@@ -283,7 +498,7 @@ impl RamVar {
                 value
             }
         };
-        value
+        (value & self.mask.unwrap_or(u64::MAX))
             .checked_mul(u64::from(self.scale))
             .and_then(|v| i64::try_from(v).ok())
             .ok_or_else(|| format!("{value} x {} doesn't fit an i64", self.scale))
@@ -301,6 +516,7 @@ mod tests {
             encoding,
             swap16,
             scale,
+            mask: None,
             equals: None,
         }
     }
@@ -378,14 +594,11 @@ mod tests {
     fn validates_signed_range_with_scale() {
         let parse = |size: usize, scale: u32| {
             RamVar::try_from(RawRamVar {
-                memory: None,
-                offset: None,
                 address: Some(0),
-                size,
-                encoding: Encoding::Sle,
-                swap16: false,
-                scale,
-                equals: None,
+                size: Some(size),
+                encoding: Some(Encoding::Sle),
+                scale: Some(scale),
+                ..RawRamVar::default()
             })
         };
         assert!(parse(8, 1).is_ok(), "i64::MIN fits");
@@ -463,5 +676,97 @@ mod tests {
             .decode(&[0x99; 8])
             .unwrap_err();
         assert!(error.contains("doesn't fit"), "{error}");
+    }
+
+    #[test]
+    fn mask_keeps_bits_before_scale_and_equals() {
+        let parse = |text: &str| toml::from_str::<RamVar>(text).map_err(|e| e.to_string());
+        let byte = "address = 0\nsize = 1\nencoding = \"le\"\n";
+        // Truxton's flags byte: bit 4 is the ship exploding.
+        let exploding = parse(&format!("{byte}mask = 0x10")).unwrap();
+        assert_eq!(exploding.decode(&[0x14]), Ok(0x10));
+        assert_eq!(exploding.decode(&[0xEF]), Ok(0));
+        let flag = parse(&format!("{byte}mask = 0x30\nscale = 2\nequals = 0x40")).unwrap();
+        assert_eq!(flag.decode(&[0xEF]), Ok(1), "0x20 kept, x 2");
+        assert_eq!(flag.decode(&[0x30]), Ok(0));
+        // After the encoding, so after swap16 too.
+        let word = "address = 0\nsize = 2\nencoding = \"be\"\nswap16 = true\nmask = 0xFF00";
+        assert_eq!(parse(word).unwrap().decode(&[0x34, 0x12]), Ok(0x1200));
+        let text = toml::to_string(&exploding).unwrap();
+        assert_eq!(parse(&text), Ok(exploding), "round trip");
+        let plain = toml::to_string(&var(1, Encoding::Le, false, 1)).unwrap();
+        assert!(!plain.contains("mask") && !plain.contains("sum"), "{plain}");
+
+        for (extra, reason) in [
+            ("mask = 0", "keeps no bits"),
+            ("mask = 0x100", "0x1 to 0xff"),
+            ("mask = 0x10\nequals = 1", "drops"),
+        ] {
+            let error = parse(&format!("{byte}{extra}")).unwrap_err();
+            assert!(error.contains(reason), "{extra}: {error}");
+        }
+        for encoding in ["bcd", "digits", "sle"] {
+            let text = format!("address = 0\nsize = 1\nencoding = \"{encoding}\"\nmask = 1");
+            let error = parse(&text).unwrap_err();
+            assert!(error.contains("le or be"), "{encoding}: {error}");
+        }
+    }
+
+    fn sum(text: &str) -> Result<RamSum, String> {
+        match toml::from_str(text).map_err(|e| e.to_string())? {
+            RamValue::Sum(sum) => Ok(sum),
+            RamValue::Plain(var) => panic!("{text} is plain: {var:?}"),
+        }
+    }
+
+    #[test]
+    fn sums_add_terms_with_times_and_when() {
+        let value = |text: &str, values: &[(&str, i64)]| {
+            let values = values.iter().map(|&(k, v)| (k.to_owned(), v)).collect();
+            sum(text).unwrap().value(&values)
+        };
+        let lives = r#"sum = [{ var = "spares" }, { when = "launched && !hit" }]"#;
+        let at = |spares, launched, hit| [("spares", spares), ("launched", launched), ("hit", hit)];
+        assert_eq!(
+            value(lives, &at(2, 1, 0)),
+            Ok(3),
+            "a term without var counts 1"
+        );
+        assert_eq!(value(lives, &at(2, 1, 16)), Ok(2));
+        assert_eq!(value(lives, &at(0, 0, 0)), Ok(0));
+        let stage = r#"sum = [{ var = "round", times = 5 }, { var = "part", when = "live" }]"#;
+        let at = |round, part, live| [("round", round), ("part", part), ("live", live)];
+        assert_eq!(value(stage, &at(2, 3, 1)), Ok(13));
+        assert_eq!(value(stage, &at(2, 3, 0)), Ok(10));
+        let left = r#"sum = [{ times = 7 }, { var = "left", times = -1 }]"#;
+        assert_eq!(
+            value(left, &[("left", 3)]),
+            Ok(4),
+            "a counter that runs down"
+        );
+        let error = value(left, &[]).unwrap_err();
+        assert!(error.contains("\"left\""), "{error}");
+        assert_eq!(sum(stage).unwrap().variables(), ["live", "part", "round"]);
+        let parsed = sum(stage).unwrap();
+        let text = toml::to_string(&RamValue::Sum(parsed.clone())).unwrap();
+        assert_eq!(sum(&text), Ok(parsed), "round trip of {text}");
+    }
+
+    #[test]
+    fn rejects_malformed_sums() {
+        for (text, reason) in [
+            ("sum = []", "at least one term"),
+            ("sum = [{ times = 0 }]", "never counts"),
+            (r#"sum = [{ var = "a", time = 5 }]"#, "unknown field `time`"),
+            (r#"sum = [{ when = "a = 1" }]"#, "`==`"),
+            ("sum = [{}]\nscale = 10", "no other field"),
+            ("sum = [{}]\naddress = 0", "no other field"),
+            ("address = 0\nsize = 1", "missing field `encoding`"),
+            ("address = 0\nencoding = \"le\"", "missing field `size`"),
+            ("address = 0\nsiz = 1", "unknown field `siz`"),
+        ] {
+            let error = toml::from_str::<RamValue>(text).unwrap_err().to_string();
+            assert!(error.contains(reason), "{text}: {error}");
+        }
     }
 }

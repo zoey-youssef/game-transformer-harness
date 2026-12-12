@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gth_config::{CoreLock, GameConfig, RamVar};
+use gth_config::{CoreLock, GameConfig, RamValue};
 use gth_core::{Core, Rng};
 
 use crate::files::{CHECKS_BIN, GAME_TOML, INPUTS_BIN, META_TOML, START_STATE};
@@ -68,7 +68,7 @@ type Encoder = zstd::Encoder<'static, BufWriter<File>>;
 pub struct Recorder {
     dir: PathBuf,
     meta: Meta,
-    ram: BTreeMap<String, RamVar>,
+    ram: BTreeMap<String, RamValue>,
     /// `inputs.bin` and `checks.bin`; `None` only while a rewind reopens them.
     files: Option<Files>,
     inputs: Vec<Input>,

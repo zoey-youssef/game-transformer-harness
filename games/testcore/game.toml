@@ -71,6 +71,20 @@ size = 4
 encoding = "be"
 swap16 = true
 
+[ram.score_odd]           # one bit of the score's last BCD byte: 1 while the score is odd
+memory = "system_ram"
+offset = 3
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.total]               # a sum of terms: 7 + 2 x score, and 1 less while the score is odd
+sum = [
+  { times = 7 },
+  { var = "score", times = 2 },
+  { times = -1, when = "score_odd != 0" },
+]
+
 [episode]
 terminate = "score >= 20 && prng != 0"
 # Select stands in for a coin, so this adds one life. It doesn't end the terminate condition:

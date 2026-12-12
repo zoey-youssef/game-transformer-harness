@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Condition, RamVar, Result, invalid};
+use crate::{Condition, RamValue, Result, invalid};
 
 /// One game's config. [`GameConfig::parse`] and [`GameConfig::load`] validate it fully.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,7 +34,7 @@ pub struct GameConfig {
     pub reset: Reset,
     /// Named RAM variables (`score`, `lives`, `bombs`, `stage`, `credits`, ...).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub ram: BTreeMap<String, RamVar>,
+    pub ram: BTreeMap<String, RamValue>,
     pub episode: Episode,
     /// Per-term reward weights (docs/games.md, "Reward"); `None` for a game whose rewards
     /// aren't set yet, which the env then refuses `reward="config"` for.
@@ -606,6 +606,12 @@ impl GameConfig {
                 "RAM variable name {name:?} isn't an identifier ([A-Za-z_][A-Za-z0-9_]*)"
             ));
         }
+        for (name, value) in &self.ram {
+            if let RamValue::Sum(sum) = value {
+                sum.check(&self.ram)
+                    .map_err(|reason| format!("ram.{name}: {reason}"))?;
+            }
+        }
         if let Some(name) = (self.episode.terminate.variables().into_iter())
             .find(|name| !self.ram.contains_key(*name))
         {
@@ -747,6 +753,10 @@ gth_testcore_step = "4"
         )
     }
 
+    fn plain<'a>(config: &'a GameConfig, name: &str) -> &'a crate::RamVar {
+        config.ram[name].plain().unwrap()
+    }
+
     #[test]
     fn parses_every_field_and_round_trips() {
         let config = GameConfig::parse(&full(), "full").unwrap();
@@ -759,17 +769,17 @@ gth_testcore_step = "4"
         assert_eq!(config.content.parents[0].file, "parent.zip");
         assert_eq!(config.buttons[&RetroButton::R], Slot::Shot);
         assert_eq!(
-            config.ram["score"].location,
+            plain(&config, "score").location,
             Location::Memory {
                 memory: MemoryId::SystemRam,
                 offset: 0
             }
         );
-        assert_eq!(config.ram["lives"].location, Location::Address(8));
-        assert_eq!(config.ram["lives"].encoding, Encoding::Le);
-        assert!(config.ram["lives"].swap16 && !config.ram["score"].swap16);
+        assert_eq!(plain(&config, "lives").location, Location::Address(8));
+        assert_eq!(plain(&config, "lives").encoding, Encoding::Le);
+        assert!(plain(&config, "lives").swap16 && !plain(&config, "score").swap16);
         assert_eq!(
-            (config.ram["score"].scale, config.ram["lives"].scale),
+            (plain(&config, "score").scale, plain(&config, "lives").scale),
             (10, 1)
         );
         assert_eq!(config.reset_inputs(), Some(vec![(1 << 3, 2), (0, 60)]));
@@ -833,10 +843,84 @@ gth_testcore_step = "4"
     fn parses_the_digits_encoding() {
         let text = full().replace("encoding = \"le\"", "encoding = \"digits\"");
         let config = GameConfig::parse(&text, "digits").unwrap();
-        assert_eq!(config.ram["lives"].encoding, Encoding::Digits);
-        assert_eq!(config.ram["lives"].decode(&[2, 1]), Ok(12));
+        assert_eq!(plain(&config, "lives").encoding, Encoding::Digits);
+        assert_eq!(plain(&config, "lives").decode(&[2, 1]), Ok(12));
         let again = GameConfig::parse(&config.to_toml(), "round trip").unwrap();
         assert_eq!(again, config);
+    }
+
+    /// `full()` with the `[ram]` entries of `extra` added.
+    fn with_ram(extra: &str) -> Result<GameConfig> {
+        GameConfig::parse(
+            &full().replace("[episode]", &format!("{extra}\n[episode]")),
+            "sums",
+        )
+    }
+
+    #[test]
+    fn a_sum_reads_plain_variables_of_its_table() {
+        let config = with_ram(
+            "[ram.total]\nsum = [{ var = \"lives\" }, { times = 2, when = \"score > 5\" }]",
+        )
+        .unwrap();
+        let RamValue::Sum(total) = &config.ram["total"] else {
+            panic!("not a sum");
+        };
+        assert_eq!(total.variables(), ["lives", "score"]);
+        let again = GameConfig::parse(&config.to_toml(), "round trip").unwrap();
+        assert_eq!(again, config);
+
+        for (extra, reason) in [
+            (
+                "[ram.a]\nsum = [{ var = \"live\" }]",
+                "ram.a: the sum reads \"live\", which isn't a RAM variable",
+            ),
+            (
+                "[ram.a]\nsum = [{ when = \"scor > 1\" }]",
+                "ram.a: the sum reads \"scor\", which isn't",
+            ),
+            (
+                "[ram.a]\nsum = [{ var = \"b\" }]\n[ram.b]\nsum = [{}]",
+                "ram.a: the sum reads \"b\", which is a sum too",
+            ),
+            (
+                "[ram.a]\nsum = [{ when = \"b\" }]\n[ram.b]\nsum = [{}]",
+                "ram.a: the sum reads \"b\", which is a sum too",
+            ),
+            (
+                "[ram.a]\nsum = [{ var = \"a\" }]",
+                "ram.a: the sum reads \"a\", which is a sum too",
+            ),
+        ] {
+            let error = with_ram(extra).unwrap_err().to_string();
+            assert!(error.contains(reason), "{extra}: {error}");
+        }
+    }
+
+    #[test]
+    fn rejects_a_sum_that_can_overflow() {
+        // lives is 2 bytes: 65535 x 2^47 fits an i64, x 2^48 doesn't, whatever its sign.
+        let lives = |times: i64| {
+            with_ram(&format!(
+                "[ram.a]\nsum = [{{ var = \"lives\", times = {times} }}]"
+            ))
+        };
+        assert!(lives(1 << 47).is_ok());
+        for times in [1 << 48, -(1 << 48), i64::MIN] {
+            let error = lives(times).unwrap_err().to_string();
+            assert!(error.contains("doesn't fit an i64"), "{times}: {error}");
+        }
+        // Terms add up, and a flag or a mask bounds its variable.
+        let flag = |extra: &str, terms: &str| {
+            with_ram(&format!(
+                "[ram.f]\naddress = 0\nsize = 4\nencoding = \"le\"\n{extra}\n[ram.a]\nsum = [{terms}]"
+            ))
+        };
+        let term = format!("{{ var = \"f\", times = {} }}", 1i64 << 62);
+        assert!(flag("equals = 9", &term).is_ok());
+        assert!(flag("equals = 9", &format!("{term}, {term}")).is_err());
+        assert!(flag("mask = 1", &term).is_ok());
+        assert!(flag("mask = 2", &term).is_err());
     }
 
     #[test]
@@ -872,9 +956,9 @@ gth_testcore_step = "4"
     fn parses_the_signed_encoding() {
         let text = full().replace("encoding = \"le\"", "encoding = \"sle\"");
         let config = GameConfig::parse(&text, "sle").unwrap();
-        assert_eq!(config.ram["lives"].encoding, Encoding::Sle);
+        assert_eq!(plain(&config, "lives").encoding, Encoding::Sle);
         // lives is swap16: the bytes swap to [0xEB, 0xFF], -21 little-endian.
-        assert_eq!(config.ram["lives"].decode(&[0xFF, 0xEB]), Ok(-21));
+        assert_eq!(plain(&config, "lives").decode(&[0xFF, 0xEB]), Ok(-21));
         let again = GameConfig::parse(&config.to_toml(), "round trip").unwrap();
         assert_eq!(again, config);
     }

@@ -99,8 +99,8 @@ the mask with the recording's own `game.toml` (below).
 
 ### checks.bin
 
-The magic `GTHCHECK`, a `u32` count of RAM variables (those of `game.toml`, in name order),
-then one record per check: the frame (`u64`, frames run since the start state, so the first
+The magic `GTHCHECK`, a `u32` count of RAM variables (those of `game.toml`, sums included, in
+name order), then one record per check: the frame (`u64`, frames run since the start state, so the first
 frame is 1), a frame hash and a RAM hash (`u64` each: the first 8 bytes of a SHA-1, of the
 frame's size, pixel format and pixels, and of the core's system RAM), and per RAM variable a
 byte (1 if it decoded) and its value (`i64`, 0 when it didn't). Checks follow every
@@ -135,7 +135,9 @@ field isn't one. `meta.toml`'s `[core.lock]` is stored as a plain table for the 
 them reads exactly as before, and they don't change what any other file holds (a rewound
 recording is still one run from its start state, with every check in place). A build from
 before them refuses a recording that has them by name (`meta.toml` refuses unknown fields)
-rather than misreading it. `[credit]` is optional in the same way.
+rather than misreading it. `[credit]` is optional in the same way. So are `mask` and `sum` in
+game.toml's `[ram]`: a build from before them refuses a game.toml that uses one, so it can't open
+a recording of such a game.
 
 ### Credits
 

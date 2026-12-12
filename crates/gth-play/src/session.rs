@@ -2,13 +2,13 @@
 //! records through `gth-record`, and handles the hotkeys (save and load state, pause,
 //! recording, rewind). The window, audio and controllers (the binary) only feed it masks.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gth_config::{CoreLock, GameConfig, RamVar};
+use gth_config::{CoreLock, GameConfig};
 use gth_core::Core;
 use gth_record::{
     BranchMeta, RECORDING_SUFFIX, Recorder, RecorderKind, RecordingInfo, RewindCause, RewindMeta,
@@ -84,12 +84,12 @@ pub struct Session {
     /// The practice slot, also kept in `<dir>/<game_id>.state`.
     slot: Option<Vec<u8>>,
     paused: bool,
-    /// The game's `lives` variable, when the core's memory holds it.
-    lives: Option<RamVar>,
-    /// The game's `playing` variable, when it has one (and `lives` is watched).
-    playing: Option<RamVar>,
-    /// The game's `game_over` variable, when it has one (and `lives` is watched).
-    game_over: Option<RamVar>,
+    /// Whether `lives` is watched: the game has it and the core's memory holds it.
+    lives: bool,
+    /// Whether `playing` is watched: the game has it (and `lives` is watched).
+    playing: bool,
+    /// Whether `game_over` is watched: the game has it (and `lives` is watched).
+    game_over: bool,
     /// Why there is no `lives` to watch, when there isn't.
     no_lives: Option<String>,
     /// The running recording's rewind state.
@@ -123,38 +123,24 @@ impl Session {
         settings: RecordSettings,
     ) -> Session {
         let mut core = core;
-        let playing = game.ram.get("playing").copied();
-        let game_over = game.ram.get("game_over").copied();
-        let (lives, no_lives) = match game.ram.get("lives") {
-            None => (
-                None,
-                Some("the game has no `lives` RAM variable".to_owned()),
-            ),
-            Some(var) => {
-                // `playing` and `game_over` too: watching `lives` without the variables the
-                // game says decide a death would rewind when it shouldn't, or not when it
-                // should (see `lost_a_life`). Each is checked alone, so the error names it.
-                let unreadable = [
-                    ("lives", Some(*var)),
-                    ("playing", playing),
-                    ("game_over", game_over),
-                ]
-                .into_iter()
-                .filter_map(|(name, var)| Some((name, var?)))
-                .find_map(|(name, var)| {
-                    let one = BTreeMap::from([(name.to_owned(), var)]);
-                    core.check_ram_vars(&one)
+        let no_lives = if game.ram.contains_key("lives") {
+            // `playing` and `game_over` too: watching `lives` without the variables the
+            // game says decide a death would rewind when it shouldn't, or not when it
+            // should (see `lost_a_life`). Each is checked alone, with the variables it is a
+            // sum of, so the error names it.
+            (["lives", "playing", "game_over"].into_iter())
+                .filter(|name| game.ram.contains_key(*name))
+                .find_map(|name| {
+                    core.check_ram_value(name, &game.ram)
                         .err()
                         .map(|error| format!("cannot read `{name}`: {error}"))
-                });
-                match unreadable {
-                    None => (Some(*var), None),
-                    Some(why) => (None, Some(why)),
-                }
-            }
+                })
+        } else {
+            Some("the game has no `lives` RAM variable".to_owned())
         };
-        let playing = playing.filter(|_| lives.is_some());
-        let game_over = game_over.filter(|_| lives.is_some());
+        let lives = no_lives.is_none();
+        let playing = lives && game.ram.contains_key("playing");
+        let game_over = lives && game.ram.contains_key("game_over");
         Session {
             core,
             game,
@@ -185,7 +171,7 @@ impl Session {
     /// Whether deaths count only in play: the session watches the game's `playing`, the
     /// `watches_playing` argument of [`lost_a_life`].
     pub fn watches_playing(&self) -> bool {
-        self.playing.is_some()
+        self.playing
     }
 
     /// The events of automatic rewinds since the last call, oldest first.
@@ -297,7 +283,10 @@ impl Session {
     /// ([`RewindMode::ManualOnly`]). Tools that run the core themselves, like the ROM sweep,
     /// read it to count deaths as the session does.
     pub fn watch(&mut self) -> Watch {
-        let mut read = |name, var: Option<RamVar>| self.core.read_ram(name, &var?).ok();
+        let mut read = |name, watched: bool| {
+            let value = watched.then(|| self.core.read_ram_value(name, &self.game.ram));
+            value.and_then(|value| value.ok())
+        };
         Watch {
             lives: read("lives", self.lives),
             playing: read("playing", self.playing),

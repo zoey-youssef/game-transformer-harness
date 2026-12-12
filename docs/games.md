@@ -36,8 +36,9 @@ table and RAM variable key (the other forms of `reset` and `content`, a savestat
    from power-on to the first controllable frame with a script, or names a savestate.
 5. **RAM variables and the episode end** (below). Each is validated in three stages:
    - parsing rejects a bad name, encoding or size, a `scale` that can overflow, an `equals`
-     the variable can't take (outside its range, or not a multiple of `scale`), and a
-     `terminate` condition naming a variable that doesn't exist;
+     the variable can't take (outside its range, or not a multiple of `scale`), a `sum` that
+     reads a name that isn't a plain variable, and a `terminate` condition naming a variable
+     that doesn't exist;
    - making a `RetroEnv` checks every variable's bytes against the core's memory and memory
      map, so a memory the core doesn't expose, or bytes outside it or outside one map region,
      fail at once (`HarnessError` naming the variable); a wrong offset that is still in range
@@ -441,6 +442,10 @@ equals = 15               # optional: read as a flag, 1 when the value is 15, el
 address = 0xF80012        # an address in the core's memory map, instead of memory + offset
 size = 1
 encoding = "le"
+mask = 0x0F               # optional, le and be only: keep only these bits
+
+[ram.ships]               # a sum of other variables, instead of bytes ("Sums" below)
+sum = [{ var = "lives" }, { when = "score > 0" }]
 ```
 
 - `bcd` is packed BCD, two digits per byte, most significant byte first. `le` and `be` are
@@ -457,6 +462,9 @@ encoding = "le"
   whose largest value times `scale` doesn't fit an `i64` (8 `le` bytes, say) is rejected
   when the config is parsed; for `sle` that is its most negative value (8 `sle` bytes fit
   with `scale = 1` only).
+- `mask` keeps only the bits it has (`le` and `be` only), before `scale` and `equals`: one
+  flag of a byte that holds several. Without `equals` the variable reads the bits where they
+  are, so test it against 0: `mask = 0x10` reads 16 or 0.
 - `equals` makes the variable a flag: it reads 1 when its value (after `scale`) equals
   `equals`, and 0 otherwise, wherever variables are read (`info["ram"]`, episode
   conditions, the players' rewinds). Use it for a flag the game keeps as one value of a mode
@@ -475,6 +483,38 @@ encoding = "le"
   included.
   `cleared` is a flag that is 1 once the game is cleared (its last boss beaten, at the
   ending), for the 1CC rate; a stage's clear is `stage` going up.
+
+#### Sums
+
+When no single place in memory holds a value, `sum` computes it from other variables. It is a
+list of terms that are added up, and the entry's only key:
+
+```toml
+[ram.lives]               # spare ships, plus the one in play until it is hit
+sum = [{ var = "spares" }, { when = "launch != 0 && exploding == 0" }]
+
+[ram.stage]               # 5 stages a round
+sum = [
+  { var = "round", times = 5 },
+  { var = "round_stage", when = "section != 0 && round < 5" },
+]
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `var` | 1 | The variable the term adds. Without it the term counts 1. |
+| `times` | 1 | Multiplies the term. It may be negative, so `[{ times = 7 }, { var = "left", times = -1 }]` is 7 - `left`. 0 is rejected. |
+| `when` | always | A condition in `terminate`'s language ("Episode" below). While it doesn't hold, the term counts 0. |
+
+- A sum reads only plain variables (those with bytes), never another sum, so the order of the
+  table doesn't matter. A name that isn't in `[ram]`, or is a sum, is rejected when the config
+  is parsed, and so is a sum whose largest possible value doesn't fit an `i64`.
+- A flag is a sum of one term: `sum = [{ when = "launch != 0 && flags < 16" }]`.
+- A sum reads like any other variable everywhere: `info["ram"]`, `terminate`, the reward, the
+  players' rewinds, recordings' checks and shards. If a variable it reads doesn't decode,
+  reading the sum fails with an error that names that variable.
+- The variables a sum reads are in the table too, so they appear in `info["ram"]` beside it.
+- Use one only where a plain variable can't say it: first look for a byte that holds the value.
 
 RAM variables are for rewards, episode ends and logging, never for the policy: game RAM is
 never part of an observation (architecture.md, "Observations and RAM"). `RetroEnv` passes

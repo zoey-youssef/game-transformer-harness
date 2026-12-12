@@ -5,7 +5,7 @@ use std::ffi::{CStr, CString, c_char};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use gth_config::{Location, RamVar};
+use gth_config::{Location, RamValue, RamVar};
 use gth_frame::FrameRef;
 use gth_libretro_sys::*;
 use libloading::Library;
@@ -925,23 +925,81 @@ impl Core {
         })
     }
 
-    /// Checks that every variable in `vars` lies in the core's memory, so that reading them
-    /// later can fail only on bytes that don't decode (a BCD nibble above 9). Memory sizes
-    /// and maps are fixed once the game is loaded, so call this once after loading.
-    pub fn check_ram_vars(&mut self, vars: &BTreeMap<String, RamVar>) -> Result<()> {
-        vars.iter()
-            .try_for_each(|(name, var)| self.ram_bytes(name, var).map(|_| ()))
+    /// Reads value `name` of the `[ram]` table `ram`: a plain variable, or a sum, reading the
+    /// variables it needs from the table. Fails as [`read_ram`](Self::read_ram) does, naming
+    /// the variable that can't be read, and for a `name` that isn't in the table.
+    pub fn read_ram_value(&mut self, name: &str, ram: &BTreeMap<String, RamValue>) -> Result<i64> {
+        match ram_value(name, ram)? {
+            RamValue::Plain(var) => self.read_ram(name, var),
+            RamValue::Sum(sum) => {
+                let inputs = (sum.variables().into_iter())
+                    .map(|input| Ok((input.to_owned(), self.read_ram(input, plain(input, ram)?)?)))
+                    .collect::<Result<BTreeMap<_, _>>>()?;
+                sum.value(&inputs).map_err(|reason| ram_error(name, reason))
+            }
+        }
     }
 
-    /// Reads every variable in `vars` ([`read_ram`](Self::read_ram)), by name.
+    /// Checks that value `name` of `ram` can be read: its bytes, or those of every variable its
+    /// sum reads, lie in the core's memory.
+    pub fn check_ram_value(&mut self, name: &str, ram: &BTreeMap<String, RamValue>) -> Result<()> {
+        match ram_value(name, ram)? {
+            RamValue::Plain(var) => self.ram_bytes(name, var).map(|_| ()),
+            RamValue::Sum(sum) => (sum.variables().into_iter())
+                .try_for_each(|input| self.ram_bytes(input, plain(input, ram)?).map(|_| ())),
+        }
+    }
+
+    /// Checks that every value in `ram` can be read
+    /// ([`check_ram_value`](Self::check_ram_value)), so that reading them later can fail only
+    /// on bytes that don't decode (a BCD nibble above 9). Memory sizes and maps are fixed once
+    /// the game is loaded, so call this once after loading.
+    pub fn check_ram_vars(&mut self, ram: &BTreeMap<String, RamValue>) -> Result<()> {
+        ram.keys()
+            .try_for_each(|name| self.check_ram_value(name, ram))
+    }
+
+    /// Reads every value in `ram`, by name: the plain variables once each, then the sums on
+    /// those values.
     pub fn read_ram_vars(
         &mut self,
-        vars: &BTreeMap<String, RamVar>,
+        ram: &BTreeMap<String, RamValue>,
     ) -> Result<BTreeMap<String, i64>> {
-        vars.iter()
-            .map(|(name, var)| Ok((name.clone(), self.read_ram(name, var)?)))
-            .collect()
+        let mut values = BTreeMap::new();
+        for (name, value) in ram {
+            if let RamValue::Plain(var) = value {
+                values.insert(name.clone(), self.read_ram(name, var)?);
+            }
+        }
+        for (name, value) in ram {
+            if let RamValue::Sum(sum) = value {
+                let total = sum
+                    .value(&values)
+                    .map_err(|reason| ram_error(name, reason))?;
+                values.insert(name.clone(), total);
+            }
+        }
+        Ok(values)
     }
+}
+
+fn ram_error(name: &str, reason: impl Into<String>) -> Error {
+    Error::Ram {
+        name: name.to_owned(),
+        reason: reason.into(),
+    }
+}
+
+fn ram_value<'a>(name: &str, ram: &'a BTreeMap<String, RamValue>) -> Result<&'a RamValue> {
+    ram.get(name)
+        .ok_or_else(|| ram_error(name, "it isn't in the [ram] table"))
+}
+
+/// A sum's input: a plain variable (a validated config's sums read nothing else).
+fn plain<'a>(name: &str, ram: &'a BTreeMap<String, RamValue>) -> Result<&'a RamVar> {
+    ram_value(name, ram)?
+        .plain()
+        .ok_or_else(|| ram_error(name, "a sum reads plain variables only"))
 }
 
 impl Drop for Core {

@@ -58,8 +58,12 @@ def test_testcore_config_uses_every_field():
     every |= {"episode", "reward", "core_options"}
     assert set(raw) == every, "games/testcore covers every field"
     assert set(raw["episode"]) == {"terminate", "continue"}
-    assert {"memory", "address", "scale", "swap16"} <= {k for v in raw["ram"].values() for k in v}
-    assert {"bcd", "le", "be"} == {v["encoding"] for v in raw["ram"].values()}
+    assert {"memory", "address", "scale", "swap16", "mask", "sum"} <= {
+        key for value in raw["ram"].values() for key in value
+    }
+    assert {"bcd", "le", "be"} == {v["encoding"] for v in raw["ram"].values() if "sum" not in v}
+    terms = [term for value in raw["ram"].values() for term in value.get("sum", [])]
+    assert {"var", "times", "when"} == {key for term in terms for key in term}
     assert any("members" in bios for bios in raw["bios"]) and any("sha1" in b for b in raw["bios"])
     assert any("/" in bios["file"] for bios in raw["bios"]) and raw["content"]["parents"]
     config = _native.GameConfig.load(TESTCORE_TOML)
@@ -68,7 +72,14 @@ def test_testcore_config_uses_every_field():
     assert config.slots == ["shot", "bomb", "aux1", "aux2"] and config.n_actions == 9 * 16
     assert config.mapped_slots == config.slots
     assert config.reset_inputs == [(START, 2), (A, 3), (0, 1)] and config.reset_state is None
-    assert config.ram_names == ["prng", "prng_swapped", "score", "score_tens"]
+    assert config.ram_names == [
+        "prng",
+        "prng_swapped",
+        "score",
+        "score_odd",
+        "score_tens",
+        "total",
+    ]
     assert config.continue_inputs == [(SELECT, 2), (0, 1)]
     assert config.reward_weights == {"stage_clear": 0.0, "life_loss": 0.0, "score": 0.5}
     assert config.core_options == {"gth_testcore_step": "4", "gth_testcore_lag": "on"}
@@ -112,6 +123,7 @@ def test_score_reward_matches_the_bcd_ram(testcore):
     memory = env.memory(RETRO_MEMORY_SYSTEM_RAM)
     assert info["ram"]["score"] == bcd(memory[:4]) == 3, "the reset script held A 3 frames"
     assert info["ram"]["score_tens"] == 30
+    assert info["ram"]["score_odd"] == 1 and info["ram"]["total"] == 7 + 2 * 3 - 1, "a mask, a sum"
     assert info["ram"]["prng"] == int.from_bytes(memory[4:8], "little") != 0, "content seeds it"
     swapped = bytes([memory[5], memory[4], memory[7], memory[6]])
     assert info["ram"]["prng_swapped"] == int.from_bytes(swapped, "big")

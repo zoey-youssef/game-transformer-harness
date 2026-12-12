@@ -49,7 +49,7 @@ def test_rules_from_ram_may_differ(old: str, new: str):
 
 def test_tables_from_ram_may_be_missing():
     """An app from before a game had RAM rules: no [ram] or [reward]."""
-    text = re.sub(r"\[ram\.\w+\]\n(?:[^\[\n].*\n)*\n?", "", CHECKOUT)
+    text = re.sub(r"\[{1,2}ram\.[\w.]+\]{1,2}\n(?:[^\[\n].*\n)*\n?", "", CHECKOUT)
     text = re.sub(r"\[reward\]\n(?:[^\[\n].*\n)*\n?", "", text)
     text = text.replace('terminate = "score >= 20 && prng != 0"', 'terminate = "0"')
     assert "[ram." not in text and "[reward]" not in text

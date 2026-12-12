@@ -696,20 +696,29 @@ swapped = { address = 2, size = 2, encoding = "be", swap16 = true }
 past_end = { memory = "system_ram", offset = 254, size = 4, encoding = "le" }
 unmapped = { address = 0x1000, size = 1, encoding = "le" }
 save = { memory = "save_ram", offset = 0, size = 1, encoding = "le" }
+odd = { memory = "system_ram", offset = 3, size = 1, encoding = "le", mask = 1 }
+total = { sum = [{ var = "mapped", times = 2 }, { times = 1000, when = "odd" }, { when = "score < 0" }] }
+broken = { sum = [{ var = "score" }, { when = "unmapped > 0" }] }
 "#,
         "test config",
     )
     .unwrap();
     let ram = &config.ram;
-    assert_eq!(core.read_ram("score", &ram["score"]).unwrap(), 1230);
-    assert_eq!(core.read_ram("mapped", &ram["mapped"]).unwrap(), 0x0123);
-    assert_eq!(core.read_ram("swapped", &ram["swapped"]).unwrap(), 0x2301);
+    assert_eq!(core.read_ram_value("score", ram).unwrap(), 1230);
+    assert_eq!(core.read_ram_value("mapped", ram).unwrap(), 0x0123);
+    assert_eq!(core.read_ram_value("swapped", ram).unwrap(), 0x2301);
+    // Score 123: its last BCD byte, 0x23, is odd.
+    assert_eq!(core.read_ram_value("odd", ram).unwrap(), 1);
+    assert_eq!(
+        core.read_ram_value("total", ram).unwrap(),
+        2 * 0x0123 + 1000
+    );
     for (name, reason) in [
         ("past_end", "past the end of SystemRam (256 bytes)"),
         ("unmapped", "aren't in one memory map region"),
         ("save", "exposes no SaveRam"),
     ] {
-        let error = core.read_ram(name, &ram[name]).unwrap_err();
+        let error = core.read_ram_value(name, ram).unwrap_err();
         assert!(matches!(error, Error::Ram { .. }));
         assert!(
             error
@@ -719,12 +728,30 @@ save = { memory = "save_ram", offset = 0, size = 1, encoding = "le" }
         );
         assert!(error.to_string().contains(reason), "{error}");
     }
+    // A sum whose condition reads a variable out of reach: the error names that variable.
+    for error in [
+        core.read_ram_value("broken", ram).unwrap_err(),
+        core.check_ram_value("broken", ram).unwrap_err(),
+    ] {
+        assert!(
+            error.to_string().contains("RAM variable unmapped: "),
+            "{error}"
+        );
+    }
+    core.check_ram_value("total", ram).unwrap();
+    let error = core.read_ram_value("nothing", ram).unwrap_err();
+    assert!(error.to_string().contains("[ram] table"), "{error}");
     let mut vars = ram.clone();
-    vars.retain(|name, _| ["score", "mapped"].contains(&name.as_str()));
+    vars.retain(|name, _| ["score", "mapped", "odd", "total"].contains(&name.as_str()));
     let values = core.read_ram_vars(&vars).unwrap();
     assert_eq!(
         values,
-        BTreeMap::from([("mapped".into(), 0x0123), ("score".into(), 1230)])
+        BTreeMap::from([
+            ("mapped".into(), 0x0123),
+            ("odd".into(), 1),
+            ("score".into(), 1230),
+            ("total".into(), 1582),
+        ])
     );
     assert!(core.read_ram_vars(ram).is_err());
     core.check_ram_vars(&vars).unwrap();
