@@ -6,8 +6,8 @@ scripted captures (docs/recording-format.md, "Scripted captures"); ``gth evaluat
 under an evaluation protocol (docs/evaluation.md, "Running an evaluation"); ``gth
 reference-scores``: human reference scores (docs/evaluation.md, "Human reference"); ``gth
 import-dqn-replay`` and ``gth import-rlu``: DQN-Replay and RL Unplugged slices as shards
-(docs/recording-format.md, "Imported datasets"); ``gth dump``: a frame's video memory in ppu's
-dump formats (docs/dump.md); ``gth receive``: the receiver for the Android app's uploads
+(docs/recording-format.md, "Imported datasets"); ``gth dump``: a frame's video memory, registers
+and screenshot (docs/dump.md); ``gth receive``: the receiver for the Android app's uploads
 (docs/upload.md)."""
 
 from __future__ import annotations

@@ -22,6 +22,7 @@ import pytest
 
 from gtharness import _native, cores, dump
 from gtharness.cli import main
+from gtharness.dump import genesis, pce, sega_cd, table
 from gtharness.env import GAMES_DIR
 from gtharness.errors import ConfigError
 
@@ -113,7 +114,7 @@ def info_of(out: Path) -> list[tuple[str, str]]:
 
 def pce_rows(out: Path) -> np.ndarray:
     data = (out / "registers.bin").read_bytes()
-    return np.frombuffer(data, dtype="<u2").reshape(-1, dump.PCE_ROW_FIELDS)
+    return np.frombuffer(data, dtype="<u2").reshape(-1, pce.ROW_FIELDS)
 
 
 DIGESTS = json.loads(Path(__file__).with_name("dump_digests.json").read_text(encoding="utf-8"))
@@ -197,7 +198,7 @@ def test_a_genesis_frame_is_written_in_ppus_formats(
 
 def test_the_genesis_cram_conversion_spreads_each_component():
     packed = np.array([0b111_000_000, 0b000_111_000, 0b000_000_111, 0b101_010_001], dtype=np.uint16)
-    assert dump.cram_to_bus(packed).tolist() == [0x0E00, 0x00E0, 0x000E, 0x0A42]
+    assert genesis.cram_to_bus(packed).tolist() == [0x0E00, 0x00E0, 0x000E, 0x0A42]
 
 
 def _sat(entries: list[tuple[int, int, int, int]], base: int = 0xD000) -> bytes:
@@ -212,7 +213,7 @@ def test_genesis_sprite_y_has_nine_bits_outside_interlace_2():
     vram = _sat([(0x280, 0x0101, 0, 0x80), (0x080, 0x0000, 0, 0x80)])
     reg = bytearray(24)
     reg[5], reg[12] = 0x68, 0x81
-    assert dump.genesis_sprites(vram, bytes(reg)) == 2
+    assert genesis.sprites(vram, bytes(reg)) == 2
 
 
 def test_genesis_sprite_y_has_ten_bits_in_interlace_2():
@@ -221,7 +222,7 @@ def test_genesis_sprite_y_has_ten_bits_in_interlace_2():
     vram = _sat([(0x300, 0x0101, 0, 0x80), (0x100, 0x0102, 0, 0x80), (0x1A0, 0x0000, 0, 0x80)])
     reg = bytearray(24)
     reg[5], reg[12] = 0x68, 0x87
-    assert dump.genesis_sprites(vram, bytes(reg)) == 2
+    assert genesis.sprites(vram, bytes(reg)) == 2
 
 
 @pytest.mark.parametrize(
@@ -237,7 +238,7 @@ def test_genesis_sprite_interlace_2_arithmetic(reg12, y, expected):
     vram = _sat([(y, 0x0000, 0, 0x80)])
     reg = bytearray(24)
     reg[5], reg[12] = 0x68, reg12
-    assert dump.genesis_sprites(vram, bytes(reg)) == expected
+    assert genesis.sprites(vram, bytes(reg)) == expected
 
 
 @pytest.mark.parametrize("initial", [0, 3])
@@ -309,15 +310,81 @@ def test_a_reused_output_directory_holds_only_the_last_dump(
     testcore_path: Path, testcore_data: Path, tmp_path: Path
 ):
     out = tmp_path / "dump"
-    pce = record(testcore_path, testcore_data, tmp_path / "p.gthrec", gth_testcore_video="pce")
-    dump.dump_replay(pce, 2, out, testcore_data, core_path=testcore_path)
+    first = record(testcore_path, testcore_data, tmp_path / "p.gthrec", gth_testcore_video="pce")
+    dump.dump_replay(first, 2, out, testcore_data, core_path=testcore_path)
     assert (out / "sat.bin").exists()
-    genesis = record(
+    second = record(
         testcore_path, testcore_data, tmp_path / "g.gthrec", gth_testcore_video="genesis"
     )
-    written = dump.dump_replay(genesis, 2, out, testcore_data, core_path=testcore_path)
+    written = dump.dump_replay(second, 2, out, testcore_data, core_path=testcore_path)
     assert sorted(p.name for p in out.iterdir()) == sorted([*written.files, "info.txt"])
     assert dict(info_of(out))["console"] == "Genesis"
+
+
+class FakeSource:
+    """A dump's source whose core answers ``memory`` (id to bytes), with a black frame."""
+
+    def __init__(self, memory: dict[int, bytes]):
+        self._memory = memory
+
+    def memory(self, id: int) -> bytes | None:
+        return self._memory.get(id)
+
+    def option(self, key: str) -> str | None:
+        return None
+
+    def native_frame(self) -> np.ndarray:
+        return np.zeros((224, 320, 3), dtype=np.uint8)
+
+
+GENESIS_MEMORY = {
+    _native.MEMORY_VIDEO_RAM: bytes(0x10000),
+    _native.MEMORY_GENESIS_REG: bytes(32),
+    _native.MEMORY_GENESIS_CRAM: bytes(128),
+    _native.MEMORY_GENESIS_VSRAM: bytes(80),
+}
+
+
+def test_a_sega_cd_is_told_from_a_genesis_by_its_gate_array():
+    """No test core fakes the Mega-CD's ids, so this reads them from a fake source."""
+    cartridge = FakeSource(GENESIS_MEMORY)
+    assert dump.system_of(cartridge) is genesis.SYSTEM
+    row = dump.scan_row(cartridge, 1)
+    assert row["wordram_mode"] == row["gron"] == ""
+
+    gate_array = bytearray(512)
+    struct.pack_into("<H", gate_array, 0x02, 1 << 2)  # $FF8002: 1M mode
+    struct.pack_into("<H", gate_array, 0x58, 1 << 15)  # $FF8058: GRON
+    disc = FakeSource(GENESIS_MEMORY | {_native.MEMORY_SCD_REGS: bytes(gate_array)})
+    assert dump.system_of(disc) is sega_cd.SYSTEM
+    row = dump.scan_row(disc, 1)
+    assert (row["wordram_mode"], row["gron"], row["h40"]) == ("1", "1", "0")
+    written = dump.dump_frame(disc, 1, {})
+    assert written.info["console"] == "Sega CD"
+    assert set(written.files) == {*genesis.SYSTEM.files, "screenshot.png"}
+    assert "word RAM" in written.warnings[0]
+
+
+def test_the_scan_header_keeps_its_order():
+    """Readers of older scans rely on it: new systems' columns go at the end."""
+    assert dump.SCAN_COLUMNS[:10] == (
+        "frame", "width", "height", "sprites", "h40", "hscroll_mode", "window", "hint",
+        "wordram_mode", "gron",
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("system", [genesis.SYSTEM, pce.SYSTEM], ids=lambda system: system.name)
+def test_a_system_writes_the_files_it_declares(
+    system, testcore_path: Path, testcore_data: Path, tmp_path: Path
+):
+    """What a system doesn't declare, a later dump into the same directory would leave there."""
+    assert system in table.SYSTEMS
+    video = {"Genesis": "genesis", "PC Engine": "pce"}[system.name]
+    written = dump.dump_rom(content_of(testcore_data), "gth_testcore", 1, tmp_path / "dump",
+                            testcore_data, core_options={"gth_testcore_video": video},
+                            core_path=testcore_path)  # fmt: skip
+    assert set(written.files) == {*system.files, "screenshot.png"}
+    assert {*system.files, "screenshot.png", "info.txt"} <= set(dump.DUMP_FILES)
 
 
 def test_a_failed_open_leaves_the_core_free(
@@ -341,13 +408,15 @@ def test_a_failed_open_leaves_the_core_free(
 def test_scan_writes_one_row_of_counters_per_frame(
     testcore_path: Path, testcore_data: Path, tmp_path: Path
 ):
-    genesis = record(
+    recording = record(
         testcore_path, testcore_data, tmp_path / "g.gthrec", gth_testcore_video="genesis"
     )
-    first = dump.dump_replay(genesis, 1, tmp_path / "first", testcore_data, core_path=testcore_path)
+    first = dump.dump_replay(
+        recording, 1, tmp_path / "first", testcore_data, core_path=testcore_path
+    )
     n0 = int(np.frombuffer(first.files["vram.bin"][:2], dtype=">u2")[0]) - 1
     csv_path = tmp_path / "scan.csv"
-    assert main(["dump", str(testcore_data), str(genesis), "--scan", "--out", str(csv_path),
+    assert main(["dump", str(testcore_data), str(recording), "--scan", "--out", str(csv_path),
                  "--core-path", str(testcore_path)]) == 0  # fmt: skip
     with open(csv_path, newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
@@ -368,10 +437,14 @@ def test_scan_writes_one_row_of_counters_per_frame(
             "gron": "",
         }
 
-    pce = record(testcore_path, testcore_data, tmp_path / "p.gthrec", gth_testcore_video="pce")
-    first = dump.dump_replay(pce, 1, tmp_path / "pfirst", testcore_data, core_path=testcore_path)
+    recording = record(
+        testcore_path, testcore_data, tmp_path / "p.gthrec", gth_testcore_video="pce"
+    )
+    first = dump.dump_replay(
+        recording, 1, tmp_path / "pfirst", testcore_data, core_path=testcore_path
+    )
     n0 = int(np.frombuffer(first.files["vram.bin"][:2], dtype="<u2")[0]) - 1
-    assert dump.scan(pce, csv_path, testcore_data, core_path=testcore_path) == FRAMES
+    assert dump.scan(recording, csv_path, testcore_data, core_path=testcore_path) == FRAMES
     with open(csv_path, newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
     for frame, row in enumerate(rows, 1):
@@ -403,19 +476,19 @@ def test_errors_exit_2_with_a_message(
     testcore_path: Path, testcore_data: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ):
     plain = record(testcore_path, testcore_data, tmp_path / "plain.gthrec")
-    genesis = record(
+    recording = record(
         testcore_path, testcore_data, tmp_path / "g.gthrec", gth_testcore_video="genesis"
     )
     data, out, lib = str(testcore_data), str(tmp_path / "out"), str(testcore_path)
     cases = [
         (["dump", data, str(plain), "--frame", "1", "--out", out, "--core-path", lib],
-         "neither the Genesis nor the PCE"),
-        (["dump", data, str(genesis), "--frame", "0", "--out", out, "--core-path", lib],
+         "video memory ids of none of Sega CD, Genesis, PC Engine"),
+        (["dump", data, str(recording), "--frame", "0", "--out", out, "--core-path", lib],
          f"isn't in the recording's 1 to {FRAMES}"),
-        (["dump", data, str(genesis), "--frame", str(FRAMES + 1), "--out", out,
+        (["dump", data, str(recording), "--frame", str(FRAMES + 1), "--out", out,
           "--core-path", lib], "isn't in the recording's"),
         (["dump", data, "--frame", "1", "--out", out], "take a RECORDING"),
-        (["dump", data, str(genesis), "--frame", "1", "--frames", "3", "--out", out],
+        (["dump", data, str(recording), "--frame", "1", "--frames", "3", "--out", out],
          "are for --rom"),
         (["dump", data, "--rom", str(content_of(testcore_data)), "--frames", "3",
           "--out", out], "--rom takes --core and --frames"),
@@ -435,7 +508,7 @@ def test_errors_exit_2_with_a_message(
 
     taken = tmp_path / "file"
     taken.write_text("not a directory")
-    assert main(["dump", data, str(genesis), "--frame", "1", "--out", str(taken),
+    assert main(["dump", data, str(recording), "--frame", "1", "--out", str(taken),
                  "--core-path", lib]) == 2  # fmt: skip
     assert f"cannot write {taken}" in capsys.readouterr().err
 

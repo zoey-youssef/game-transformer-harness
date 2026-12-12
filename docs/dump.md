@@ -1,6 +1,6 @@
 # gth dump
 
-`gth dump` (`python/gtharness/dump.py`) writes one frame's video memory, registers and
+`gth dump` (the package `python/gtharness/dump/`) writes one frame's video memory, registers and
 screenshot in the formats of ppu's dump tools, so ppu can read frames played in the harness
 the way it reads its own extractors' output. It needs our `genesis_plus_gx` or
 `mednafen_pce_fast` fork. The ids it reads are listed in [libretro.md](libretro.md), "Private
@@ -89,7 +89,7 @@ when `VDS + VSW <= line < VDS + VSW + VDW + 1`, and its `LINE` counts from that 
 | 3, 242 | 240 | 17 | The core's defaults, which games and recordings keep. |
 | 0, 241 | 242 | 14 | Mesen's framing, so rows line up with ppu's Mesen dumps. `gth dump` sets it. |
 
-`gth dump` sets 0 and 241 itself (`FRAMING_OPTIONS` in dump.py), only for the dump's own core,
+`gth dump` sets 0 and 241 itself (`framing_options` in `dump/pce.py`), only for the dump's own core,
 and records them in `info.txt`'s `coreOptions`. Games' `game.toml` files don't set them, so
 recordings, observations and evaluation protocols keep the core's default framing.
 
@@ -102,6 +102,26 @@ because pce_fast reads option changes at the end of `retro_run`, which would lea
 frame in the old framing. The test core's `gth_testcore_initial_scanline` option stands in
 for pce_fast's (libretro.md, "Test core"), and gth dump sets it to 0 too.
 
+## Adding a system
+
+The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`). To add one:
+
+1. If the core exposes new memory, define its ids once, in Rust, and document them
+   ([libretro.md](libretro.md), "Private memory ids").
+2. Write `dump/<system>.py`, defining `SYSTEM`, a `System` (`dump/system.py`). It holds:
+   - the `console` name and the ids that tell the system from the others;
+   - the files it writes and the `--scan` columns it fills;
+   - the framing options to set, by core;
+   - `read`, which returns the files, the system's own `info.txt` keys and any warnings;
+   - `scan`, which returns the columns.
+3. Add its line to `SYSTEMS` in `dump/table.py`. `system_of`, the `--scan` header, the framing
+   options and the files a reused directory is cleared of all come from that table. `SYSTEMS`
+   is tried in order, so a system whose core also answers another's ids goes before it, as
+   Sega CD does before Genesis. Otherwise it goes last, which puts its new `--scan` columns
+   last.
+4. Describe its files above, and test it against fake memory in the test core
+   (`gth_testcore_video`, libretro.md) or a fake source (`tests/test_dump.py`).
+
 ## Checks
 
 `tests/test_dump.py` checks the following:
@@ -110,6 +130,8 @@ for pce_fast's (libretro.md, "Test core"), and gth dump sets it to 0 too.
   (`gth_testcore_video`). The checks cover the CRAM conversion, PCE rows for both initial
   scanlines, the framing options over a recording's (the dump and a full replay with them
   pass their checks), `--scan` and `--rom`, a reused output directory, and the CLI's errors.
+- **Sega CD (CI).** The test core doesn't fake the Mega-CD's ids, so its detection, scan
+  columns and warning are checked on a fake source in Python.
 - **Pinned bytes.** `tests/dump_digests.json` holds the SHA-256 of every file of the test
   core's dumps and scans (the screenshot's is of its pixels), so a refactor can't change a
   format unnoticed. A deliberate format change updates it in the same commit. The same check
@@ -134,7 +156,7 @@ for pce_fast's (libretro.md, "Test core"), and gth dump sets it to 0 too.
 
 ## Native glue
 
-`dump.py` is pure Python over thin `_native` bindings with no logic of their own
+The package is pure Python over thin `_native` bindings with no logic of their own
 (native.md):
 - `memory(id)` on `Core` and `Replayer`.
 - `native_frame()`: the last frame as `uint8[h, w, 3]` at the core's size, converted by
