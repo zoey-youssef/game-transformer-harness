@@ -1,10 +1,12 @@
 # gth dump
 
 `gth dump` (the package `python/gtharness/dump/`) writes one frame's video memory, registers and
-screenshot in the formats of ppu's dump tools, so ppu can read frames played in the harness
-the way it reads its own extractors' output. It needs our `genesis_plus_gx` or
-`mednafen_pce_fast` fork. The ids it reads are listed in [libretro.md](libretro.md), "Private
-memory ids". It tells the system by which ids the core answers. Any other core is an error.
+screenshot as plain files, for tools outside the harness to read. This page defines their formats.
+[ppu](https://github.com/zoey-youssef/vk_ppu), whose renderers are tested on them, reads the
+files and links here; the harness never depends on ppu. `gth dump` needs one of our core forks:
+`genesis_plus_gx` for Genesis and Sega CD, `mednafen_pce_fast` for PC Engine. The ids it reads
+are listed in [libretro.md](libretro.md), "Private memory ids". It tells the system by which ids
+the core answers. Any other core is an error.
 
 ```sh
 gth dump DATA_DIR RECORDING --frame F --out DIR    # replay RECORDING to frame F
@@ -39,8 +41,8 @@ gth dump DATA_DIR --rom ROM --core NAME --frames N [--core-option KEY=VALUE ...]
 Every dump writes `screenshot.png` and `info.txt`.
 
 `screenshot.png` is the core's frame at its own size: no crop, rotation or resize. It is 8-bit
-RGB with filter 0 on every row and zlib at level 9, as ppu's gpgx-frame writes it. The same
-pixels therefore give the same bytes.
+RGB with filter 0 on every row and zlib at level 9, so the same pixels give the same bytes (with
+the same zlib).
 
 `info.txt` holds `key=value` lines in this order:
 - `formatVersion`: `1` ("Format version" below).
@@ -52,15 +54,80 @@ pixels therefore give the same bytes.
 - `coreOptions`: the options the dump set over the recording's (for `--rom`, every option it
   passed), as comma-separated `key=value` pairs, or empty.
 - `frame`, `width` and `height`.
-- PCE only: `firstLine`, `rows` and `rowBytes`.
-- `perLine=no`.
+- PC Engine only: `firstLine`, the VDC line of row 0, and `rows` and `rowBytes`, the size of
+  `registers.bin`.
+- `perLine=no`: the files hold frame-end values, not each line's (below).
 - Any `warning=` lines.
 
-| System | Files |
-|---|---|
-| Genesis | `vram.bin` (64 KB in VDP address order), `cram.bin` (64 bus words `0000BBB0GGG0RRR0`), `vsram.bin` (40 words), all big-endian; `registers.bin` (VDP registers 0-23). As ppu's `genesis-savestate.rkt` writes them (ppu `tools/dump/genesis.md`). |
-| PC Engine | `vram.bin` (64 KB), `palette.bin` (512 words), `sat.bin` (64 entries), little-endian words; `registers.bin`, one 32-byte row per screenshot row (ppu README, "PC Engine"). |
-| Sega CD | The Genesis files, with a warning that word RAM and ASIC state aren't dumped yet. |
+The other files depend on the system (below). They hold the values at the end of the frame
+(`perLine=no`):
+
+- A frame that changes registers or colours while it is drawn, such as a raster split, shows
+  only its final values, and no file lists the changes.
+- The same goes for video memory. Truxton uploads animation tiles while the picture is drawn, so
+  in some of its frames VRAM already holds a sprite's next tiles and doesn't match
+  `screenshot.png`. Nothing in the dump or the scan flags such a frame.
+
+### Genesis
+
+Every file is in the VDP's own order: byte `n` is the byte at VDP address `n`, and each 16-bit
+word is big-endian (high byte first), as the 68K writes it.
+
+| File | Bytes | Contents |
+|---|---|---|
+| `vram.bin` | 65536 | VRAM: tiles, the plane A, B and window nametables, the sprite table, the hscroll table |
+| `cram.bin` | 128 | CRAM: 64 colours (4 palettes of 16), each a word `0000 BBB0 GGG0 RRR0` |
+| `vsram.bin` | 80 | VSRAM: 40 vertical scroll words, for planes A and B in each of 20 two-cell columns |
+| `registers.bin` | 24 | VDP registers 0 to 23, register `n` at byte `n` |
+
+Values are as the core stores them, so readers mask unused bits themselves:
+
+- A VSRAM word keeps all 16 bits. The VDP uses the low 10, or 11 in interlace mode 2.
+- In H40 the window and sprite table bases ignore register 3 bit 1 and register 5 bit 0.
+
+The VDP's internal copy of part of the sprite table isn't dumped. It differs from the table in
+VRAM only if a game rewrites that without the VDP seeing it.
+
+### Sega CD
+
+The Genesis files, with a `warning=` line that word RAM and the graphics ASIC's state aren't
+dumped yet.
+
+### PC Engine
+
+Every word is little-endian.
+
+| File | Bytes | Contents |
+|---|---|---|
+| `vram.bin` | 65536 | VRAM: 32768 words in address order |
+| `palette.bin` | 1024 | the VCE's 512 colours, each a word `0000000g ggrrrbbb`: 0-255 background, 256-511 sprites |
+| `sat.bin` | 512 | the VDC's sprite attribute table, as last copied from VRAM by the SATB DMA: 64 sprites of 4 words (Y, X, pattern, attributes) |
+| `registers.bin` | 32 per row | one row per screenshot row: row `i` is VDC line `firstLine + i` ("PC Engine framing") |
+
+Each row of `registers.bin` is 16 `uint16` fields. A line outside the display has a row too, and
+the screenshot shows it blank: `FLAGS` bit 3 tells them apart.
+
+| # | Field | Value |
+|---|---|---|
+| 0 | `CR` | the control register (R05): bits 8-10 are 0, and `EX` (bits 4-5) 3 reads as 2 |
+| 1 | `RCR` | the raster compare register (R06) |
+| 2-3 | `BXR`, `BYR` | the scroll registers (R07, R08) |
+| 4 | `MWR` | the memory width register (R09) |
+| 5-9 | `HSR`, `HDR`, `VPR`, `VDW`, `VCR` | the display registers (R0A-R0E) |
+| 10 | `SCROLL_X` | the X scroll the line is drawn with: `BXR` |
+| 11 | `SCROLL_Y` | the background row the line draws: `(BYR + LINE) & 0x1FF` on a displayed line, else `BYR` |
+| 12 | `FLAGS` | bit 0 background on, bit 1 sprites on, bit 2 burst mode (both off), bit 3 the line is displayed |
+| 13 | `LINE` | the line's number in the display, from 0; 0 outside it |
+| 14 | `MWR_LATCHED` | the `MWR` the line is drawn with: `MWR`, with its CG mode bit 7 |
+| 15 | `VCE_CR` | the VCE's control register: bits 0-1 dot clock (0 = 5.37, 1 = 7.16, 2 = 10.74 MHz), bit 2 263 lines, bit 7 grayscale |
+
+Every row is built from the frame-end registers, so rows differ only in `SCROLL_Y`, `LINE` and
+`FLAGS` bit 3.
+
+ppu's Mesen 2 script writes these files too, for frames that change registers while they are
+drawn. Its rows hold what each line was drawn with, its memory is as of the first displayed
+line, `MWR_LATCHED` bit 7 is always 0, and it adds a `palette-writes.bin`. ppu's
+`tools/dump/README.md` describes those differences.
 
 ### Format version
 
@@ -69,23 +136,6 @@ change the readers (ppu's `tools/dump/`), when something a dump already had chan
 meaning, layout or size, or goes away. A new system, file or key doesn't raise it, so readers
 must ignore keys they don't know. A dump without the key is from before it was added
 (2026-12-12) and has version 1's formats.
-
-### Where these differ from ppu's own extractors
-
-- **Frame-end values.** Memory and registers are read at the end of the frame (`perLine=no`).
-  ppu's Mesen dumps read them from the first displayed line and log changes during the frame.
-  A frame that changes registers mid-frame, such as a raster split, therefore shows only its
-  final values.
-- **VSRAM is unmasked.** It is written as the core stores it, all 16 bits, which matches
-  `genesis-savestate.rkt`. Readers mask it themselves.
-- **PCE `registers.bin` rows.** Every row is built from the frame-end registers:
-  - `SCROLL_X` is `BXR`.
-  - On a displayed line, `SCROLL_Y` is `(BYR + LINE) & 0x1FF`. Elsewhere it is `BYR`, and
-    `LINE` is 0.
-  - `MWR_LATCHED` is `MWR`, including the CG-mode bit 7, which Mesen 2.1.1 leaves at 0.
-  - CR's bits 8-10 are cleared, and `EX` 3 reads as 2, as in Mesen's dumps.
-
-  No `palette-writes.bin` is written.
 
 ## PC Engine framing
 
@@ -98,8 +148,8 @@ when `VDS + VSW <= line < VDS + VSW + VDW + 1`, and its `LINE` counts from that 
 | 3, 242 | 240 | 17 | The core's defaults, which games and recordings keep. |
 | 0, 241 | 242 | 14 | Mesen's framing, so rows line up with ppu's Mesen dumps. `gth dump` sets it. |
 
-`gth dump` sets 0 and 241 itself (`framing_options` in `dump/pce.py`), only for the dump's own core,
-and records them in `info.txt`'s `coreOptions`. Games' `game.toml` files don't set them, so
+`gth dump` sets 0 and 241 itself (`framing_options` in `dump/pce.py`), only for the dump's own
+core, and records them in `info.txt`'s `coreOptions`. Games' `game.toml` files don't set them, so
 recordings, observations and evaluation protocols keep the core's default framing.
 
 A replay loads the core with these options over the recording's own

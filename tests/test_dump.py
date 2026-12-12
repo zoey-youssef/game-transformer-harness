@@ -151,7 +151,7 @@ def test_the_test_cores_dumps_have_the_pinned_bytes(
     assert scanned == DIGESTS[f"testcore {video} scan"]
 
 
-def test_a_genesis_frame_is_written_in_ppus_formats(
+def test_a_genesis_frame_is_written_in_the_documented_formats(
     testcore_path: Path, testcore_data: Path, tmp_path: Path
 ):
     path = record(testcore_path, testcore_data, tmp_path / "a.gthrec", gth_testcore_video="genesis")
