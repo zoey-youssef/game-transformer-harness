@@ -64,12 +64,6 @@ const VIDEO_KEY: &CStr = c"gth_testcore_video";
 /// `pce_fast_initial_scanline`, which `gth dump` reads to place the frame's rows. The frame
 /// stays 320x240 whatever its value.
 const INITIAL_SCANLINE_KEY: &CStr = c"gth_testcore_initial_scanline";
-const GENESIS_REG: c_uint = 0x4754_0010;
-const GENESIS_CRAM: c_uint = 0x4754_0011;
-const GENESIS_VSRAM: c_uint = 0x4754_0012;
-const PCE_SAT: c_uint = 0x4754_0020;
-const PCE_PALETTE: c_uint = 0x4754_0021;
-const PCE_REGISTERS: c_uint = 0x4754_0022;
 /// Bytes of VRAM, the same under both systems.
 const VRAM_SIZE: usize = 0x10000;
 
@@ -182,15 +176,15 @@ impl Video {
             VideoSystem::Off => return None,
             VideoSystem::Genesis => &[
                 (RETRO_MEMORY_VIDEO_RAM, VRAM_SIZE),
-                (GENESIS_REG, 32),
-                (GENESIS_CRAM, 128),
-                (GENESIS_VSRAM, 80),
+                (GTH_MEMORY_GENESIS_REG, 32),
+                (GTH_MEMORY_GENESIS_CRAM, 128),
+                (GTH_MEMORY_GENESIS_VSRAM, 80),
             ],
             VideoSystem::Pce => &[
                 (RETRO_MEMORY_VIDEO_RAM, VRAM_SIZE),
-                (PCE_SAT, 512),
-                (PCE_PALETTE, 1024),
-                (PCE_REGISTERS, 48),
+                (GTH_MEMORY_PCE_SAT, 512),
+                (GTH_MEMORY_PCE_PALETTE, 1024),
+                (GTH_MEMORY_PCE_REGISTERS, 48),
             ],
         };
         let areas = sizes
@@ -231,7 +225,7 @@ impl Video {
                     put_word(vram, at + 2, i as u16);
                     put_word(vram, at + 3, 128 + 16 * i as u16);
                 }
-                let reg = self.area(GENESIS_REG);
+                let reg = self.area(GTH_MEMORY_GENESIS_REG);
                 reg.fill(0);
                 // Register 0 bit 4 (H interrupt) on odd frames; register 11 cycles the hscroll
                 // mode; register 12 is H32 every third frame, else H40; register 18 sets a
@@ -257,18 +251,18 @@ impl Video {
                     0,
                     if odd { 0 } else { 0x05 },
                 ]);
-                let cram = self.area(GENESIS_CRAM);
+                let cram = self.area(GTH_MEMORY_GENESIS_CRAM);
                 for i in 0..64 {
                     put_word(cram, i, (i as u16 * 7).wrapping_add(n) & 0x1FF);
                 }
                 // All 16 bits, as the core stores them.
-                let vsram = self.area(GENESIS_VSRAM);
+                let vsram = self.area(GTH_MEMORY_GENESIS_VSRAM);
                 for i in 0..40 {
                     put_word(vsram, i, (i as u16).wrapping_mul(0x1234).wrapping_add(n));
                 }
             }
             VideoSystem::Pce => {
-                let sat = self.area(PCE_SAT);
+                let sat = self.area(GTH_MEMORY_PCE_SAT);
                 sat.fill(0);
                 // 16x16 sprites: Y, X, pattern, attributes.
                 for i in 0..sprites {
@@ -276,11 +270,11 @@ impl Video {
                     put_word(sat, 4 * i + 1, 32 + 16 * i as u16);
                     put_word(sat, 4 * i + 2, 2 * i as u16);
                 }
-                let palette = self.area(PCE_PALETTE);
+                let palette = self.area(GTH_MEMORY_PCE_PALETTE);
                 for i in 0..512 {
                     put_word(palette, i, (i as u16 * 5).wrapping_add(n) & 0x1FF);
                 }
-                let registers = self.area(PCE_REGISTERS);
+                let registers = self.area(GTH_MEMORY_PCE_REGISTERS);
                 registers.fill(0);
                 // CR: background, sprites and the vertical blank interrupt, with the RCR
                 // interrupt (bit 2) on odd frames. VSR $0F02 and VDR $EF: 240 lines from

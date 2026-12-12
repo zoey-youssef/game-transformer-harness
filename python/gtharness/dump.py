@@ -30,16 +30,6 @@ from gtharness._args import add_core_path, add_data_dir, add_rom_dir
 from gtharness.env import core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 
-# Memory ids (docs/libretro.md, "Private memory ids").
-VIDEO_RAM = 3
-GENESIS_REG = 0x4754_0010
-GENESIS_CRAM = 0x4754_0011
-GENESIS_VSRAM = 0x4754_0012
-SCD_REGS = 0x4754_001A
-PCE_SAT = 0x4754_0020
-PCE_PALETTE = 0x4754_0021
-PCE_REGISTERS = 0x4754_0022
-
 GENESIS = "Genesis"
 SEGA_CD = "Sega CD"
 PCE = "PC Engine"
@@ -114,9 +104,9 @@ class Dump:
 def system_of(source: Any) -> str:
     """`GENESIS`, `SEGA_CD` or `PCE`, by which memory ids the core answers; `ConfigError`
     when it answers neither's (not one of our forks)."""
-    if source.memory(GENESIS_REG) is not None:
-        return SEGA_CD if source.memory(SCD_REGS) is not None else GENESIS
-    if source.memory(PCE_REGISTERS) is not None:
+    if source.memory(_native.MEMORY_GENESIS_REG) is not None:
+        return SEGA_CD if source.memory(_native.MEMORY_SCD_REGS) is not None else GENESIS
+    if source.memory(_native.MEMORY_PCE_REGISTERS) is not None:
         return PCE
     raise ConfigError(
         "the core exposes neither the Genesis nor the PCE video memory ids: gth dump needs our"
@@ -170,10 +160,10 @@ def cram_to_bus(packed: npt.NDArray[np.uint16]) -> npt.NDArray[np.uint16]:
 def genesis_files(source: Any) -> dict[str, bytes]:
     """ppu genesis.md's files: VRAM in VDP address order, CRAM as bus words and VSRAM as
     stored (unmasked: genesis-savestate.rkt's output), both big-endian, and registers 0-23."""
-    vram = _words(_area(source, VIDEO_RAM, 0x10000))
-    cram = cram_to_bus(_words(_area(source, GENESIS_CRAM, 128)))
-    vsram = _words(_area(source, GENESIS_VSRAM, 80))
-    reg = _area(source, GENESIS_REG, 32)
+    vram = _words(_area(source, _native.MEMORY_VIDEO_RAM, 0x10000))
+    cram = cram_to_bus(_words(_area(source, _native.MEMORY_GENESIS_CRAM, 128)))
+    vsram = _words(_area(source, _native.MEMORY_GENESIS_VSRAM, 80))
+    reg = _area(source, _native.MEMORY_GENESIS_REG, 32)
     return {
         "vram.bin": vram.astype(">u2").tobytes(),
         "cram.bin": cram.astype(">u2").tobytes(),
@@ -267,12 +257,12 @@ def pce_rows(registers: bytes, first_line: int, height: int) -> npt.NDArray[np.u
 def pce_files(source: Any, height: int) -> tuple[dict[str, bytes], int]:
     """ppu's PC Engine files (little-endian words, as the cores keep them) and the first
     output row's VDC line."""
-    registers = _area(source, PCE_REGISTERS, 48)
+    registers = _area(source, _native.MEMORY_PCE_REGISTERS, 48)
     first_line = pce_first_line(source)
     files = {
-        "vram.bin": _area(source, VIDEO_RAM, 0x10000),
-        "palette.bin": _area(source, PCE_PALETTE, 1024),
-        "sat.bin": _area(source, PCE_SAT, 512),
+        "vram.bin": _area(source, _native.MEMORY_VIDEO_RAM, 0x10000),
+        "palette.bin": _area(source, _native.MEMORY_PCE_PALETTE, 1024),
+        "sat.bin": _area(source, _native.MEMORY_PCE_SAT, 512),
         "registers.bin": pce_rows(registers, first_line, height).astype("<u2").tobytes(),
     }
     return files, first_line
@@ -329,12 +319,12 @@ def scan_row(source: Any, frame: int) -> dict[str, str]:
     row = dict.fromkeys(SCAN_COLUMNS, "")
     row |= {"frame": str(frame), "width": str(width), "height": str(height)}
     if system == PCE:
-        registers = _area(source, PCE_REGISTERS, 48)
+        registers = _area(source, _native.MEMORY_PCE_REGISTERS, 48)
         cr = int(_words(registers[:40])[0x05])
-        row["sprites"] = str(pce_sprites(_area(source, PCE_SAT, 512), registers))
+        row["sprites"] = str(pce_sprites(_area(source, _native.MEMORY_PCE_SAT, 512), registers))
         row["hint"] = str((cr >> 2) & 1)
         return row
-    reg = _area(source, GENESIS_REG, 32)
+    reg = _area(source, _native.MEMORY_GENESIS_REG, 32)
     vram = genesis_files(source)["vram.bin"]
     row |= {
         "sprites": str(genesis_sprites(vram, reg)),
@@ -343,7 +333,7 @@ def scan_row(source: Any, frame: int) -> dict[str, str]:
         "window": str(int(genesis_window(reg))),
         "hint": str((reg[0] >> 4) & 1),
     }
-    scd = source.memory(SCD_REGS)
+    scd = source.memory(_native.MEMORY_SCD_REGS)
     if scd is not None:
         words = _words(scd)
         row["wordram_mode"] = str((int(words[1]) >> 2) & 1)

@@ -21,7 +21,9 @@ Read this before adding or changing anything it exports.
   `START_STATE`, `INPUTS_BIN`, `CHECKS_BIN`, `META_TOML`, `MAX_DIR_NAME_BYTES`,
   `is_recording_dir_name`) and the shard format's (`SHARD_VERSION`, `SHARD_META`,
   `chunk_name`, `sprite_chunk_name`, `sprite_mask_chunk_name`, `SPRITE_RECORD_SIZE`,
-  `SPRITE_RECORD_FIELDS`, `SPRITE_FLIP_X`, ...). Modules use them directly, or through a
+  `SPRITE_RECORD_FIELDS`, `SPRITE_FLIP_X`, ...). So do the memory ids `memory(id)` takes for
+  video state (`MEMORY_VIDEO_RAM`, `MEMORY_GENESIS_REG`, `MEMORY_PCE_SAT`, ...), from
+  `gth-libretro-sys`. Modules use them directly, or through a
   module constant defined from them (`shards.SHARD_VERSION`, `shards.SPRITE_DTYPE`,
   `receive.FILE_NAMES`).
 - Test hooks, which let pytest drive a convention before a real binding uses it, have

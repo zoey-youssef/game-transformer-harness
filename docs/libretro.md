@@ -15,6 +15,8 @@ commit it was transcribed from is in the crate's doc comment.
 - `RETRO_ENVIRONMENT_PRIVATE` and the harness's own command in that range,
   `GTH_ENVIRONMENT_SET_AREA_INTERFACE` with `gth_area_interface` (below, "Named areas"); not
   in `libretro.h`.
+- Our core forks' private memory ids, `GTH_MEMORY_*` (below, "Private memory ids"); not in
+  `libretro.h` either.
 - The structs those commands and the entry points use, `#[repr(C)]`.
 - The callback types the host passes to the core (`retro_*_t`, `Option<extern "C" fn>` so they
   are nullable), and one function-pointer type per exported entry point (`retro_*_fn`, the
@@ -129,6 +131,11 @@ ids the low byte (`RETRO_MEMORY_MASK`) and leaves the rest to cores, so the priv
 storage, or a copy the core makes outside its serialize path: none is in a savestate, so
 state sizes and contents are the same as upstream's. Don't write through them. "Host order"
 is little-endian on every platform the harness builds for.
+
+The ids' only definition in code is `gth-libretro-sys`'s `GTH_MEMORY_*` constants
+(`GTH_MEMORY_GENESIS_REG`, ...). The test core uses those, and Python reads them as
+`_native.MEMORY_*` (`_native.MEMORY_GENESIS_REG`), so never write an id's number elsewhere. A
+new id goes there, in gth-py's `core.rs` and `_native.pyi`, and in the tables below.
 
 Genesis Plus GX (`genesis_plus_gx`):
 

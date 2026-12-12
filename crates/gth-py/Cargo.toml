@@ -22,6 +22,7 @@ gth-config = { path = "../gth-config" }
 gth-core = { path = "../gth-core" }
 gth-datasets = { path = "../gth-datasets" }
 gth-frame = { path = "../gth-frame" }
+gth-libretro-sys = { path = "../gth-libretro-sys" }
 gth-record = { path = "../gth-record" }
 numpy = "0.30.0"
 # abi3: one wheel per OS for every CPython from 3.12 on.

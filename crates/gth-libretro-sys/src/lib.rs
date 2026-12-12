@@ -49,6 +49,31 @@ pub const RETRO_MEMORY_RTC: c_uint = 1;
 pub const RETRO_MEMORY_SYSTEM_RAM: c_uint = 2;
 pub const RETRO_MEMORY_VIDEO_RAM: c_uint = 3;
 
+// Not in libretro.h: the private memory ids of our core forks, `0x4754xxxx` ("GT"), unique
+// across the cores. Sizes and contents: docs/libretro.md, "Private memory ids". This is their
+// only definition on the harness's side: the test core uses these, and Python reads them as
+// `_native.MEMORY_*` (gth-py's core.rs).
+/// Genesis Plus GX: the VDP registers, one byte each.
+pub const GTH_MEMORY_GENESIS_REG: c_uint = 0x4754_0010;
+/// Genesis Plus GX: CRAM, packed to 9 bits a colour.
+pub const GTH_MEMORY_GENESIS_CRAM: c_uint = 0x4754_0011;
+/// Genesis Plus GX: VSRAM.
+pub const GTH_MEMORY_GENESIS_VSRAM: c_uint = 0x4754_0012;
+/// Genesis Plus GX, Mega-CD only: word RAM in 2M mode.
+pub const GTH_MEMORY_SCD_WORD_RAM_2M: c_uint = 0x4754_0018;
+/// Genesis Plus GX, Mega-CD only: word RAM in 1M mode, bank 0 then bank 1.
+pub const GTH_MEMORY_SCD_WORD_RAM_1M: c_uint = 0x4754_0019;
+/// Genesis Plus GX, Mega-CD only: the gate array's registers.
+pub const GTH_MEMORY_SCD_REGS: c_uint = 0x4754_001A;
+/// Genesis Plus GX, Mega-CD only: the graphics ASIC's state.
+pub const GTH_MEMORY_SCD_GFX_STATE: c_uint = 0x4754_001B;
+/// PCE Fast: the VDC's sprite attribute table.
+pub const GTH_MEMORY_PCE_SAT: c_uint = 0x4754_0020;
+/// PCE Fast: the VCE's colour table.
+pub const GTH_MEMORY_PCE_PALETTE: c_uint = 0x4754_0021;
+/// PCE Fast: the VDC's and VCE's registers, packed.
+pub const GTH_MEMORY_PCE_REGISTERS: c_uint = 0x4754_0022;
+
 // Environment commands: `retro_environment_t`'s `cmd`, with the type `data` points to.
 pub const RETRO_ENVIRONMENT_EXPERIMENTAL: c_uint = 0x10000;
 /// `bool *` (out): whether `retro_video_refresh_t` accepts `NULL` to repeat the last frame.

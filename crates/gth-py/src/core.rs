@@ -531,6 +531,42 @@ impl Core {
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    // Memory ids for `memory(id)` (docs/libretro.md, "Private memory ids"), from gth-libretro-sys.
+    module.add("MEMORY_VIDEO_RAM", gth_libretro_sys::RETRO_MEMORY_VIDEO_RAM)?;
+    module.add(
+        "MEMORY_GENESIS_REG",
+        gth_libretro_sys::GTH_MEMORY_GENESIS_REG,
+    )?;
+    module.add(
+        "MEMORY_GENESIS_CRAM",
+        gth_libretro_sys::GTH_MEMORY_GENESIS_CRAM,
+    )?;
+    module.add(
+        "MEMORY_GENESIS_VSRAM",
+        gth_libretro_sys::GTH_MEMORY_GENESIS_VSRAM,
+    )?;
+    module.add(
+        "MEMORY_SCD_WORD_RAM_2M",
+        gth_libretro_sys::GTH_MEMORY_SCD_WORD_RAM_2M,
+    )?;
+    module.add(
+        "MEMORY_SCD_WORD_RAM_1M",
+        gth_libretro_sys::GTH_MEMORY_SCD_WORD_RAM_1M,
+    )?;
+    module.add("MEMORY_SCD_REGS", gth_libretro_sys::GTH_MEMORY_SCD_REGS)?;
+    module.add(
+        "MEMORY_SCD_GFX_STATE",
+        gth_libretro_sys::GTH_MEMORY_SCD_GFX_STATE,
+    )?;
+    module.add("MEMORY_PCE_SAT", gth_libretro_sys::GTH_MEMORY_PCE_SAT)?;
+    module.add(
+        "MEMORY_PCE_PALETTE",
+        gth_libretro_sys::GTH_MEMORY_PCE_PALETTE,
+    )?;
+    module.add(
+        "MEMORY_PCE_REGISTERS",
+        gth_libretro_sys::GTH_MEMORY_PCE_REGISTERS,
+    )?;
     module.add_class::<Core>()?;
     Ok(())
 }

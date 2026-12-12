@@ -369,19 +369,22 @@ fn video_option_fakes_the_forks_video_memory_from_the_frame_number() {
         core.memory(RETRO_MEMORY_VIDEO_RAM).is_none(),
         "off by default"
     );
-    assert!(core.memory(0x4754_0010).is_none());
+    assert!(core.memory(GTH_MEMORY_GENESIS_REG).is_none());
     drop(core);
 
     let mut core = load_with(None, &[("gth_testcore_video", "genesis")]).expect("load");
     let sizes = [
         (RETRO_MEMORY_VIDEO_RAM, 65536),
-        (0x4754_0010, 32),
-        (0x4754_0011, 128),
+        (GTH_MEMORY_GENESIS_REG, 32),
+        (GTH_MEMORY_GENESIS_CRAM, 128),
     ];
-    for (id, size) in sizes.into_iter().chain([(0x4754_0012, 80)]) {
+    for (id, size) in sizes.into_iter().chain([(GTH_MEMORY_GENESIS_VSRAM, 80)]) {
         assert_eq!(core.memory(id).map(<[u8]>::len), Some(size), "{id:#x}");
     }
-    assert!(core.memory(0x4754_0022).is_none(), "no PCE ids");
+    assert!(
+        core.memory(GTH_MEMORY_PCE_REGISTERS).is_none(),
+        "no PCE ids"
+    );
     core.run_frames(5, 0);
     let vram = core.memory(RETRO_MEMORY_VIDEO_RAM).expect("vram").to_vec();
     assert_eq!(word(&vram, 0x100), 0x105, "word w is w + frame");
@@ -392,7 +395,7 @@ fn video_option_fakes_the_forks_video_memory_from_the_frame_number() {
         0x0500,
         "the last links to 0"
     );
-    let reg = core.memory(0x4754_0010).expect("reg").to_vec();
+    let reg = core.memory(GTH_MEMORY_GENESIS_REG).expect("reg").to_vec();
     assert_eq!(
         (reg[0], reg[11], reg[12]),
         (0x14, 1, 0x81),
@@ -401,7 +404,7 @@ fn video_option_fakes_the_forks_video_memory_from_the_frame_number() {
     let state = core.serialize().expect("save");
     core.run_frames(1, 0);
     assert_eq!(
-        core.memory(0x4754_0010).expect("reg")[0],
+        core.memory(GTH_MEMORY_GENESIS_REG).expect("reg")[0],
         0x04,
         "even frame"
     );
@@ -416,15 +419,21 @@ fn video_option_fakes_the_forks_video_memory_from_the_frame_number() {
     let mut core = load_with(None, &[("gth_testcore_video", "pce")]).expect("load");
     let sizes = [
         (RETRO_MEMORY_VIDEO_RAM, 65536),
-        (0x4754_0020, 512),
-        (0x4754_0021, 1024),
+        (GTH_MEMORY_PCE_SAT, 512),
+        (GTH_MEMORY_PCE_PALETTE, 1024),
     ];
-    for (id, size) in sizes.into_iter().chain([(0x4754_0022, 48)]) {
+    for (id, size) in sizes.into_iter().chain([(GTH_MEMORY_PCE_REGISTERS, 48)]) {
         assert_eq!(core.memory(id).map(<[u8]>::len), Some(size), "{id:#x}");
     }
-    assert!(core.memory(0x4754_0010).is_none(), "no Genesis ids");
+    assert!(
+        core.memory(GTH_MEMORY_GENESIS_REG).is_none(),
+        "no Genesis ids"
+    );
     core.run_frames(3, 0);
-    let registers = core.memory(0x4754_0022).expect("registers").to_vec();
+    let registers = core
+        .memory(GTH_MEMORY_PCE_REGISTERS)
+        .expect("registers")
+        .to_vec();
     assert_eq!(
         word(&registers, 0x05),
         0x00CC,
@@ -435,7 +444,7 @@ fn video_option_fakes_the_forks_video_memory_from_the_frame_number() {
         (3, 6),
         "BXR, BYR"
     );
-    let sat = core.memory(0x4754_0020).expect("sat").to_vec();
+    let sat = core.memory(GTH_MEMORY_PCE_SAT).expect("sat").to_vec();
     assert_eq!(
         (word(&sat, 4 * 3), word(&sat, 4 * 3 + 1)),
         (112, 80),

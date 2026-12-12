@@ -729,6 +729,7 @@ dependencies = [
  "gth-core",
  "gth-datasets",
  "gth-frame",
+ "gth-libretro-sys",
  "gth-record",
  "numpy",
  "pyo3",
