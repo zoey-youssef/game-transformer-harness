@@ -182,8 +182,9 @@ def test_a_genesis_frame_is_written_in_ppus_formats(
         expected = r.native_frame()
     assert np.array_equal(decode_png(files["screenshot.png"]), expected)
     info = info_of(out)
-    assert info[2][0] == "libraryVersion" and info[2][1]
-    assert info[:2] + info[3:] == [
+    assert info[3][0] == "libraryVersion" and info[3][1]
+    assert info[:3] + info[4:] == [
+        ("formatVersion", "1"),
         ("console", "Genesis"),
         ("core", "gth_testcore"),
         ("pin", "unpinned"),

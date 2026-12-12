@@ -33,6 +33,11 @@ from gtharness.dump.table import DUMP_FILES, FRAMING_OPTIONS, SCAN_COLUMNS, syst
 from gtharness.env import core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 
+FORMAT_VERSION = 1
+"""``info.txt``'s ``formatVersion``. Readers outside this repo (ppu) check it: raise it when a
+file or key that exists already changes its meaning, layout or size, or goes away. New systems,
+files and keys don't raise it (docs/dump.md, "Format version")."""
+
 
 @dataclass
 class Dump:
@@ -89,6 +94,7 @@ def dump_frame(source: Source, frame: int, core: dict[str, str]) -> Dump:
     height, width, _ = rgb.shape
     memory = system.read(source, height)
     info = {
+        "formatVersion": str(FORMAT_VERSION),
         "console": system.name,
         **core,
         "frame": str(frame),

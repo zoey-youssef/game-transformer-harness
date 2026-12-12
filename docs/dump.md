@@ -43,6 +43,7 @@ RGB with filter 0 on every row and zlib at level 9, as ppu's gpgx-frame writes i
 pixels therefore give the same bytes.
 
 `info.txt` holds `key=value` lines in this order:
+- `formatVersion`: `1` ("Format version" below).
 - `console`: `Genesis`, `Sega CD` or `PC Engine`.
 - `core` and `libraryVersion`.
 - `pin`: the `cores.lock` commit when the library is the pinned build, else `unpinned`. A
@@ -60,6 +61,14 @@ pixels therefore give the same bytes.
 | Genesis | `vram.bin` (64 KB in VDP address order), `cram.bin` (64 bus words `0000BBB0GGG0RRR0`), `vsram.bin` (40 words), all big-endian; `registers.bin` (VDP registers 0-23). As ppu's `genesis-savestate.rkt` writes them (ppu `tools/dump/genesis.md`). |
 | PC Engine | `vram.bin` (64 KB), `palette.bin` (512 words), `sat.bin` (64 entries), little-endian words; `registers.bin`, one 32-byte row per screenshot row (ppu README, "PC Engine"). |
 | Sega CD | The Genesis files, with a warning that word RAM and ASIC state aren't dumped yet. |
+
+### Format version
+
+`formatVersion` (`FORMAT_VERSION` in the package) is one number for every system. Raise it, and
+change the readers (ppu's `tools/dump/`), when something a dump already had changes its
+meaning, layout or size, or goes away. A new system, file or key doesn't raise it, so readers
+must ignore keys they don't know. A dump without the key is from before it was added
+(2026-12-12) and has version 1's formats.
 
 ### Where these differ from ppu's own extractors
 
