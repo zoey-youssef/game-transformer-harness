@@ -162,6 +162,46 @@ def test_the_genesis_cram_conversion_spreads_each_component():
     assert dump.cram_to_bus(packed).tolist() == [0x0E00, 0x00E0, 0x000E, 0x0A42]
 
 
+def _sat(entries: list[tuple[int, int, int, int]], base: int = 0xD000) -> bytes:
+    vram = bytearray(0x10000)
+    for i, entry in enumerate(entries):
+        struct.pack_into(">4H", vram, base + 8 * i, *entry)
+    return bytes(vram)
+
+
+def test_genesis_sprite_y_has_nine_bits_outside_interlace_2():
+    # Y = 0x280 (bit 9 set) is 0x080 with 9 bits (on the top line); with 10 it would be off screen.
+    vram = _sat([(0x280, 0x0101, 0, 0x80), (0x080, 0x0000, 0, 0x80)])
+    reg = bytearray(24)
+    reg[5], reg[12] = 0x68, 0x81
+    assert dump.genesis_sprites(vram, bytes(reg)) == 2
+
+
+def test_genesis_sprite_y_has_ten_bits_in_interlace_2():
+    # Half lines: Y = 0x300 is below the screen (9 bits would put it on screen); 0x100 is
+    # line 0 and 0x1A0 line 80 (with 9 bits and one line per unit, 0x1A0 would be off screen).
+    vram = _sat([(0x300, 0x0101, 0, 0x80), (0x100, 0x0102, 0, 0x80), (0x1A0, 0x0000, 0, 0x80)])
+    reg = bytearray(24)
+    reg[5], reg[12] = 0x68, 0x87
+    assert dump.genesis_sprites(vram, bytes(reg)) == 2
+
+
+@pytest.mark.parametrize(
+    ("reg12", "y", "expected"),
+    [
+        (0x87, 0x0F8, 1),  # IM2: the height doubles (248 + 16 > 256)
+        (0x87, 0x0A0, 0),  # IM2: above the doubled top edge
+        (0x83, 0x080, 1),  # bit 1 alone is not IM2
+        (0x85, 0x080, 1),  # bit 2 alone is not IM2
+    ],
+)
+def test_genesis_sprite_interlace_2_arithmetic(reg12, y, expected):
+    vram = _sat([(y, 0x0000, 0, 0x80)])
+    reg = bytearray(24)
+    reg[5], reg[12] = 0x68, reg12
+    assert dump.genesis_sprites(vram, bytes(reg)) == expected
+
+
 @pytest.mark.parametrize("initial", [0, 3])
 def test_pce_rows_follow_the_initial_scanline_option(
     initial: int, testcore_path: Path, testcore_data: Path, tmp_path: Path

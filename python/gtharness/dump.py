@@ -184,21 +184,26 @@ def genesis_files(source: Any) -> dict[str, bytes]:
 
 def genesis_sprites(vram_be: bytes, reg: bytes) -> int:
     """Sprites in the VDP's link list (from entry 0, at most 80 in H40, 64 in H32) whose box
-    overlaps the active display. Coordinates are 128 off screen, as the VDP keeps them."""
+    overlaps the active display. Coordinates are 128 off screen, as the VDP keeps them: Y has
+    9 bits, except in interlace mode 2 (register 12 bits 1-2 both set) where it has 10 and
+    counts half lines (the core's ``parse_satb_m5_im2``; ``parse_satb_m5`` otherwise), so
+    heights and the screen double."""
     h40 = bool(reg[12] & 0x81)
     base = ((reg[5] & (0x7E if h40 else 0x7F)) << 9) & 0xFFFF
     width = 320 if h40 else 256
     height = 240 if reg[1] & 0x08 else 224
     limit = 80 if h40 else 64
+    im2 = reg[12] & 0x06 == 0x06
+    y_mask, scale = (0x3FF, 2) if im2 else (0x1FF, 1)
     count, index = 0, 0
     for _ in range(limit):
         at = (base + 8 * index) & 0xFFFF
         y, size_link, _, x = struct.unpack_from(">4H", vram_be, at)
-        y &= 0x3FF
+        y &= y_mask
         x &= 0x1FF
         w = 8 * (((size_link >> 10) & 3) + 1)
-        h = 8 * (((size_link >> 8) & 3) + 1)
-        if y + h > 128 and y < 128 + height and x + w > 128 and x < 128 + width:
+        h = 8 * (((size_link >> 8) & 3) + 1) * scale
+        if y + h > 128 * scale and y < (128 + height) * scale and x + w > 128 and x < 128 + width:
             count += 1
         index = size_link & 0x7F
         if index == 0 or index >= limit:
