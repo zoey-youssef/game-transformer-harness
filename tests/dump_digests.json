@@ -1,0 +1,46 @@
+{
+  "testcore genesis frame 5": {
+    "cram.bin": "2d17015108519117ce5b00e874847c5d10e328fe5e786fba8c53d4285dc010e9",
+    "registers.bin": "367db25f569a60062edcf7f97e7396d2261924fbcf7f0286dcedecf1f2b4699f",
+    "screenshot.png": "60db4478ec50e294f4176d73306a1c06b4c13f50e9e11048c6994af7d1517db7",
+    "vram.bin": "870d744ce86dfbd36b50498ada14af86bf400e0469aee9920734f0f169183e69",
+    "vsram.bin": "3d87d54d9ee51d4a7ae76728e073b50c292fbe25fee11b5a5d670368144bd691"
+  },
+  "testcore genesis rom": {
+    "cram.bin": "af0111df8360d35e7c101b0a382bdec97725346765ba23d67e8dec0b158571bc",
+    "registers.bin": "6374fa66571b739721657ace64621006387e40ed7b29512bdc179a8f5b338db6",
+    "screenshot.png": "7bd54f9460840b842d694c564034fc159149d255539deffd303fa7e1293d5b0b",
+    "vram.bin": "f5b4395298e1595385c312102ea6c9551e94e63aa3e827217a33ae832a644c1b",
+    "vsram.bin": "cf02a094be2813a2749140f78607918c6f71fe9486aef2cbedeb84e4c1ef555f"
+  },
+  "testcore genesis scan": "061f11640f492fa30ae59dc30d474bbd9337af2895d045c80cb4e0844f9df9dd",
+  "testcore pce frame 5": {
+    "palette.bin": "3711be5a2843966642ec81dc8fa6087d4a93e20061727439580c7a351237c711",
+    "registers.bin": "9cf8577f2223942c27e57175ce36f221f5e9008027d4185f9c52bcac9bb75fae",
+    "sat.bin": "778431199d4263dd3d0ac8ab951c03133b1fa73b145693794b831d3cdd920bfe",
+    "screenshot.png": "60db4478ec50e294f4176d73306a1c06b4c13f50e9e11048c6994af7d1517db7",
+    "vram.bin": "c9c17373211a6aef4d15f9575a4af8e9eba709b1f3350f4a12420d153b7670d7"
+  },
+  "testcore pce rom": {
+    "palette.bin": "78457e26e6208bce1aec2c992d3c90e680ea46d2a51ffad170d7572aaa2633e5",
+    "registers.bin": "d901d57dd66dd75076158c3711da6b106e42412cc8acf123858e377da6633cd9",
+    "sat.bin": "b4be2fbdc52c11314c633530ea9c01276dab75bbbd9e2ed9dcd7f3fbc35e2e2d",
+    "screenshot.png": "7bd54f9460840b842d694c564034fc159149d255539deffd303fa7e1293d5b0b",
+    "vram.bin": "5cb48cd1da317f74d9fd7bf96d7364c0c594d26c508e4e7776926e103b09f928"
+  },
+  "testcore pce scan": "204cd4a3dbcf01eb4a1b636e3ba1ddcb2b491836281fed9c04ac308779d67e78",
+  "truxton-md frame 12000": {
+    "cram.bin": "ffa24b6d3271ab34172b32b08a851f3163a176a10a68ff44f550cbb7412d3de0",
+    "registers.bin": "b5376c29884456e65c9b26216d466770c13e676386d911e8b1c88b0ba384d25b",
+    "screenshot.png": "ae842e9d3fdcb3544530382dc76212933c41d88e578d94a97e576a3a7aa78095",
+    "vram.bin": "76ca6809e2865427294d73a5d98823642f448ce00c4638e9bf41e20f2cd9f6b8",
+    "vsram.bin": "b922c4f3c138abfb7a6e51f2dd15bcd55f922d98cba376d708d01936a7ce05d1"
+  },
+  "gunhed frame 9000": {
+    "palette.bin": "0e4ee4d2541feb34c41b7c2c0e26a3ab4c9263b460c8daec8b750b5f7616f856",
+    "registers.bin": "29c011887c6dafd01dd9f5f8f9fb0fba44211b1467f80136bb3929bfa9625064",
+    "sat.bin": "a7ddcc991af68ddb1d8451d708c1e4ff95481443511767ca7a153d7bba29566b",
+    "screenshot.png": "a10402c2b9c50319ecd0feaf2a4cfed32a2e5152ff6b9d4ea18b59db859633d3",
+    "vram.bin": "c881b07e8736e6a6e5c4c331c84ae27922cf1a9c0ed85be354f29b3f158cf383"
+  }
+}

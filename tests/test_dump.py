@@ -1,13 +1,17 @@
 """``gth dump`` (docs/dump.md) on the test core's fake Genesis and PCE video memory
 (docs/libretro.md, "Test core"), and, where the user has them, on the real cores: a gunhed
 recording, ppu's pce-test.s and a byte-for-byte comparison with ppu's gpgx-dump.sh. The ppu tests
-need ppu's checkout in GTH_PPU_DIR and skip without it, as on CI."""
+need ppu's checkout in GTH_PPU_DIR and skip without it, as on CI. dump_digests.json pins the
+dumps' bytes, so a refactor can't change a format unnoticed."""
 
 import csv
+import hashlib
+import json
 import os
 import shutil
 import struct
 import subprocess
+import tomllib
 import zlib
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gtharness import _native, dump
+from gtharness import _native, cores, dump
 from gtharness.cli import main
 from gtharness.env import GAMES_DIR
 from gtharness.errors import ConfigError
@@ -110,6 +114,40 @@ def info_of(out: Path) -> list[tuple[str, str]]:
 def pce_rows(out: Path) -> np.ndarray:
     data = (out / "registers.bin").read_bytes()
     return np.frombuffer(data, dtype="<u2").reshape(-1, dump.PCE_ROW_FIELDS)
+
+
+DIGESTS = json.loads(Path(__file__).with_name("dump_digests.json").read_text(encoding="utf-8"))
+"""Each pinned dump's files' SHA-256 (docs/dump.md, "Checks")."""
+
+
+def digests(out: Path) -> dict[str, str]:
+    """The SHA-256 of every file of the dump ``out`` but info.txt, which holds local paths; the
+    screenshot's is its size and pixels', since zlib builds may compress them differently."""
+    result = {}
+    for path in sorted(out.iterdir()):
+        data = path.read_bytes()
+        if path.name == "info.txt":
+            continue
+        if path.name == "screenshot.png":
+            pixels = decode_png(data)
+            data = repr(pixels.shape).encode() + pixels.tobytes()
+        result[path.name] = hashlib.sha256(data).hexdigest()
+    return result
+
+
+@pytest.mark.parametrize("video", ["genesis", "pce"])
+def test_the_test_cores_dumps_have_the_pinned_bytes(
+    video: str, testcore_path: Path, testcore_data: Path, tmp_path: Path
+):
+    path = record(testcore_path, testcore_data, tmp_path / "a.gthrec", gth_testcore_video=video)
+    dump.dump_replay(path, 5, tmp_path / "frame", testcore_data, core_path=testcore_path)
+    assert digests(tmp_path / "frame") == DIGESTS[f"testcore {video} frame 5"]
+    dump.dump_rom(content_of(testcore_data), "gth_testcore", 7, tmp_path / "rom", testcore_data,
+                  core_options={"gth_testcore_video": video}, core_path=testcore_path)  # fmt: skip
+    assert digests(tmp_path / "rom") == DIGESTS[f"testcore {video} rom"]
+    dump.scan(path, tmp_path / "scan.csv", testcore_data, core_path=testcore_path)
+    scanned = hashlib.sha256((tmp_path / "scan.csv").read_bytes()).hexdigest()
+    assert scanned == DIGESTS[f"testcore {video} scan"]
 
 
 def test_a_genesis_frame_is_written_in_ppus_formats(
@@ -403,6 +441,34 @@ def test_errors_exit_2_with_a_message(
 
 
 # ---- Real cores -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("game", "recording", "frame"),
+    [
+        ("truxton-md", "truxton-md-20261206T002625Z-8064-0004.gthrec", 12000),
+        ("gunhed", "gunhed-20261206T003216Z-8064-0006.gthrec", 9000),
+    ],
+)
+def test_a_real_recordings_frame_has_the_pinned_bytes(
+    game: str, recording: str, frame: int, rom, core, tmp_path: Path
+):
+    """A frame of play from the user's recordings in GTH_RECORDINGS_DIR (docs/dump.md, "Checks").
+    A recording replays only on the build it was made with, so a new core pin skips this until
+    the case moves to a newer recording."""
+    root = os.environ.get("GTH_RECORDINGS_DIR")
+    path = Path(root or "") / game / recording
+    if not root or not path.is_dir():
+        pytest.skip(f"no {recording} (set GTH_RECORDINGS_DIR, docs/dump.md)")
+    content, library = rom(game), core(game)
+    made_with = tomllib.loads((path / _native.META_TOML).read_text(encoding="utf-8"))["core"]
+    pinned = _native.CoresLock.load(cores.LOCK).core(made_with["name"])["commit"]
+    if made_with["lock"]["commit"] != pinned:
+        pytest.skip(f"{recording} was made with another {made_with['name']} than cores.lock's")
+    out = tmp_path / "dump"
+    dump.dump_replay(path, frame, out, library.parent.parent, rom_dir=content.parent,
+                     core_path=library)  # fmt: skip
+    assert digests(out) == DIGESTS[f"{game} frame {frame}"]
 
 
 def test_a_gunhed_recording_dumps_mesens_framing_without_a_desync(rom, core, tmp_path: Path):

@@ -18,7 +18,7 @@ TheaterPC only.
 | A game on its real core and the user's ROM (skips without them) | `tests/test_<game-id>.py`, e.g. `test_gunhed.py` | pytest |
 | A real core on content the test writes itself, no ROM (skips without `data/cores/`, as on CI; `test_sms_load.py` also skips if the core isn't the pinned build) | `tests/test_sms_load.py` (`.sms` on `genesis_plus_gx`), `tests/test_ale_core.py` | pytest |
 | Every game's rewind rules and shown picture on its real core and the user's ROM, against recorded numbers (local only) | the ROM sweep, `crates/gth-android/examples/rom_sweep/` (below, "ROM sweep") | `cargo run --example rom_sweep` |
-| A real core checked against ppu's dump tools (skips without ppu's checkout in `GTH_PPU_DIR`, the ROM or the pinned core) | `tests/test_dump.py` (docs/dump.md, "Checks") | pytest |
+| A real core checked against ppu's dump tools (skips without ppu's checkout in `GTH_PPU_DIR`, the ROM or the pinned core), and dumps of the user's recordings against pinned digests (skips without them in `GTH_RECORDINGS_DIR`) | `tests/test_dump.py` (docs/dump.md, "Checks") | pytest |
 
 Shared pytest fixtures are in `tests/conftest.py`: `testcore_path` (the built test core), `rom`
 and `core` (below), `testcore_data` (the files `games/testcore/game.toml` names, written to a

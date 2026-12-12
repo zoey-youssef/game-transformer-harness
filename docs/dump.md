@@ -110,6 +110,13 @@ for pce_fast's (libretro.md, "Test core"), and gth dump sets it to 0 too.
   (`gth_testcore_video`). The checks cover the CRAM conversion, PCE rows for both initial
   scanlines, the framing options over a recording's (the dump and a full replay with them
   pass their checks), `--scan` and `--rom`, a reused output directory, and the CLI's errors.
+- **Pinned bytes.** `tests/dump_digests.json` holds the SHA-256 of every file of the test
+  core's dumps and scans (the screenshot's is of its pixels), so a refactor can't change a
+  format unnoticed. A deliberate format change updates it in the same commit. The same check
+  runs on one frame each of a Truxton and a Gunhed recording when `GTH_RECORDINGS_DIR` names a
+  directory of the user's recordings (`<game>/<name>.gthrec`, as `gth receive`'s `verified/`);
+  it skips without them, as on CI, and after a core bump, since a recording replays only on the
+  build it was made with.
 - **Real cores (skip without them).** These run with the user's ROMs and, for the two ppu
   checks, with ppu's checkout in `GTH_PPU_DIR`:
   - Gunhed: a recording made with its default framing (240 rows) dumps 242 rows from line
