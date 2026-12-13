@@ -533,6 +533,9 @@ impl Core {
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     // Memory ids for `memory(id)` (docs/libretro.md, "Private memory ids"), from gth-libretro-sys.
     module.add("MEMORY_VIDEO_RAM", gth_libretro_sys::RETRO_MEMORY_VIDEO_RAM)?;
+    module.add("MEMORY_LINE_LOG", gth_libretro_sys::GTH_MEMORY_LINE_LOG)?;
+    module.add("LINE_LOG_MAGIC", gth_libretro_sys::GTH_LINE_LOG_MAGIC)?;
+    module.add("LINE_LOG_VERSION", gth_libretro_sys::GTH_LINE_LOG_VERSION)?;
     module.add(
         "MEMORY_GENESIS_REG",
         gth_libretro_sys::GTH_MEMORY_GENESIS_REG,

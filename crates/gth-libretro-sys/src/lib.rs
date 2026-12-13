@@ -53,6 +53,12 @@ pub const RETRO_MEMORY_VIDEO_RAM: c_uint = 3;
 // across the cores. Sizes and contents: docs/libretro.md, "Private memory ids". This is their
 // only definition on the harness's side: the test core uses these, and Python reads them as
 // `_native.MEMORY_*` (gth-py's core.rs).
+/// Every fork that keeps one: the line log, what the last frame changed partway down. It is laid
+/// out by `include/gth_line_log.h`, which each fork has a copy of.
+pub const GTH_MEMORY_LINE_LOG: c_uint = 0x4754_0001;
+/// The line log's first word, and the version of its layout this harness reads.
+pub const GTH_LINE_LOG_MAGIC: u32 = 0x4C4C_5447;
+pub const GTH_LINE_LOG_VERSION: u32 = 1;
 /// Genesis Plus GX: the VDP registers, one byte each.
 pub const GTH_MEMORY_GENESIS_REG: c_uint = 0x4754_0010;
 /// Genesis Plus GX: CRAM, packed to 9 bits a colour.
@@ -290,6 +296,25 @@ pub type retro_get_memory_size_fn = unsafe extern "C" fn(id: c_uint) -> usize;
 mod tests {
     use super::*;
     use std::mem::{offset_of, size_of};
+
+    #[test]
+    fn line_log_constants_match_the_header() {
+        let header = include_str!("../include/gth_line_log.h");
+        let define = |name: &str| {
+            let mut words = (header.lines())
+                .map(|line| line.split_whitespace())
+                .find(|words| words.clone().take(2).eq(["#define", name]))
+                .unwrap_or_else(|| panic!("no {name} in gth_line_log.h"));
+            let value = words.nth(2).expect("a value").trim_end_matches('u');
+            match value.strip_prefix("0x") {
+                Some(hex) => u32::from_str_radix(hex, 16).unwrap(),
+                None => value.parse().unwrap(),
+            }
+        };
+        assert_eq!(define("GTH_MEMORY_LINE_LOG"), GTH_MEMORY_LINE_LOG);
+        assert_eq!(define("GTH_LINE_LOG_MAGIC"), GTH_LINE_LOG_MAGIC);
+        assert_eq!(define("GTH_LINE_LOG_VERSION"), GTH_LINE_LOG_VERSION);
+    }
 
     // Layouts a host and a C core must agree on, for the 64-bit targets we build (CI and the
     // Mac). 32-bit x86 aligns doubles in structs to 4, so `timing` would move there.

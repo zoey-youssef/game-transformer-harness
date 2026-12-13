@@ -164,6 +164,37 @@ PCE Fast (`mednafen_pce_fast`), all `NULL` (size 0) before a game is loaded:
 | `0x47540021` | `palette` | 1024 | the VCE colour table as 512 host-order u16, 9 bits `GGGRRRBBB` (bits 8-6 green, 5-3 red, 2-0 blue): entries 0-255 background, 256-511 sprites |
 | `0x47540022` | `registers` | 48 | packed on every read, host-order: `0x00` 20 u16, VDC registers `0x00`-`0x13` by number (`MAWR`, `MARR`, `0x02` the VRAM read buffer `VRR`, `0x03`/`0x04` 0, `CR`, `RCR`, `BXR`, `BYR`, `MWR`, `HSR`, `HDR`, `VSR`, `VDR`, `VCR`, `DCR`, `SOUR`, `DESR`, `LENR`, `SATB`); `0x28` u8 the VDC address register (low 5 bits); `0x29` u8 the VDC status; `0x2A` u8 the VCE control register as written; `0x2B` 0; `0x2C` u16 the VCE colour table address; `0x2E` u16 0 |
 
+Both cores, and any other that logs its lines:
+
+| Id | Name | Bytes | Contents |
+|---|---|---|---|
+| `0x47540001` | `line_log` | by core | what each line of the last frame was drawn with: "The line log" below. Genesis Plus GX has none (`NULL`) for systems other than the Mega Drive and Mega-CD |
+
+#### The line log
+
+The log holds what the ids above can't show, since they are a frame's final state: each line's
+registers, and every write that changed video memory once the display had started, with how many
+of them each line was drawn with. `gth dump` writes it out (docs/dump.md, "Mid-frame changes").
+
+- `crates/gth-libretro-sys/include/gth_line_log.h` defines the layout and the functions a core
+  fills it with. It is the master copy: each fork has an identical one. All offsets are in the
+  log itself, so every core's log, whatever its size, is read by the same code
+  (`python/gtharness/dump/line_log.py`).
+- `GTH_LINE_LOG_MAGIC` and `GTH_LINE_LOG_VERSION` in `gth-libretro-sys` are the header's (a test
+  compares them), and the reader refuses a log with others.
+- It is always on: it costs a copy of video memory a frame and a few words a line, which is lost
+  in the noise of both cores' speed.
+- It is in static storage and in no savestate. It is emptied at each `retro_run`, and by
+  `unserialize`, so after a load there is no log until a frame has run.
+
+A memory's words are as its own id gives them (Genesis CRAM packed, for example). The register
+rows are each core's own `uint16` fields:
+
+| Core | Row 0 | Rows | Fields |
+|---|---|---|---|
+| `genesis_plus_gx` | displayed line 0 | 240; those past the display's height aren't drawn | 0-23 the VDP registers; 24, 25 the line's hscroll words for planes A and B; 26, 27 VSRAM words 0 and 1; 28-31 zero. `drawn[3]` counts the VRAM writes when the line's sprites were read, and the state bit `UNKNOWN_SPRITES` marks a line whose sprites that doesn't explain (docs/dump.md, "Genesis") |
+| `mednafen_pce_fast` | VDC line 14 | 249 | 0-9 `CR`, `RCR`, `BXR`, `BYR`, `MWR`, `HSR`, `HDR`, `VSR`, `VDR`, `VCR`; 10, 11 the latched X scroll and background row (not wrapped); 12 bit 2 burst mode, bit 3 displayed; 13 the display line, 0 outside it; 14 the VCE control register; 15 zero |
+
 The ids hold the known patterns of ppu's free test ROMs (`genesis-test-rom.rkt`'s output and
 `pce-test.s`, built locally and never committed: docs/roms.md).
 
