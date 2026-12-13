@@ -22,7 +22,7 @@ import pytest
 
 from gtharness import _native, cores, dump
 from gtharness.cli import main
-from gtharness.dump import genesis, pce, sega_cd, table
+from gtharness.dump import genesis, line_log, pce, sega_cd, table
 from gtharness.env import GAMES_DIR
 from gtharness.errors import ConfigError
 
@@ -151,6 +151,122 @@ def test_the_test_cores_dumps_have_the_pinned_bytes(
     assert scanned == DIGESTS[f"testcore {video} scan"]
 
 
+@pytest.mark.parametrize("video", ["genesis", "pce"])
+def test_a_line_log_of_a_still_frame_changes_none_of_the_old_bytes(
+    video: str, testcore_path: Path, testcore_data: Path, tmp_path: Path
+):
+    """A frame that changes nothing while it is drawn has the files a core without a line log
+    gives it, byte for byte, and new ones that say nothing changed."""
+    path = record(testcore_path, testcore_data, tmp_path / "a.gthrec", gth_testcore_video=video,
+                  gth_testcore_line_log="still")  # fmt: skip
+    out = tmp_path / "frame"
+    written = dump.dump_replay(path, 5, out, testcore_data, core_path=testcore_path)
+    assert written.warnings == []
+    pinned = DIGESTS[f"testcore {video} frame 5"]
+    found = digests(out)
+    assert {name: found[name] for name in pinned} == pinned
+    added = {name: (out / name).read_bytes() for name in found.keys() - pinned.keys()}
+    lines = {"genesis": 224, "pce": 240}[video]
+    assert added.pop("line-writes.bin") == bytes(8 * lines)
+    if video == "genesis":
+        rows = np.frombuffer(added.pop("line-registers.bin"), dtype="<u2").reshape(224, 32)
+        assert (rows[:, :24] == list((out / "registers.bin").read_bytes())).all()
+        assert (rows[:, 24:] == [1, 2, 3, 4, 0, 0, 0, 0]).all()
+    assert added and all(name.endswith("-writes.bin") for name in added)
+    assert set(added.values()) == {b""}
+    info = dict(info_of(out))
+    assert (info["formatVersion"], info["perLine"]) == ("2", "yes")
+    counts = [value for key, value in info.items() if key.endswith("Writes")]
+    assert counts == ["0"] * {"genesis": 3, "pce": 2}[video]
+
+
+def test_a_genesis_frame_split_on_line_100(
+    testcore_path: Path, testcore_data: Path, tmp_path: Path
+):
+    """The test core's split frame changes registers, CRAM, VSRAM and VRAM after line 100 is
+    drawn, and VRAM after line 50 too."""
+    options = {"gth_testcore_video": "genesis", "gth_testcore_line_log": "split"}
+    out = tmp_path / "split"
+    content = content_of(testcore_data)
+    written = dump.dump_rom(content, "gth_testcore", 7, out, testcore_data,
+                            core_options=options, core_path=testcore_path)  # fmt: skip
+    plain = dump.dump_rom(content, "gth_testcore", 7, tmp_path / "plain", testcore_data,
+                          core_options=options | {"gth_testcore_line_log": "off"},
+                          core_path=testcore_path).files  # fmt: skip
+    assert written.warnings == []
+    files, info = written.files, written.info
+    assert (info["perLine"], info["rows"], info["rowBytes"]) == ("yes", "224", "64")
+    assert [info[f"{name}Writes"] for name in ("palette", "vram", "vsram")] == ["1", "2", "1"]
+
+    # The files are the display's start; each memory's writes lead to its end.
+    end = {name: np.frombuffer(plain[name], dtype=">u2") for name in
+           ("vram.bin", "cram.bin", "vsram.bin")}  # fmt: skip
+    start = {name: np.frombuffer(files[name], dtype=">u2").copy() for name in end}
+    assert start["vram.bin"][0x10] == 0x1111
+    assert start["cram.bin"][5] == genesis.cram_to_bus(np.array([0x0FF])).item()
+    assert start["vsram.bin"][1] == 0x3333
+    writes = {name: np.frombuffer(files[f"{name}-writes.bin"], dtype="<u2").reshape(-1, 4)
+              for name in ("vram", "palette", "vsram")}  # fmt: skip
+    assert writes["vram"].tolist() == [
+        [50, 8, 0x10, 0x2222],
+        [100, 9, 0x10, end["vram.bin"][0x10]],
+    ]
+    assert writes["palette"].tolist() == [[100, 8, 5, end["cram.bin"][5]]]
+    assert writes["vsram"].tolist() == [[100, 8, 1, end["vsram.bin"][1]]]
+    for name, memory in (("vram", "vram.bin"), ("palette", "cram.bin"), ("vsram", "vsram.bin")):
+        for _, _, index, value in writes[name]:
+            start[memory][index] = value
+        assert np.array_equal(start[memory], end[memory])
+
+    # Each line: what it was drawn with.
+    drawn = np.frombuffer(files["line-writes.bin"], dtype="<u2").reshape(224, 4)
+    assert drawn[[0, 50, 51, 100, 101, 223]].tolist() == [
+        [0, 0, 0, 0], [0, 0, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0], [1, 2, 1, 0], [1, 2, 1, 0],
+    ]  # fmt: skip
+    rows = np.frombuffer(files["line-registers.bin"], dtype="<u2").reshape(224, 32)
+    assert (rows[:101, [7, 24]] == [0x21, 0x50]).all() and (rows[101:, [7, 24]] == [0, 1]).all()
+    assert list(files["registers.bin"]) == rows[0, :24].tolist()
+    assert files["registers.bin"] != plain["registers.bin"]
+
+
+def test_a_pce_frame_split_on_line_100(testcore_path: Path, testcore_data: Path, tmp_path: Path):
+    out = tmp_path / "split"
+    options = {"gth_testcore_video": "pce", "gth_testcore_line_log": "split"}
+    content = content_of(testcore_data)
+    written = dump.dump_rom(content, "gth_testcore", 7, out, testcore_data,
+                            core_options=options, core_path=testcore_path)  # fmt: skip
+    plain = dump.dump_rom(content, "gth_testcore", 7, tmp_path / "plain", testcore_data,
+                          core_options=options | {"gth_testcore_line_log": "off"},
+                          core_path=testcore_path).files  # fmt: skip
+    assert (written.warnings, written.info["perLine"]) == ([], "yes")
+    files = written.files
+    end = np.frombuffer(plain["registers.bin"], dtype="<u2").reshape(-1, 16)
+    rows = pce_rows(out)
+    # Displayed line 0 is row 3. From line 101 on the rows are the frame's end's.
+    assert np.array_equal(rows[104:], end[104:])
+    on = rows[3:104]
+    assert (on[:, [2, 3, 10]] == [0x155, 0x0AA, 0x155]).all()
+    assert np.array_equal(on[:, 13], np.arange(101))
+    assert np.array_equal(on[:, 11], 0x0AA + np.arange(101))
+    # The rows above the display don't have the registers their lines happened to run with.
+    assert (rows[:3, [2, 3, 10, 11, 13]] == [0x155, 0x0AA, 0x155, 0x0AA, 0]).all()
+    assert not (rows[:3, 12] & 8).any()
+
+    palette = np.frombuffer(files["palette.bin"], dtype="<u2")
+    final = np.frombuffer(plain["palette.bin"], dtype="<u2")
+    assert (palette[5], np.flatnonzero(palette != final).tolist()) == (0x0FF, [5])
+    # Writes count VDC lines, as firstLine does: displayed line 100 is line 117.
+    writes = np.frombuffer(files["palette-writes.bin"], dtype="<u2").reshape(-1, 4)
+    assert writes.tolist() == [[117, 8, 5, final[5]]]
+    vram = np.frombuffer(files["vram-writes.bin"], dtype="<u2").reshape(-1, 4)
+    assert vram[:, :3].tolist() == [[67, 8, 0x10], [117, 9, 0x10]]
+    drawn = np.frombuffer(files["line-writes.bin"], dtype="<u2").reshape(-1, 4)
+    assert len(drawn) == int(written.info["rows"])
+    assert drawn[[0, 53, 54, 103, 104]].tolist() == [
+        [0, 0, 0, 0], [0, 0, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0], [1, 2, 0, 0],
+    ]  # fmt: skip
+
+
 def test_a_genesis_frame_is_written_in_the_documented_formats(
     testcore_path: Path, testcore_data: Path, tmp_path: Path
 ):
@@ -184,7 +300,7 @@ def test_a_genesis_frame_is_written_in_the_documented_formats(
     info = info_of(out)
     assert info[3][0] == "libraryVersion" and info[3][1]
     assert info[:3] + info[4:] == [
-        ("formatVersion", "1"),
+        ("formatVersion", "2"),
         ("console", "Genesis"),
         ("core", "gth_testcore"),
         ("pin", "unpinned"),
@@ -397,7 +513,7 @@ def test_a_sega_cd_is_told_from_a_genesis_by_its_gate_array():
     assert (row["wordram_mode"], row["gron"], row["h40"]) == ("1", "1", "0")
     written = dump.dump_frame(disc, 1, {})
     assert written.info["console"] == "Sega CD"
-    assert set(written.files) == {*genesis.SYSTEM.files, "screenshot.png"}
+    assert set(written.files) < {*genesis.SYSTEM.files, "screenshot.png"}  # no line log here
     assert "word RAM" in written.warnings[0]
 
 
@@ -409,20 +525,127 @@ def test_the_scan_header_keeps_its_order():
     )  # fmt: skip
 
 
+def fake_log(first_line: int, rows: int, fields: int, sizes: dict[int, int]) -> bytearray:
+    """A line log (``gth_line_log.h``) of ``rows`` drawn lines, all zeros, with no writes but
+    room for one to each memory in ``sizes`` (bytes)."""
+    registers = 48 + 4 * 24
+    lines = registers + rows * fields * 2
+    log = bytearray(lines + rows * 16)
+    for row in range(rows):
+        struct.pack_into("<H", log, lines + row * 16 + 8, 1)
+    for memory, size in sizes.items():
+        struct.pack_into("<6I", log, 48 + memory * 24, size, len(log), len(log) + size, 1, 0, 0)
+        log += bytes(size + 8)
+    struct.pack_into("<9I", log, 0, _native.LINE_LOG_MAGIC, _native.LINE_LOG_VERSION, len(log), 1,
+                     first_line, rows, fields * 2, registers, lines)  # fmt: skip
+    return log
+
+
+GENESIS_LOG = fake_log(
+    0, 224, 32, {line_log.PALETTE: 128, line_log.VRAM: 0x10000, line_log.SCROLL: 80}
+)
+LINES = struct.unpack_from("<I", GENESIS_LOG, 32)[0]
+"""Where `GENESIS_LOG`'s 16-byte line infos start: four counts, then the state."""
+
+
+def genesis_dump(*patches: tuple[str, int, int]) -> dump.Dump:
+    """A blank Genesis frame's dump, with (struct format, offset, value) written into its log."""
+    log = bytearray(GENESIS_LOG)
+    for kind, at, value in patches:
+        struct.pack_into(kind, log, at, value)
+    return dump.dump_frame(
+        FakeSource(GENESIS_MEMORY | {_native.MEMORY_LINE_LOG: bytes(log)}), 1, {}
+    )
+
+
+VRAM_LOG = 48 + 24 * line_log.VRAM
+
+
+@pytest.mark.parametrize(
+    ("patches", "warning"),
+    [
+        ([], None),
+        ([("<I", VRAM_LOG + 20, 3)], "3 VRAM writes didn't fit the line log"),
+        # A copy that differs from the memory's end, with no write to explain it
+        ([("<H", struct.unpack_from("<I", GENESIS_LOG, VRAM_LOG + 4)[0], 7)],
+         "the line log missed a VRAM write"),
+        ([("<H", LINES + 16 * 9 + 8, 0)], "1 lines have no register row"),
+        ([("<H", LINES + 16 * 9 + 8, 3)], "1 lines changed registers partway along the line"),
+        ([("<H", LINES + 16 * 9 + 8, 5)], "1 lines drew sprites the line log doesn't explain"),
+        # Lines after the last one drawn aren't in the frame
+        ([("<H", LINES + 16 * 223 + 8, 0)], None),
+    ],
+)  # fmt: skip
+def test_a_log_that_cant_explain_the_frame_warns(patches, warning):
+    written = genesis_dump(*patches)
+    assert written.info["perLine"] == "yes"
+    assert written.warnings == ([] if warning is None else [warning])
+
+
+@pytest.mark.parametrize(
+    "patches",
+    [
+        [("<I", 12, 0)],  # not started
+        # Started, but every line was drawn in a Master System mode
+        [("<H", LINES + 16 * line + 8, 0) for line in range(224)],
+    ],
+)
+def test_a_frame_with_no_logged_line_has_its_end_values(patches):
+    log = bytearray(GENESIS_LOG)
+    for kind, at, value in patches:
+        struct.pack_into(kind, log, at, value)
+    registers = bytes(range(32))
+    written = dump.dump_frame(
+        FakeSource(GENESIS_MEMORY | {_native.MEMORY_LINE_LOG: bytes(log),
+                                     _native.MEMORY_GENESIS_REG: registers}), 1, {}
+    )  # fmt: skip
+    assert (written.info["perLine"], written.warnings) == ("no", [])
+    assert written.files["registers.bin"] == registers[:24]
+    assert "line-writes.bin" not in written.files
+
+
+def test_genesis_registers_come_from_the_first_line_that_has_any():
+    """The top lines drawn in a Master System mode have no row: not zeros for registers."""
+    registers = struct.unpack_from("<I", GENESIS_LOG, 28)[0]
+    written = genesis_dump(
+        ("<H", LINES + 8, 0), ("<H", LINES + 16 + 8, 0), ("<H", registers + 2 * 64 + 2 * 5, 0x78)
+    )
+    assert written.files["registers.bin"] == bytes([0, 0, 0, 0, 0, 0x78, *[0] * 18])
+    assert written.warnings == ["2 lines have no register row"]
+
+
+@pytest.mark.parametrize(
+    ("patch", "message"),
+    [
+        (("<I", 4, 2), "has version 2 .*reads version 1"),
+        (("<I", 0, 0), "magic 0x0"),
+        (("<I", 8, 1), "says 1 bytes but has"),
+    ],
+)
+def test_a_log_this_harness_cant_read_is_an_error(patch, message):
+    with pytest.raises(ConfigError, match=message):
+        genesis_dump(patch)
+
+
+PCE_LOG = fake_log(14, 249, 16, {line_log.PALETTE: 1024, line_log.VRAM: 0x10000})
 FAKE_SOURCES = {
-    "Genesis": FakeSource(GENESIS_MEMORY),
-    "Sega CD": FakeSource(GENESIS_MEMORY | {_native.MEMORY_SCD_REGS: bytes(512)}),
+    "Genesis": FakeSource(GENESIS_MEMORY | {_native.MEMORY_LINE_LOG: bytes(GENESIS_LOG)}),
+    "Sega CD": FakeSource(
+        GENESIS_MEMORY
+        | {_native.MEMORY_LINE_LOG: bytes(GENESIS_LOG), _native.MEMORY_SCD_REGS: bytes(512)}
+    ),
     "PC Engine": FakeSource(
         {
             _native.MEMORY_VIDEO_RAM: bytes(0x10000),
             _native.MEMORY_PCE_SAT: bytes(512),
             _native.MEMORY_PCE_PALETTE: bytes(1024),
             _native.MEMORY_PCE_REGISTERS: bytes(48),
+            _native.MEMORY_LINE_LOG: bytes(PCE_LOG),
         },
         {"pce_fast_initial_scanline": "0"},
     ),
 }
-"""A blank source for every system in `table.SYSTEMS`."""
+"""A blank source for every system in `table.SYSTEMS`, with a line log if its core keeps one."""
 
 
 @pytest.mark.parametrize("system", table.SYSTEMS, ids=lambda system: system.name)

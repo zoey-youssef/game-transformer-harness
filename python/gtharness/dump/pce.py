@@ -8,6 +8,7 @@ import numpy as np
 import numpy.typing as npt
 
 from gtharness import _native
+from gtharness.dump import line_log
 from gtharness.dump.system import Memory, Source, System, area, words
 from gtharness.errors import ConfigError
 
@@ -19,6 +20,8 @@ INITIAL_SCANLINE_KEYS = ("pce_fast_initial_scanline", "gth_testcore_initial_scan
 test core's stand-in."""
 ROW_FIELDS = 16
 """Fields (u16) per ``registers.bin`` row."""
+BURST, DISPLAYED = 4, 8
+"""Bits of a row's ``FLAGS``, and of the line log's."""
 
 
 def first_line_of(source: Source) -> int:
@@ -34,15 +37,20 @@ def first_line_of(source: Source) -> int:
     raise ConfigError(f"the core has none of the options {', '.join(INITIAL_SCANLINE_KEYS)}")
 
 
+def stored_cr(cr: int) -> int:
+    """CR as the rows hold it: bits 8-10 clear, and ``EX`` 3 as 2."""
+    cr &= ~0x0700
+    if (cr >> 4) & 3 == 3:
+        cr = (cr & ~0x30) | 0x20
+    return cr
+
+
 def rows_of(registers: bytes, first_line: int, height: int) -> npt.NDArray[np.uint16]:
     """``registers.bin``'s rows (docs/dump.md, "PC Engine"), one per output line from VDC line
     ``first_line``, all from the frame-end registers (``perLine=no``): ``SCROLL_X/Y`` and
     ``LINE`` are derived for an unsplit frame, and ``MWR_LATCHED`` is ``MWR``."""
     vdc = words(registers[:40])
-    cr = int(vdc[0x05])
-    cr &= ~0x0700
-    if (cr >> 4) & 3 == 3:
-        cr = (cr & ~0x30) | 0x20
+    cr = stored_cr(int(vdc[0x05]))
     bxr, byr, mwr, vsr, vdr = (int(vdc[r]) for r in (0x07, 0x08, 0x09, 0x0C, 0x0D))
     vce_cr = registers[0x2A] & 0x87
     start = ((vsr >> 8) & 0xFF) + (vsr & 0x1F)
@@ -65,14 +73,44 @@ def rows_of(registers: bytes, first_line: int, height: int) -> npt.NDArray[np.ui
     return rows
 
 
+def log_rows(log: line_log.LineLog, first_line: int, height: int) -> npt.NDArray[np.uint16]:
+    """`rows_of`, each row from the registers its line was drawn with. Lines outside the display
+    show no register, and the core runs them before the display starts, while the game sets up
+    the frame: their rows hold the first displayed line's."""
+    at = first_line - log.first_line
+    logged = log.registers[at : at + height]
+    displayed = np.flatnonzero(logged[:, 12] & DISPLAYED)
+    rows = np.zeros((height, ROW_FIELDS), dtype=np.uint16)
+    for row in range(height):
+        shown = bool(logged[row, 12] & DISPLAYED)
+        fields = logged[row] if shown or not len(displayed) else logged[displayed[0]]
+        cr, bxr, byr, line = stored_cr(int(fields[0])), fields[2], int(fields[3]), 0
+        scroll_x, scroll_y = bxr, byr
+        if shown:
+            line = int(fields[13])
+            scroll_y = (byr + line) & 0x1FF
+            if not fields[12] & BURST:  # else nothing latched a scroll
+                scroll_x, scroll_y = fields[10], int(fields[11]) & 0x1FF
+        flags = (cr >> 7) & 1 | ((cr >> 6) & 1) << 1 | int(fields[12]) & BURST
+        rows[row, 1:10] = fields[1:10]
+        rows[row, 0] = cr
+        rows[row, 10:] = (
+            scroll_x, scroll_y, flags | (DISPLAYED if shown else 0), line, fields[4],
+            fields[14] & 0x87,
+        )  # fmt: skip
+    return rows
+
+
 def read(source: Source, height: int) -> Memory:
     """The files (little-endian words, as the core keeps them) and the rows' place: the first
     one's VDC line, how many there are and their size."""
     registers = area(source, _native.MEMORY_PCE_REGISTERS, 48)
     first_line = first_line_of(source)
+    vram = area(source, _native.MEMORY_VIDEO_RAM, 0x10000)
+    palette = area(source, _native.MEMORY_PCE_PALETTE, 1024)
     files = {
-        "vram.bin": area(source, _native.MEMORY_VIDEO_RAM, 0x10000),
-        "palette.bin": area(source, _native.MEMORY_PCE_PALETTE, 1024),
+        "vram.bin": vram,
+        "palette.bin": palette,
         "sat.bin": area(source, _native.MEMORY_PCE_SAT, 512),
         "registers.bin": rows_of(registers, first_line, height).astype("<u2").tobytes(),
     }
@@ -81,7 +119,22 @@ def read(source: Source, height: int) -> Memory:
         "rows": str(height),
         "rowBytes": str(2 * ROW_FIELDS),
     }
-    return Memory(files, info)
+    log = line_log.read_log(source)
+    if log is None:
+        return Memory(files, info)
+    end = {line_log.PALETTE: ("palette", words(palette)), line_log.VRAM: ("VRAM", words(vram))}
+    at = first_line - log.first_line
+    rows = slice(at, at + height)
+    files |= {
+        "vram.bin": log.memories[line_log.VRAM].start.tobytes(),
+        "palette.bin": log.memories[line_log.PALETTE].start.tobytes(),
+        "registers.bin": log_rows(log, first_line, height).astype("<u2").tobytes(),
+        "palette-writes.bin": line_log.writes_file(log.memories[line_log.PALETTE]),
+        "vram-writes.bin": line_log.writes_file(log.memories[line_log.VRAM]),
+        "line-writes.bin": log.drawn[rows].tobytes(),
+    }
+    info |= line_log.count_keys(log, {line_log.PALETTE: "palette", line_log.VRAM: "vram"})
+    return Memory(files, info, log.warnings(end, rows), per_line=True)
 
 
 def sprites(sat: bytes, registers: bytes) -> int:
@@ -113,7 +166,15 @@ def scan(source: Source) -> dict[str, str]:
 SYSTEM = System(
     name="PC Engine",
     ids=(_native.MEMORY_PCE_REGISTERS,),
-    files=("vram.bin", "palette.bin", "sat.bin", "registers.bin"),
+    files=(
+        "vram.bin",
+        "palette.bin",
+        "sat.bin",
+        "registers.bin",
+        "palette-writes.bin",
+        "vram-writes.bin",
+        "line-writes.bin",
+    ),
     scan_columns=("sprites", "hint"),
     # Mesen's 242 rows from VDC line 14, so rows line up with ppu's Mesen dumps (docs/dump.md,
     # "PC Engine framing").

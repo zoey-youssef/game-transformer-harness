@@ -8,6 +8,7 @@ import numpy as np
 import numpy.typing as npt
 
 from gtharness import _native
+from gtharness.dump import line_log
 from gtharness.dump.system import Memory, Source, System, area, words
 
 
@@ -68,8 +69,45 @@ def window(reg: bytes) -> bool:
     return any(reg[r] & 0x1F or reg[r] & 0x80 for r in (17, 18))
 
 
+LINE_FIELDS = 32
+"""Fields (u16) per ``line-registers.bin`` row."""
+
+
+def lines_of(log: line_log.LineLog) -> int:
+    """How many lines the frame displayed: up to the last one drawn (there must be one)."""
+    return int(np.flatnonzero(log.is_drawn)[-1]) + 1
+
+
 def read(source: Source, height: int) -> Memory:
-    return Memory(files(source))
+    """The memory at the frame's end, or with a line log at the start of line 0 (the registers
+    are then the first drawn line's), and what changed after it."""
+    memory = files(source)
+    log = line_log.read_log(source)
+    if log is None or not log.is_drawn.any():  # the latter in a Master System mode
+        return Memory(memory)
+    end = {
+        line_log.PALETTE: ("CRAM", words(area(source, _native.MEMORY_GENESIS_CRAM, 128))),
+        line_log.VRAM: ("VRAM", words(area(source, _native.MEMORY_VIDEO_RAM, 0x10000))),
+        line_log.SCROLL: ("VSRAM", words(area(source, _native.MEMORY_GENESIS_VSRAM, 80))),
+    }
+    rows = slice(0, lines_of(log))
+    cram, vram, vsram = (log.memories[memory] for memory in end)
+    memory = {
+        "vram.bin": vram.start.astype(">u2").tobytes(),
+        "cram.bin": cram_to_bus(cram.start).astype(">u2").tobytes(),
+        "vsram.bin": vsram.start.astype(">u2").tobytes(),
+        "registers.bin": log.registers[log.is_drawn.argmax(), :24].astype(np.uint8).tobytes(),
+        "line-registers.bin": log.registers[rows].astype("<u2").tobytes(),
+        "palette-writes.bin": line_log.writes_file(cram, cram_to_bus),
+        "vram-writes.bin": line_log.writes_file(vram),
+        "vsram-writes.bin": line_log.writes_file(vsram),
+        "line-writes.bin": log.drawn[rows].tobytes(),
+    }
+    info = {"rows": str(rows.stop), "rowBytes": str(2 * LINE_FIELDS)}
+    info |= line_log.count_keys(
+        log, {line_log.PALETTE: "palette", line_log.VRAM: "vram", line_log.SCROLL: "vsram"}
+    )
+    return Memory(memory, info, log.warnings(end, rows), per_line=True)
 
 
 def scan(source: Source) -> dict[str, str]:
@@ -86,7 +124,17 @@ def scan(source: Source) -> dict[str, str]:
 SYSTEM = System(
     name="Genesis",
     ids=(_native.MEMORY_GENESIS_REG,),
-    files=("vram.bin", "cram.bin", "vsram.bin", "registers.bin"),
+    files=(
+        "vram.bin",
+        "cram.bin",
+        "vsram.bin",
+        "registers.bin",
+        "line-registers.bin",
+        "palette-writes.bin",
+        "vram-writes.bin",
+        "vsram-writes.bin",
+        "line-writes.bin",
+    ),
     scan_columns=("sprites", "h40", "hscroll_mode", "window", "hint"),
     framing_options={},
     read=read,

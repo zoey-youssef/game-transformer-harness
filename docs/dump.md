@@ -45,7 +45,7 @@ RGB with filter 0 on every row and zlib at level 9, so the same pixels give the 
 the same zlib).
 
 `info.txt` holds `key=value` lines in this order:
-- `formatVersion`: `1` ("Format version" below).
+- `formatVersion`: `2` ("Format version" below).
 - `console`: `Genesis`, `Sega CD` or `PC Engine`.
 - `core` and `libraryVersion`.
 - `pin`: the `cores.lock` commit when the library is the pinned build, else `unpinned`. A
@@ -54,19 +54,76 @@ the same zlib).
 - `coreOptions`: the options the dump set over the recording's (for `--rom`, every option it
   passed), as comma-separated `key=value` pairs, or empty.
 - `frame`, `width` and `height`.
-- PC Engine only: `firstLine`, the VDC line of row 0, and `rows` and `rowBytes`, the size of
-  `registers.bin`.
-- `perLine=no`: the files hold frame-end values, not each line's (below).
+- PC Engine only: `firstLine`, the VDC line of row 0.
+- `rows` and `rowBytes`: the size of the register rows, `registers.bin` on PC Engine and
+  `line-registers.bin` on Genesis (with `perLine=yes` only).
+- With `perLine=yes`, `paletteWrites`, `vramWrites` and, on Genesis, `vsramWrites`: the number
+  of rows in each `*-writes.bin`.
+- `perLine`: `yes` when the files show what each line was drawn with, `no` when they hold only
+  the frame's end ("Mid-frame changes" below).
 - Any `warning=` lines.
 
-The other files depend on the system (below). They hold the values at the end of the frame
-(`perLine=no`):
+The other files depend on the system (below).
 
-- A frame that changes registers or colours while it is drawn, such as a raster split, shows
-  only its final values, and no file lists the changes.
-- The same goes for video memory. Truxton uploads animation tiles while the picture is drawn, so
-  in some of its frames VRAM already holds a sprite's next tiles and doesn't match
-  `screenshot.png`. Nothing in the dump or the scan flags such a frame.
+### Mid-frame changes
+
+Games change registers, colours and video memory while the picture is drawn: a raster split, or
+Truxton's animation tiles, uploaded below the sprites that show the old ones. Our core forks log
+those changes (the line log, [libretro.md](libretro.md)), and the dump is then `perLine=yes`:
+
+- Each memory file (VRAM, the palette, VSRAM) holds the memory **as the first displayed line
+  started**, not as the frame ended. On Genesis it can start a line earlier ("Genesis" below).
+- A `*-writes.bin` beside it lists every later write that changed it, in order.
+- `line-writes.bin` says how many of those writes each line was drawn with.
+- The register rows hold the registers each line was drawn with.
+
+So to draw line `i`, take its register row, and each memory's file with the first `n` of its
+writes applied, `n` from row `i` of `line-writes.bin`. Applying all of them gives the memory at
+the frame's end. A frame that changes nothing while it is drawn has empty `*-writes.bin` files,
+and its other files are byte for byte what `perLine=no` gives.
+
+Every system uses the same two formats, little-endian on all of them:
+
+`*-writes.bin` has one 8-byte row per write, four `uint16`. It is the layout of Mesen's
+`palette-writes.bin`, but with only writes that changed a value (Mesen's has every one).
+
+| # | Field | Value |
+|---|---|---|
+| 0 | `line` | the line it happened on: Genesis counts displayed lines, PC Engine VDC lines as `firstLine` does |
+| 1 | `dot` | where on it, in pixels of the line's dot clock from the line's start (not from the picture's left edge) |
+| 2 | `index` | which 16-bit word of the memory file |
+| 3 | `value` | the whole word after the write, as a number: the memory file holds it in its own byte order |
+
+A byte write is logged as the word it left. The line and dot are the emulator's: a DMA that runs
+during the display is done a line at a time, so its writes share a dot. To know what a line
+shows, use `line-writes.bin`, never `line`: whether a write on line `i` still reaches it
+depends on the core.
+
+`line-writes.bin` has one 8-byte row per register row, four `uint16`: how many of each memory's
+writes the line was drawn with.
+
+| # | Memory | Its file |
+|---|---|---|
+| 0 | the palette | `palette-writes.bin` |
+| 1 | VRAM | `vram-writes.bin` |
+| 2 | scroll RAM (Genesis VSRAM) | `vsram-writes.bin` |
+| 3 | the sprite table | Genesis: `vram-writes.bin` (below) |
+
+A count for a memory the system doesn't have is 0.
+
+A dump is `perLine=no`, with the values at the frame's end and none of these files, when the core
+keeps no log (a build from before the line log) or logged no line of the frame (Genesis: drawn
+in a Master System mode, as while a game boots). Nothing in such
+a dump flags a frame that changed while it was drawn.
+
+A `warning=` line says what a `perLine=yes` dump doesn't explain:
+- writes that didn't fit the log (65535 per memory), or a memory whose writes don't lead to its
+  contents at the frame's end;
+- lines with no register row (Genesis: drawn in a Master System mode, in a frame that has other
+  lines);
+- lines that drew sprites the log doesn't explain (Genesis, below);
+- lines that changed partway along (Genesis: the display turned on or off within the line), whose
+  row holds only one part's registers.
 
 ### Genesis
 
@@ -78,7 +135,45 @@ word is big-endian (high byte first), as the 68K writes it.
 | `vram.bin` | 65536 | VRAM: tiles, the plane A, B and window nametables, the sprite table, the hscroll table |
 | `cram.bin` | 128 | CRAM: 64 colours (4 palettes of 16), each a word `0000 BBB0 GGG0 RRR0` |
 | `vsram.bin` | 80 | VSRAM: 40 vertical scroll words, for planes A and B in each of 20 two-cell columns |
-| `registers.bin` | 24 | VDP registers 0 to 23, register `n` at byte `n` |
+| `registers.bin` | 24 | VDP registers 0 to 23, register `n` at byte `n`: line 0's with `perLine=yes` (the first row's that a line filled), else the frame's end |
+
+With `perLine=yes` there are also:
+
+| File | Bytes | Contents |
+|---|---|---|
+| `line-registers.bin` | 64 per row | one row per displayed line, `rows` of them (below) |
+| `palette-writes.bin`, `vram-writes.bin`, `vsram-writes.bin` | 8 per write | the writes to CRAM, VRAM and VSRAM ("Mid-frame changes"). `index` is the word number, so VDP address / 2 |
+| `line-writes.bin` | 8 per row | the writes each line was drawn with ("Mid-frame changes") |
+
+Each row of `line-registers.bin` is 32 little-endian `uint16` fields:
+
+| # | Field | Value |
+|---|---|---|
+| 0-23 | `REG0`-`REG23` | the VDP registers the line was drawn with, one byte each |
+| 24-25 | `HSCROLL_A`, `HSCROLL_B` | the line's two words of the hscroll table, by register 11's mode |
+| 26-27 | `VSCROLL_A`, `VSCROLL_B` | VSRAM words 0 and 1: the whole line's vertical scroll, or with register 11 bit 2 (scroll by column) only the first column's |
+| 28-31 | | 0 |
+
+The four scrolls repeat what is in VRAM and VSRAM, for readers that want only them.
+
+The VDP reads a line's sprites from the table one line early. Field 3 of `line-writes.bin` is the
+number of `vram-writes.bin` rows the line's sprite list was read with: positions, sizes, links and
+tile numbers come from that VRAM, and the tiles' pixels from field 1's. The registers that list
+was read with (the table's base, the screen's width) are the row above's, or row 0's own for line
+0. Three cases need care:
+
+- **Line 0's sprites are read in the blank line before it.** A game that changes the table in
+  that line (one that waits for the vertical blank flag to clear, for example) still shows the
+  old sprites on line 0. The memory files then hold the memory as line 0's sprites were read,
+  and the writes from there on are listed, with the blank line's number: 261, or 312 in PAL.
+  Otherwise the files start at line 0, whatever else that blank line wrote.
+- **Nothing is read while the display is off.** The line on which it comes back on in mid-frame
+  draws the list of some earlier line, or of the last frame. Its field 3 means nothing, and a
+  `warning=` line counts such lines.
+- **The display goes off and back on in one line's horizontal blank.** When it comes back late in
+  the blank, the core draws at most 128 pixels of sprites on that line, and reads the next line's
+  list from the first 32 sprites only. No register in either row shows it, so the same warning
+  counts both lines, even if they had no sprites to lose.
 
 Values are as the core stores them, so readers mask unused bits themselves:
 
@@ -90,8 +185,8 @@ VRAM only if a game rewrites that without the VDP seeing it.
 
 ### Sega CD
 
-The Genesis files, with a `warning=` line that word RAM and the graphics ASIC's state aren't
-dumped yet.
+The Genesis files, mid-frame changes included, with a `warning=` line that word RAM and the
+graphics ASIC's state aren't dumped yet.
 
 ### PC Engine
 
@@ -103,6 +198,11 @@ Every word is little-endian.
 | `palette.bin` | 1024 | the VCE's 512 colours, each a word `0000000g ggrrrbbb`: 0-255 background, 256-511 sprites |
 | `sat.bin` | 512 | the VDC's sprite attribute table, as last copied from VRAM by the SATB DMA: 64 sprites of 4 words (Y, X, pattern, attributes) |
 | `registers.bin` | 32 per row | one row per screenshot row: row `i` is VDC line `firstLine + i` ("PC Engine framing") |
+| `palette-writes.bin`, `vram-writes.bin` | 8 per write | `perLine=yes` only: the writes to the palette and VRAM ("Mid-frame changes") |
+| `line-writes.bin` | 8 per row | `perLine=yes` only: the writes each row was drawn with ("Mid-frame changes") |
+
+`sat.bin` is always as the frame ended. The VDC copies it in vertical blank, which the core runs
+before the picture, so it is also what the picture was drawn with.
 
 Each row of `registers.bin` is 16 `uint16` fields. A line outside the display has a row too, and
 the screenshot shows it blank: `FLAGS` bit 3 tells them apart.
@@ -114,20 +214,31 @@ the screenshot shows it blank: `FLAGS` bit 3 tells them apart.
 | 2-3 | `BXR`, `BYR` | the scroll registers (R07, R08) |
 | 4 | `MWR` | the memory width register (R09) |
 | 5-9 | `HSR`, `HDR`, `VPR`, `VDW`, `VCR` | the display registers (R0A-R0E) |
-| 10 | `SCROLL_X` | the X scroll the line is drawn with: `BXR` |
-| 11 | `SCROLL_Y` | the background row the line draws: `(BYR + LINE) & 0x1FF` on a displayed line, else `BYR` |
+| 10 | `SCROLL_X` | the X scroll the line is drawn with; outside the display, `BXR` |
+| 11 | `SCROLL_Y` | the background row the line draws, 0-511: `(BYR + LINE) & 0x1FF` until something writes `BYR` during the display, which restarts the count from there; outside the display, `BYR` |
 | 12 | `FLAGS` | bit 0 background on, bit 1 sprites on, bit 2 burst mode (both off), bit 3 the line is displayed |
 | 13 | `LINE` | the VDC's line counter for the line: 0 is the first displayed line, and a raster interrupt comes on line `RCR - 64`; 0 outside the display |
 | 14 | `MWR_LATCHED` | the `MWR` the line is drawn with: `MWR`, with its CG mode bit 7 |
 | 15 | `VCE_CR` | the VCE's control register: bits 0-1 dot clock (0 = 5.37, 1 = 7.16, 2 = 10.74 MHz), bit 2 263 lines, bit 7 grayscale |
 
-Every row is built from the frame-end registers, so rows differ only in `SCROLL_Y`, `LINE` and
-`FLAGS` bit 3.
+With `perLine=yes` each displayed line's row has the registers the line was drawn with. A line
+outside the display shows none, and the ones above it run while the game may still be setting up
+the frame, so their rows hold the first displayed line's registers. With `perLine=no` every row
+is built from the frame-end registers, so rows differ only in `SCROLL_Y`, `LINE` and `FLAGS`
+bit 3.
 
-ppu's Mesen 2 script writes these files too, for frames that change registers while they are
-drawn. Its rows hold what each line was drawn with, its memory is as of the first displayed
-line, `MWR_LATCHED` bit 7 is always 0, and it adds a `palette-writes.bin`. ppu's
-`tools/dump/README.md` describes those differences.
+ppu's Mesen 2 script writes `registers.bin` and `palette-writes.bin` in these layouts too, with
+its memory as of the first displayed line. ppu's `tools/dump/README.md` describes its dumps.
+They differ from these in that:
+- `MWR_LATCHED` bit 7 is always 0;
+- on rows outside the display `LINE` keeps counting instead of being 0, and `SCROLL_Y` keeps the
+  last latched value instead of `BYR`;
+- `palette-writes.bin` also has the writes that changed nothing, and misses those through a bank
+  that maps the VCE somewhere else;
+- there is no `vram-writes.bin` or `line-writes.bin`: a warning counts the VRAM bytes that changed;
+- the emulators themselves can disagree by a line: `mednafen_pce_fast` restarts the background's
+  rows at each byte written to `BYR`. In ppu's `pce-test.s` the second byte lands after line 100
+  is drawn, so lines 100 and 101 both draw row 1, and the lines below are a row behind Mesen's.
 
 ### Format version
 
@@ -141,6 +252,11 @@ change the readers (ppu's `tools/dump/`), when:
 A new system doesn't raise it, since no reader has dumps of it yet. Neither does a new
 `info.txt` key, so readers must ignore keys they don't know. A dump without the key is from before it was added
 (2026-12-12) and has version 1's formats.
+
+| Version | Change |
+|---|---|
+| 1 | every file holds the frame's end (`perLine=no`) |
+| 2 | `perLine=yes`: the memory files hold the display's start and the register rows each line's values, with the new files of "Mid-frame changes" and Genesis's `line-registers.bin`. A `perLine=no` dump has version 1's files unchanged |
 
 ## PC Engine framing
 
@@ -172,22 +288,47 @@ The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`). To
 
 1. If the core exposes new memory, define its ids once, in Rust, and document them
    ([libretro.md](libretro.md), "Private memory ids").
-2. Write `dump/<system>.py`, defining `SYSTEM`, a `System` (`dump/system.py`). It holds:
+2. If games change the system's registers or memory mid-frame, log that in the core ("Logging a
+   new core's lines" below).
+3. Write `dump/<system>.py`, defining `SYSTEM`, a `System` (`dump/system.py`). It holds:
    - the `console` name and the ids that tell the system from the others;
    - the files it writes and the `--scan` columns it fills;
    - the framing options to set, by core;
    - `read`, which returns the files, the system's own `info.txt` keys and any warnings;
    - `scan`, which returns the columns.
-3. Add its line to `SYSTEMS` in `dump/table.py`. `system_of`, the `--scan` header, the framing
+4. Add its line to `SYSTEMS` in `dump/table.py`. `system_of`, the `--scan` header, the framing
    options and the files a reused directory is cleared of all come from that table. `SYSTEMS`
    is tried in order, so a system whose core also answers another's ids goes before it, as
    Sega CD does before Genesis. Otherwise it goes last, which puts its new `--scan` columns
    last.
-4. Describe its files above, and test it against fake memory in the test core
+5. Describe its files above, and test it against fake memory in the test core
    (`gth_testcore_video`, libretro.md) or a fake source (`tests/test_dump.py`). Give it a
    blank source in that file's `FAKE_SOURCES` too: a test over every system in `SYSTEMS` fails
    until it has one. Test each rule that changes or derives a value on input made to show it,
    as the PC Engine's rows are: the pinned bytes below catch only what their frames use.
+
+### Logging a new core's lines
+
+The line log has one format for every core, so a new one adds no id, no binding and no parser:
+
+1. Copy `crates/gth-libretro-sys/include/gth_line_log.h` into the fork, unchanged. Its header
+   comment says when to call each function, and it bounds and counts everything itself. Keep the
+   log in static storage, and nothing of it in the savestate.
+2. Return the log for `GTH_MEMORY_LINE_LOG`. It has room for four memories: the palette, VRAM, a
+   scroll RAM and a sprite table. The last is for the Super Nintendo's OAM, which no core logs yet.
+3. Choose the register row: the registers as the line was drawn, with scroll and other latched
+   values resolved. Keep the core's raw values, and convert in Python, where they can be tested.
+   Document the fields in libretro.md.
+4. In `read`, call `line_log.read_log`. It returns `None` without a log: write the frame-end
+   files with `perLine=no` then. Otherwise write each memory's `start`, `writes_file` and
+   `drawn`, convert the rows, and add `LineLog.warnings` and `count_keys`.
+5. Test it three ways: the test core's fake log for the conversions; a small program made in the
+   test that writes on a known line, with the screenshot to say where it shows
+   (`tests/test_line_log_cores.py`); and real frames redrawn line by line from the dump.
+
+Change the header only in the harness, raising `GTH_LINE_LOG_VERSION` when the layout or a field's
+meaning changes, then copy it to each fork. The harness refuses a log of another version, so the
+forks' pins move with it.
 
 ## Checks
 
@@ -202,6 +343,10 @@ The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`). To
   `VCE_CR` bits kept, and `SCROLL_Y` and `LINE` in and outside the display.
 - **Sega CD (CI).** The test core doesn't fake the Mega-CD's ids, so its detection, scan
   columns and warning are checked on a fake source in Python.
+- **Line log (CI).** The test core's fake log (`gth_testcore_line_log`): `still` gives the files
+  of a core with no log byte for byte, and `split` changes registers and every memory after line
+  100, which must show in the rows, the writes and the counts from line 101. Damaged logs give
+  each warning, and one of another version is an error.
 - **Pinned bytes.** `tests/dump_digests.json` holds the SHA-256 of every file of the test
   core's dumps and scans (the screenshot's is of its pixels), so a refactor
   that changes those bytes fails. It covers only the values those frames hold: the test core's

@@ -33,7 +33,7 @@ from gtharness.dump.table import DUMP_FILES, FRAMING_OPTIONS, SCAN_COLUMNS, syst
 from gtharness.env import core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 """``info.txt``'s ``formatVersion``. Readers outside this repo (ppu) check it: raise it when a
 file or key that exists already changes its meaning, layout or size, or goes away, and when a
 system's dumps gain a file. New systems and keys don't raise it (docs/dump.md, "Format
@@ -102,7 +102,7 @@ def dump_frame(source: Source, frame: int, core: dict[str, str]) -> Dump:
         "width": str(width),
         "height": str(height),
         **memory.info,
-        "perLine": "no",
+        "perLine": "yes" if memory.per_line else "no",
     }
     return Dump({**memory.files, "screenshot.png": png(rgb)}, info, memory.warnings)
 

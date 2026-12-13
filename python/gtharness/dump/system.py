@@ -29,6 +29,8 @@ class Memory:
     files: dict[str, bytes]
     info: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    per_line: bool = False
+    """``info.txt``'s ``perLine``: whether the files come from a line log (`line_log`)."""
 
 
 @dataclass(frozen=True)
