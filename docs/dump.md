@@ -53,6 +53,11 @@ the same zlib).
 - `recording` or `rom`.
 - `coreOptions`: the options the dump set over the recording's (for `--rom`, every option it
   passed), as comma-separated `key=value` pairs, or empty.
+- `pictureOptions`: in the same form, the values the frame was drawn with of the core options that
+  change the picture from the same memory and registers, whoever set them: the sprite limit lifted
+  (`genesis_plus_gx_no_sprite_limit`, `pce_fast_nospritelimit`), borders, filters, the palette.
+  Each system lists its own (`picture_options` in its module), and ones the core doesn't have are
+  left out.
 - `frame`, `width` and `height`.
 - PC Engine only: `firstLine`, the VDC line of row 0.
 - `rows` and `rowBytes`: the size of the register rows, `registers.bin` on PC Engine and
@@ -293,7 +298,7 @@ The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`). To
 3. Write `dump/<system>.py`, defining `SYSTEM`, a `System` (`dump/system.py`). It holds:
    - the `console` name and the ids that tell the system from the others;
    - the files it writes and the `--scan` columns it fills;
-   - the framing options to set, by core;
+   - the framing options to set, by core, and the options that change the picture;
    - `read`, which returns the files, the system's own `info.txt` keys and any warnings;
    - `scan`, which returns the columns.
 4. Add its line to `SYSTEMS` in `dump/table.py`. `system_of`, the `--scan` header, the framing

@@ -137,6 +137,17 @@ SYSTEM = System(
     ),
     scan_columns=("sprites", "h40", "hscroll_mode", "window", "hint"),
     framing_options={},
+    picture_options=(
+        "genesis_plus_gx_no_sprite_limit",
+        "genesis_plus_gx_enhanced_vscroll",
+        "genesis_plus_gx_enhanced_vscroll_limit",
+        "genesis_plus_gx_render",
+        "genesis_plus_gx_overscan",
+        "genesis_plus_gx_left_border",
+        "genesis_plus_gx_blargg_ntsc_filter",
+        "genesis_plus_gx_lcd_filter",
+        "genesis_plus_gx_gun_cursor",
+    ),
     read=read,
     scan=scan,
 )

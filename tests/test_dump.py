@@ -306,6 +306,7 @@ def test_a_genesis_frame_is_written_in_the_documented_formats(
         ("pin", "unpinned"),
         ("recording", str(path)),
         ("coreOptions", "gth_testcore_initial_scanline=0"),
+        ("pictureOptions", ""),
         ("frame", str(frame)),
         ("width", str(expected.shape[1])),
         ("height", str(expected.shape[0])),
@@ -625,6 +626,19 @@ def test_genesis_registers_come_from_the_first_line_that_has_any():
 def test_a_log_this_harness_cant_read_is_an_error(patch, message):
     with pytest.raises(ConfigError, match=message):
         genesis_dump(patch)
+
+
+def test_picture_options_are_the_systems_that_the_core_has():
+    """The core's value, whether or not anything set it: a lifted sprite limit, say."""
+    options = {
+        "genesis_plus_gx_no_sprite_limit": "enabled",
+        "genesis_plus_gx_render": "single field",
+        "genesis_plus_gx_ym2413": "auto",
+    }
+    written = dump.dump_frame(FakeSource(GENESIS_MEMORY, options), 1, {})
+    assert written.info["pictureOptions"] == (
+        "genesis_plus_gx_no_sprite_limit=enabled,genesis_plus_gx_render=single field"
+    )
 
 
 PCE_LOG = fake_log(14, 249, 16, {line_log.PALETTE: 1024, line_log.VRAM: 0x10000})

@@ -28,7 +28,7 @@ import numpy.typing as npt
 
 from gtharness import _native, cores
 from gtharness._args import add_core_path, add_data_dir, add_rom_dir
-from gtharness.dump.system import Source
+from gtharness.dump.system import Source, System
 from gtharness.dump.table import DUMP_FILES, FRAMING_OPTIONS, SCAN_COLUMNS, system_of
 from gtharness.env import core_library, find_content
 from gtharness.errors import ConfigError, HarnessError
@@ -98,6 +98,7 @@ def dump_frame(source: Source, frame: int, core: dict[str, str]) -> Dump:
         "formatVersion": str(FORMAT_VERSION),
         "console": system.name,
         **core,
+        "pictureOptions": _options_text(_picture_options(source, system)),
         "frame": str(frame),
         "width": str(width),
         "height": str(height),
@@ -105,6 +106,12 @@ def dump_frame(source: Source, frame: int, core: dict[str, str]) -> Dump:
         "perLine": "yes" if memory.per_line else "no",
     }
     return Dump({**memory.files, "screenshot.png": png(rgb)}, info, memory.warnings)
+
+
+def _picture_options(source: Source, system: System) -> dict[str, str]:
+    """The values the frame was drawn with of the system's options that change its picture."""
+    values = {key: source.option(key) for key in system.picture_options}
+    return {key: value for key, value in values.items() if value is not None}
 
 
 def scan_row(source: Source, frame: int) -> dict[str, str]:
@@ -164,7 +171,7 @@ def open_replay(
 
 
 def _options_text(options: dict[str, str]) -> str:
-    """info.txt's ``coreOptions``: ``key=value`` pairs by key, comma-separated."""
+    """info.txt's ``coreOptions`` and ``pictureOptions``: ``key=value`` by key, comma-separated."""
     return ",".join(f"{key}={options[key]}" for key in sorted(options))
 
 

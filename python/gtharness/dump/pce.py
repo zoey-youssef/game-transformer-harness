@@ -182,6 +182,13 @@ SYSTEM = System(
         "mednafen_pce_fast": {"pce_fast_initial_scanline": "0", "pce_fast_last_scanline": "241"},
         "gth_testcore": {"gth_testcore_initial_scanline": "0"},
     },
+    picture_options=(
+        "pce_fast_nospritelimit",
+        "pce_fast_hoverscan",
+        "pce_fast_initial_scanline",
+        "pce_fast_last_scanline",
+        "pce_fast_palette",
+    ),
     read=read,
     scan=scan,
 )

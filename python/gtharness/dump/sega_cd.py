@@ -28,6 +28,7 @@ SYSTEM = System(
     files=genesis.SYSTEM.files,
     scan_columns=(*genesis.SYSTEM.scan_columns, "wordram_mode", "gron"),
     framing_options={},
+    picture_options=genesis.SYSTEM.picture_options,
     read=read,
     scan=scan,
 )

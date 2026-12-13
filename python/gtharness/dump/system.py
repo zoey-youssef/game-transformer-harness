@@ -50,6 +50,9 @@ class System:
     framing_options: Mapping[str, Mapping[str, str]]
     """Core options a dump sets, by core name: only ones that change the output frame and
     nothing else, since a replay sets them over the recording's own."""
+    picture_options: tuple[str, ...]
+    """The core options that change the picture a given memory and registers make, such as a
+    lifted sprite limit: ``info.txt``'s ``pictureOptions``. Ones the core lacks are left out."""
     read: Callable[[Source, int], Memory]
     """The current frame's memory, given the screenshot's height in rows."""
     scan: Callable[[Source], dict[str, str]]
