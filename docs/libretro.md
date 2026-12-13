@@ -260,6 +260,13 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   frame doesn't change. `gth_testcore_initial_scanline` (`3|0`) stands in for PCE Fast's
   `pce_fast_initial_scanline`, which `gth dump` reads to place the frame's rows; the core
   ignores it.
+- **Line log**: with fake video memory, the `gth_testcore_line_log` core option (default `off`,
+  read at load) adds a line log (above) whose end is that memory. `still`: no writes, and every
+  displayed line has the frame-end registers (PCE lines outside the display have BXR $3FF, which
+  a dump must not show). `split`: up to displayed line 100 the registers differ
+  (Genesis: register 7 is $21 and the first hscroll $50; PCE: BXR $155, BYR $AA), and writes
+  after line 100 is drawn change CRAM or palette word 5 from $FF, VSRAM word 1 from $3333 and
+  VRAM word $10 from $2222, which a write after line 50 had changed from $1111.
 - **Input**: port 0 joypad, queried per button (not with `RETRO_DEVICE_ID_JOYPAD_MASK`).
 - **Audio**: 800 silent stereo frames per `retro_run`, through the batch callback.
 - **RAM**: `RETRO_MEMORY_SYSTEM_RAM` is 256 bytes, also registered with `SET_MEMORY_MAPS` at

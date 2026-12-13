@@ -60,6 +60,9 @@ const MARKER_COLOUR: u32 = 0x00FF_00FF;
 /// Core option `gth_testcore_video`, read at load: fake video memory under our Genesis Plus
 /// GX or PCE Fast fork's memory ids (docs/libretro.md, "Private memory ids"), for `gth dump`.
 const VIDEO_KEY: &CStr = c"gth_testcore_video";
+/// Core option `gth_testcore_line_log`, read at load: a fake line log (`gth_line_log.h`) beside
+/// `gth_testcore_video`'s memory, so `gth dump` has mid-frame changes to write.
+const LINE_LOG_KEY: &CStr = c"gth_testcore_line_log";
 /// Core option `gth_testcore_initial_scanline`: stands in for PCE Fast's
 /// `pce_fast_initial_scanline`, which `gth dump` reads to place the frame's rows. The frame
 /// stays 320x240 whatever its value.
@@ -162,7 +165,117 @@ enum VideoSystem {
 /// the pointers handed to the host stay put until `retro_unload_game`.
 struct Video {
     system: VideoSystem,
+    log: LineLog,
     areas: Vec<(c_uint, Box<[u8]>)>,
+}
+
+/// `gth_testcore_line_log`: what the fake line log says the frame did.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineLog {
+    /// No log, as a core without one.
+    Off,
+    /// Every line drawn from the frame-end registers, and no writes.
+    Still,
+    /// Registers and memory that change on line [`SPLIT_LINE`].
+    Split,
+}
+
+/// The displayed line on which [`LineLog::Split`] changes everything: its writes come after the
+/// line is drawn, so they show from the next one.
+const SPLIT_LINE: usize = 100;
+/// Room for each memory's writes in the fake log.
+const LOG_CAPACITY: usize = 8;
+/// `gth_line_log.h`: the header, and the header's per-memory part.
+const LOG_HEADER_SIZE: usize = 48 + 4 * LOG_MEMORY_SIZE;
+const LOG_MEMORY_SIZE: usize = 24;
+/// `gth_log_line_info` and `gth_log_entry`.
+const LOG_LINE_SIZE: usize = 16;
+const LOG_ENTRY_SIZE: usize = 8;
+
+/// One memory of the fake log: its contents at the frame's end, and the writes that made them so,
+/// as (displayed line, word, the word's value before the write).
+struct LoggedMemory {
+    end: Vec<u16>,
+    writes: Vec<(usize, usize, u16)>,
+}
+
+/// Lays out a line log as `gth_line_log.h` (gth-libretro-sys) defines it. `rows` holds the
+/// register row of each line that has one, and whether it was drawn; `first_displayed` is the row
+/// of displayed line 0; `memories` goes by `GTH_LOG_*`, with empty ones the system doesn't have.
+fn line_log(
+    first_line: usize,
+    first_displayed: usize,
+    rows: &[Option<Vec<u16>>],
+    memories: &[LoggedMemory; 4],
+) -> Vec<u8> {
+    let fields = rows.iter().flatten().next().map_or(0, Vec::len);
+    let registers = LOG_HEADER_SIZE;
+    let lines = registers + rows.len() * fields * 2;
+    let mut log = vec![0; lines + rows.len() * LOG_LINE_SIZE];
+    for (r, row) in rows.iter().enumerate() {
+        let Some(row) = row else { continue };
+        for (f, &value) in row.iter().enumerate() {
+            put_word(&mut log[registers..], r * fields + f, value);
+        }
+        let info = &mut log[lines + r * LOG_LINE_SIZE..];
+        for (m, memory) in memories.iter().enumerate() {
+            let before = |&&(line, ..): &&(usize, usize, u16)| first_displayed + line < r;
+            put_word(info, m, memory.writes.iter().filter(before).count() as u16);
+        }
+        put_word(info, 4, 1); // GTH_LOG_LINE_DRAWN
+    }
+    for (m, memory) in memories.iter().enumerate() {
+        if memory.end.is_empty() {
+            continue;
+        }
+        let copy = log.len();
+        let entries = copy + memory.end.len() * 2;
+        log.resize(entries + LOG_CAPACITY * LOG_ENTRY_SIZE, 0);
+        let mut words = memory.end.clone();
+        // Undo the writes from the last, so each one's value is what the next one found.
+        for (i, &(line, index, before)) in memory.writes.iter().enumerate().rev() {
+            let entry = &mut log[entries + i * LOG_ENTRY_SIZE..];
+            put_word(entry, 0, (first_line + first_displayed + line) as u16);
+            put_word(entry, 1, 8 + i as u16);
+            put_word(entry, 2, index as u16);
+            put_word(entry, 3, words[index]);
+            words[index] = before;
+        }
+        for (w, &value) in words.iter().enumerate() {
+            put_word(&mut log[copy..], w, value);
+        }
+        let count = memory.writes.len();
+        let sizes = [memory.end.len() * 2, copy, entries, LOG_CAPACITY, count, 0];
+        for (i, value) in sizes.into_iter().enumerate() {
+            put_u32(&mut log[48 + m * LOG_MEMORY_SIZE..], i, value as u32);
+        }
+    }
+    let header = [
+        GTH_LINE_LOG_MAGIC,
+        GTH_LINE_LOG_VERSION,
+        log.len() as u32,
+        1, // started
+        first_line as u32,
+        rows.len() as u32,
+        fields as u32 * 2,
+        registers as u32,
+        lines as u32,
+    ];
+    for (i, value) in header.into_iter().enumerate() {
+        put_u32(&mut log, i, value);
+    }
+    log
+}
+
+/// Writes host-order u32 `value` at u32 `index` of `area`.
+fn put_u32(area: &mut [u8], index: usize, value: u32) {
+    area[4 * index..4 * index + 4].copy_from_slice(&value.to_ne_bytes());
+}
+
+/// `area`'s host-order u16 words.
+fn words(area: &[u8]) -> Vec<u16> {
+    let (pairs, _) = area.as_chunks::<2>();
+    pairs.iter().map(|&pair| u16::from_ne_bytes(pair)).collect()
 }
 
 /// Writes host-order u16 `value` at word `index` of `area`.
@@ -171,7 +284,7 @@ fn put_word(area: &mut [u8], index: usize, value: u16) {
 }
 
 impl Video {
-    fn new(system: VideoSystem) -> Option<Self> {
+    fn new(system: VideoSystem, log: LineLog) -> Option<Self> {
         let sizes: &[(c_uint, usize)] = match system {
             VideoSystem::Off => return None,
             VideoSystem::Genesis => &[
@@ -191,7 +304,78 @@ impl Video {
             .iter()
             .map(|&(id, size)| (id, vec![0; size].into_boxed_slice()))
             .collect();
-        Some(Video { system, areas })
+        let mut video = Video { system, log, areas };
+        if log != LineLog::Off {
+            // Its size doesn't depend on the frame, so `fill` writes over it in place.
+            let data = video.line_log().into_boxed_slice();
+            video.areas.push((GTH_MEMORY_LINE_LOG, data));
+        }
+        Some(video)
+    }
+
+    /// The fake line log of the areas as they are: they hold the frame's end.
+    fn line_log(&mut self) -> Vec<u8> {
+        let split = self.log == LineLog::Split;
+        let system = self.system;
+        let mut logged = |id, writes: &[(usize, usize, u16)]| LoggedMemory {
+            end: words(self.area(id)),
+            writes: if split { writes.to_vec() } else { Vec::new() },
+        };
+        let none = || LoggedMemory {
+            end: Vec::new(),
+            writes: Vec::new(),
+        };
+        // VRAM word $10 changes twice, so the order of the writes shows.
+        let vram = [(SPLIT_LINE - 50, 0x10, 0x1111), (SPLIT_LINE, 0x10, 0x2222)];
+        let vram = logged(RETRO_MEMORY_VIDEO_RAM, &vram);
+        match system {
+            VideoSystem::Off => Vec::new(),
+            VideoSystem::Genesis => {
+                let cram = logged(GTH_MEMORY_GENESIS_CRAM, &[(SPLIT_LINE, 5, 0x0FF)]);
+                let vsram = logged(GTH_MEMORY_GENESIS_VSRAM, &[(SPLIT_LINE, 1, 0x3333)]);
+                let reg = self.area(GTH_MEMORY_GENESIS_REG)[..24].to_vec();
+                let row = |line: usize| {
+                    let mut row = vec![0; 32];
+                    for (field, &value) in row.iter_mut().zip(&reg) {
+                        *field = u16::from(value);
+                    }
+                    row[24..28].copy_from_slice(&[1, 2, 3, 4]); // the scrolls
+                    if split && line <= SPLIT_LINE {
+                        row[7] = 0x21; // the backdrop
+                        row[24] = 0x50;
+                    }
+                    row
+                };
+                // 224 displayed lines, in a log with room for 240.
+                let rows: Vec<_> = (0..240).map(|r| (r < 224).then(|| row(r))).collect();
+                line_log(0, 0, &rows, &[cram, vram, vsram, none()])
+            }
+            VideoSystem::Pce => {
+                let palette = logged(GTH_MEMORY_PCE_PALETTE, &[(SPLIT_LINE, 5, 0x0FF)]);
+                let vdc = words(self.area(GTH_MEMORY_PCE_REGISTERS));
+                let row = |r: usize| {
+                    // Row 0 is VDC line 14, and the display is lines 17 to 256.
+                    let line = r.checked_sub(3).filter(|&line| line < 240);
+                    let mut row = vec![0; 16];
+                    row[..5].copy_from_slice(&vdc[0x05..0x0A]);
+                    row[5..10].copy_from_slice(&vdc[0x0A..0x0F]);
+                    if split && line.is_some_and(|line| line <= SPLIT_LINE) {
+                        row[2] = 0x155; // BXR
+                        row[3] = 0x0AA; // BYR
+                    }
+                    if line.is_none() {
+                        row[2] = 0x3FF; // the last frame's, say: a blank line doesn't show it
+                    }
+                    row[10] = row[2];
+                    row[11] = row[3] + line.unwrap_or(0) as u16; // not wrapped, as the VDC's
+                    row[12] = if line.is_some() { 8 } else { 0 };
+                    row[13] = line.unwrap_or(0) as u16;
+                    row
+                };
+                let rows: Vec<_> = (0..249).map(|r| Some(row(r))).collect();
+                line_log(14, 3, &rows, &[palette, vram, none(), none()])
+            }
+        }
     }
 
     fn area(&mut self, id: c_uint) -> &mut [u8] {
@@ -302,6 +486,10 @@ impl Video {
                 registers[0x2A] = 0x00;
             }
         }
+        if self.log != LineLog::Off {
+            let log = self.line_log();
+            self.area(GTH_MEMORY_LINE_LOG).copy_from_slice(&log);
+        }
     }
 }
 
@@ -322,7 +510,7 @@ impl Game {
             sprites: Box::new([0; SPRITES_SIZE]),
             drawn: Box::new([0; SPRITES_SIZE]),
             owner: vec![OWNER_BACKDROP; WIDTH * HEIGHT].into_boxed_slice(),
-            video: Video::new(options.video),
+            video: Video::new(options.video, options.line_log),
             pixels: vec![0; WIDTH * HEIGHT],
         };
         game.reset();
@@ -520,6 +708,7 @@ struct Options {
     lag: bool,
     sprites: SpriteList,
     video: VideoSystem,
+    line_log: LineLog,
 }
 
 /// `gth_testcore_sprites`: no sprite list, or which list the area interface exposes.
@@ -568,6 +757,11 @@ fn read_options() -> Options {
         Some(b"after") => SpriteList::Drawn,
         _ => SpriteList::Off,
     };
+    let line_log = match read_option(LINE_LOG_KEY) {
+        Some(b"still") => LineLog::Still,
+        Some(b"split") => LineLog::Split,
+        _ => LineLog::Off,
+    };
     let video = match read_option(VIDEO_KEY) {
         Some(b"genesis") => VideoSystem::Genesis,
         Some(b"pce") => VideoSystem::Pce,
@@ -579,6 +773,7 @@ fn read_options() -> Options {
         lag,
         sprites,
         video,
+        line_log,
     }
 }
 
@@ -614,6 +809,12 @@ pub unsafe extern "C" fn retro_set_environment(callback: retro_environment_t) {
         retro_variable {
             key: VIDEO_KEY.as_ptr(),
             value: c"Fake video memory under a fork's memory ids; off|genesis|pce".as_ptr(),
+        },
+        retro_variable {
+            key: LINE_LOG_KEY.as_ptr(),
+            value: c"With fake video memory, a line log of a frame that changes nothing while it \
+                     is drawn (still) or changes on one line (split); off|still|split"
+                .as_ptr(),
         },
         retro_variable {
             key: INITIAL_SCANLINE_KEY.as_ptr(),
