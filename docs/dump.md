@@ -361,16 +361,24 @@ forks' pins move with it.
   directory of the user's recordings (`<game>/<name>.gthrec`, as `gth receive`'s `verified/`);
   it skips without them, as on CI, and after a core bump, since a recording replays only on the
   build it was made with.
+- **Lines on real cores (skip without them).** `tests/test_line_log_cores.py` makes a small
+  program for each console that changes colours, scrolls and VRAM on lines 60 and 100. The log
+  must place each write on its line, and the rows must change where the screenshot does. The
+  Genesis one also runs as a Mega-CD boot ROM, which needs no BIOS or disc, since the core runs
+  Sega CD frames in a loop of its own; no real Sega CD game has been dumped with the log. Three
+  more check the sprites of line 0 and of a display turned back on, and a Master System mode.
+- **The log's C header (CI).** `tests/test_line_log_header.py` compiles and runs
+  `gth_line_log_test.c`: a full log, rows out of range, a reset, the layout.
 - **Real cores (skip without them).** These run with the user's ROMs and, for the two ppu
   checks, with ppu's checkout in `GTH_PPU_DIR`:
   - Gunhed: a recording made with its default framing (240 rows) dumps 242 rows from line
     14, and the whole recording replays with the dump's options without a desync.
-  - ppu's `tools/dump/test/pce-test.s`, assembled with cc65's `ca65` and `ld65`. Only the
-    patterns that hold at the frame's end are checked: VRAM `$7000`-`$7002`, colour 100, SAT
-    sprite 0, the fixed registers, 224 displayed rows from row 14, and the frame-end
-    `BXR = c + 12`, `BYR = 0`. The per-line, palette-write and warning checks in check.py's
-    `pce` mode are Mesen-specific and are left out.
-  - Byte for byte against ppu's `gpgx-dump.sh` on all five Genesis files. The test records 20
+  - ppu's `tools/dump/test/pce-test.s`, assembled with cc65's `ca65` and `ld65`,
+    against the values its check.py expects of Mesen's dump: the memory at the display's start,
+    the writes of the raster handler, and the scroll split on line 100, where the screenshot
+    confirms the one row by which this core falls behind Mesen ("PC Engine").
+  - Byte for byte against ppu's `gpgx-dump.sh`, which dumps the frame's end: the screenshot, each
+    Genesis memory with its writes applied, and the last line's registers. The test records 20
     frames of `games/lightening-force` from a state saved raw (`retro_serialize`) from our
     fork. It then runs `gpgx-dump.sh` from that state, which builds ppu's upstream core the
     first time. The entry is a content-only stub. Move the check to TF3 or Truxton once one is

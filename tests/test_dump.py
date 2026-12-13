@@ -886,9 +886,9 @@ def ppu_dir() -> Path:
     return Path(value)
 
 
-def test_pce_test_rom_patterns_hold_at_the_frames_end(core, tmp_path: Path):
-    """ppu's tools/dump/test/pce-test.s, checked on what its check.py `pce` mode checks that
-    holds at the frame's end (docs/dump.md, "Checks")."""
+def test_pce_test_rom_splits_where_ppus_check_expects(core, tmp_path: Path):
+    """ppu's tools/dump/test/pce-test.s, against the values its check.py's `pce` mode
+    expects of Mesen's dump (docs/dump.md, "Checks")."""
     test = ppu_dir() / "tools" / "dump" / "test"
     if not shutil.which("ca65") or not shutil.which("ld65"):
         pytest.skip("no ca65/ld65 (cc65) to assemble pce-test.s")
@@ -907,10 +907,21 @@ def test_pce_test_rom_patterns_hold_at_the_frames_end(core, tmp_path: Path):
     c = vram[0xE000]
     assert c >= 3, "the frame counter is running"
     assert vram[0xE000:0xE002] == bytes([c, c])
-    assert vram[0xE002:0xE004] in (bytes([c, c]), bytes([(c - 1) & 0xFF] * 2))
+    # The raster handler writes this frame's counter here, after the display started.
+    assert vram[0xE002:0xE004] == bytes([(c - 1) & 0xFF] * 2)
+    vram_writes = np.frombuffer((out / "vram-writes.bin").read_bytes(), dtype="<u2").reshape(-1, 4)
+    assert vram_writes[:, 2:].tolist() == [[0x7001, c << 8 | c]]
     assert vram[0xE004:0xE006] == bytes([c, c])
     assert palette[200:202] == bytes([c, 0])
     assert any(sat[0:8])
+    # The raster handler sets colour 3 a byte at a time on displayed line 100 (VDC line 128),
+    # and puts 7 back through another bank, which Mesen's log misses and the core's doesn't.
+    writes = np.frombuffer((out / "palette-writes.bin").read_bytes(), dtype="<u2").reshape(-1, 4)
+    assert palette[6:8] == bytes([7, 0])
+    assert writes[:, [0, 2, 3]].tolist() == [
+        [128, 3, c], [128, 3, 0x100 | c], [128, 3, 0x107], [128, 3, 7],
+    ]  # fmt: skip
+    assert (info["paletteWrites"], info["vramWrites"], info["perLine"]) == ("4", "1", "yes")
     rows = pce_rows(out)
     assert rows.shape == (242, 16)
     fixed = {0: 0x10DF, 1: 164, 4: 0xD9, 5: 0x0202, 6: 0x031F, 7: 0x1A02, 8: 0xDF, 9: 0x03,
@@ -920,16 +931,24 @@ def test_pce_test_rom_patterns_hold_at_the_frames_end(core, tmp_path: Path):
     on = np.nonzero(rows[:, 12] & 8)[0]
     assert (on[0], len(on)) == (14, 224)
     assert (rows[on, 12] == 0x0B).all()
-    # The frame's end is after the raster handler: BXR = c + 12 and BYR = 0.
-    assert (rows[:, 2] == c + 12).all() and (rows[:, 3] == 0).all()
-    assert np.array_equal(rows[on, 13], np.arange(224))
-    assert np.array_equal(rows[on, 11], np.arange(224))
+    # The raster handler's BXR = c + 12 and BYR = 0 reach line 100, which draws background row 1
+    # as in Mesen. This core restarts the rows at each byte written to BYR, and the second lands
+    # after line 100 is drawn: line 101 draws row 1 again, and the rest are a row behind Mesen's.
+    line = np.arange(224)
+    assert np.array_equal(rows[on, 13], line)
+    assert np.array_equal(rows[on, 10], np.where(line >= 100, c + 12, c))
+    assert np.array_equal(rows[on, 11], np.where(line >= 100, np.maximum(line - 100, 1), line + c))
+    # The picture says so too: the background is 8-pixel checks, so it changes colour where
+    # SCROLL_Y enters another row of tiles (column 200, above the sprites).
+    column = decode_png((out / "screenshot.png").read_bytes())[on, 200]
+    changes = np.flatnonzero((column[1:148] != column[:147]).any(axis=1)) + 1
+    assert [y for y in changes.tolist() if y > 100] == [108, 116, 124, 132, 140]
 
 
 def test_a_genesis_frame_equals_gpgx_dump_byte_for_byte(rom, core, tmp_path: Path):
-    """A lightening-force recording's frames against ppu's gpgx-dump.sh run from the
-    recording's start state, saved raw from our fork (docs/dump.md, "Checks"). The first run
-    builds ppu's upstream core, which takes minutes."""
+    """A lightening-force recording's frames against ppu's gpgx-dump.sh, which dumps the
+    frame's end, run from the recording's start state, saved raw from our fork (docs/dump.md,
+    "Checks"). The first run builds ppu's upstream core, which takes minutes."""
     script = ppu_dir() / "tools" / "dump" / "gpgx-frame" / "gpgx-dump.sh"
     content, library = rom("lightening-force"), core("lightening-force")
     data = library.parent.parent
@@ -955,5 +974,15 @@ def test_a_genesis_frame_equals_gpgx_dump_byte_for_byte(rom, core, tmp_path: Pat
         dump.dump_replay(recording, frame, ours, data, rom_dir=content.parent,
                          core_path=library)  # fmt: skip
         subprocess.run([script, content, state, str(frame), theirs], check=True)
-        for name in ("vram.bin", "cram.bin", "vsram.bin", "registers.bin", "screenshot.png"):
-            assert (ours / name).read_bytes() == (theirs / name).read_bytes(), (frame, name)
+        assert (ours / "screenshot.png").read_bytes() == (theirs / "screenshot.png").read_bytes()
+        # ppu's are the frame's end: ours with the writes since the display started.
+        writes = {"vram": "vram-writes", "cram": "palette-writes", "vsram": "vsram-writes"}
+        for name, log in writes.items():
+            words = np.frombuffer((ours / f"{name}.bin").read_bytes(), dtype=">u2").copy()
+            rows = np.frombuffer((ours / f"{log}.bin").read_bytes(), dtype="<u2").reshape(-1, 4)
+            for _, _, index, value in rows.tolist():
+                words[index] = value
+            assert words.tobytes() == (theirs / f"{name}.bin").read_bytes(), (frame, name)
+        last = (ours / "line-registers.bin").read_bytes()[-64:]
+        registers = np.frombuffer(last, dtype="<u2")[:24].astype(np.uint8).tobytes()
+        assert registers == (theirs / "registers.bin").read_bytes(), frame

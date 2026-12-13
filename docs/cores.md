@@ -17,9 +17,9 @@ history brings in commits whose tree isn't the libretro port (FBNeo's `301a167` 
 
 | Core | Games | Repository | Commit | Date | Subject |
 |---|---|---|---|---|---|
-| `mednafen_pce_fast` | Gunhed | zoey-youssef/beetle-pce-fast-libretro (`gth`) | `2696b350c9bcb04a8cfd0297d4dd10b99e3edaec` | 2026-11-29 | libretro: expose VDC and VCE video state as read-only memory ids |
+| `mednafen_pce_fast` | Gunhed | zoey-youssef/beetle-pce-fast-libretro (`gth`) | `58047cfc79f65699b36f7a9042ecf982301c01a0` | 2026-12-13 | libretro: log what each line of a frame was drawn with |
 | `fceumm` | Zanac | libretro/libretro-fceumm | `e0f3086a8104f8fbbe49a2615b10401504a9533f` | 2026-11-02 | libretro: send path checks through the frontend VFS (#660) |
-| `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `b2b490f0746424071bc6394e8c316c9a71dbd32d` | 2026-11-29 | libretro: expose VDP and Mega-CD video state as read-only memory ids |
+| `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `2a881996c52d8ed52f6435c69901764cf195c526` | 2026-12-13 | libretro: log what each line of a frame was drawn with |
 | `ale` | Atari 2600 games ALE supports | zoey-youssef/Arcade-Learning-Environment (`ale-core`) | `ef6d7ffe2159cd2e3a7d28891961ec17a12730d4` | 2026-11-27 | Build and test the libretro core in CI on Linux, macOS and Windows |
 | `fbneo` | Battle Garegga, Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `59f86201af09f3dba8e189e11bbfb80e59af2201` | 2026-11-28 | psikyo: record which sprite or layer drew each pixel in an owner plane |
 
@@ -44,8 +44,8 @@ Genesis Plus GX's and PCE Fast's pins are the heads of branch `gth` of our forks
 `b9c2316441978d4015ba30e9a95d9b0e6f8ee981` (2026-11-09, "libretro: define ALIGN_LONG for
 32-bit ARM unix builds (#415)") and `2de1ce1c3f237b161c126c54ba407990bb86d1e9` (2026-10-30,
 "Fetch translations & Recreate libretro_core_options_intl.h"), the upstream pins before the
-forks, each with one commit that exposes the core's video state as memory ids (Forks,
-below).
+forks, each with two commits: one that exposes the core's video state as memory ids and one
+that logs what each line of a frame was drawn with (Forks, below).
 
 ALE's pin is the head of branch `ale-core` of our fork: ALE's release `v0.12.1`
 (`8a8fafb1`, 2026-08-16) rather than the rule above, since ale-py (the Python package the
@@ -203,6 +203,20 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   replayer checks `library_version` (docs/recording-format.md): re-record them, as the
   emulation is the same. `libretro/libretro.c` in Genesis Plus GX has CRLF line endings (as
   FBNeo's files, above).
+- Genesis Plus GX's `2a88199` and PCE Fast's `58047cf` add the line log `gth dump` reads
+  mid-frame changes from (docs/libretro.md, "The line log"): each line's registers and the
+  writes to video memory during the display. `gth_line_log.h` in each is an unchanged copy of
+  the harness's. The log only watches, so it changes no emulation or savestate: against the
+  builds at `b2b490f` and `2696b35`, Gunhed, Lightening Force, Thunder Force III and Truxton
+  give the same frames, RAM and VRAM for 3000 frames of random input (and so does a generated
+  Mega-CD boot image for 600; no Sega CD game was run), states of the same size,
+  and the same 1500 frames after either build loads the other's state in a fresh process. Speed
+  is within 2%.
+- Recordings made on those two older builds don't replay on these, since the replayer checks
+  `library_version`: every Genesis and PC Engine recording from before this pin needs the old
+  one. To replay one, check out the harness at a commit whose `cores.lock` pins
+  the `[core.lock]` commit in its `meta.toml`, and `gth cores fetch` into another data
+  directory. `gth dump` from it is `perLine=no`.
 - ALE's fork (`zoey-youssef/Arcade-Learning-Environment`, branch `ale-core`) adds the libretro
   core ALE doesn't have (`libretro/ale_libretro.cpp`; its README describes the core): one
   frame of ALE's `act()` per `retro_run`, the RetroPad's d-pad and B mapped to ALE's 18
