@@ -55,3 +55,10 @@ library_version = "v1.31.0.0 58047cf"
 aarch64-apple-darwin = "d3431383d02c868ed2af5751a0b861f6c81bc6c45556199595390741110a0a6e"
 x86_64-pc-windows-msvc = "3a81aec8855aaa477e54256d6bd0afbb7eb74b907cf8eb275e58590eb3e34400"
 x86_64-unknown-linux-gnu = "552291fed4288382f99361aa2a81fdf94a75ed3f133392bb3a38ec3e137c8c5a"
+
+[cores.snes9x]
+repo = "https://github.com/zoey-youssef/snes9x"
+commit = "a41e315ef140ca14ac5f1708c41fa054e9553902"
+library_version = "1.63 a41e315"
+
+[cores.snes9x.artifacts]

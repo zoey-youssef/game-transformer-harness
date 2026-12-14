@@ -26,6 +26,7 @@ object Licences {
         "fbneo" to Licence("FBNeo licence (non-commercial)", "fbneo.txt"),
         "genesis_plus_gx" to
             Licence("Genesis Plus GX licence (non-commercial)", "genesis_plus_gx.txt"),
+        "snes9x" to Licence("Snes9x licence (non-commercial)", "snes9x.txt"),
     )
 
     /**

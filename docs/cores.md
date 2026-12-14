@@ -22,6 +22,7 @@ history brings in commits whose tree isn't the libretro port (FBNeo's `301a167` 
 | `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `2a881996c52d8ed52f6435c69901764cf195c526` | 2026-12-13 | libretro: log what each line of a frame was drawn with |
 | `ale` | Atari 2600 games ALE supports | zoey-youssef/Arcade-Learning-Environment (`ale-core`) | `ef6d7ffe2159cd2e3a7d28891961ec17a12730d4` | 2026-11-27 | Build and test the libretro core in CI on Linux, macOS and Windows |
 | `fbneo` | Battle Garegga, Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `59f86201af09f3dba8e189e11bbfb80e59af2201` | 2026-11-28 | psikyo: record which sprite or layer drew each pixel in an owner plane |
+| `snes9x` | Super Nintendo games (none in `games/` yet) | zoey-youssef/snes9x (`gth`) | `a41e315ef140ca14ac5f1708c41fa054e9553902` | 2026-12-14 | libretro: don't look for a BS-X header past the end of the ROM |
 
 FBNeo's pin is the head of branch `gth` of our fork: libretro/FBNeo's
 `a836e52198aa5ce1f54be7b050e44872a1223797` (2026-11-10, "(libretro) update files", picked by
@@ -46,6 +47,13 @@ Genesis Plus GX's and PCE Fast's pins are the heads of branch `gth` of our forks
 "Fetch translations & Recreate libretro_core_options_intl.h"), the upstream pins before the
 forks, each with two commits: one that exposes the core's video state as memory ids and one
 that logs what each line of a frame was drawn with (Forks, below).
+
+Snes9x's pin is the head of branch `gth` of our fork: snes9xgit/snes9x's
+`1bcc369e89f08243e0a462882fb1f3e42e51de3a` (2026-09-24, "GSU: Use FX_CYC Everwhere to Improve
+Searchability (#1103)", picked by the rule above) and seven commits. Four fix savestates and
+pictures that weren't reproducible, one exposes the core's video state, one logs what each
+line was drawn with and one fixes a crash when loading a small ROM (Forks, below). The libretro
+port is in the emulator's own repository (`libretro/`).
 
 ALE's pin is the head of branch `ale-core` of our fork: ALE's release `v0.12.1`
 (`8a8fafb1`, 2026-08-16) rather than the rule above, since ale-py (the Python package the
@@ -217,6 +225,28 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   one. To replay one, check out the harness at a commit whose `cores.lock` pins
   the `[core.lock]` commit in its `meta.toml`, and `gth cores fetch` into another data
   directory. `gth dump` from it is `perLine=no`.
+- Snes9x's fork fixes four things that kept a recording or a savestate from repeating a run:
+  - `c22e0b9` saves the sprite overflow flags (`$213E` bits 6 and 7), which a program can read
+    after a load. The state is one byte longer, its format version goes from 12 to 13, and
+    states of older formats still load. Upstream's core refuses one of format 13.
+  - `1e8130d` wraps the second half of a high-resolution tile within VRAM. Upstream reads past the
+    array, into pointers, so the picture differed in every process.
+  - `0f85566` takes those flags from the lines just drawn, not from where the draw before ended.
+  - `874edb7` doesn't cache tile `$3FF`'s high-resolution pair, whose second half is tile 0:
+    upstream kept showing an old tile 0, until a load emptied the cache.
+- Snes9x's `a41e315` fixes loading a ROM smaller than 64 KiB. Upstream looks for a Satellaview
+  header at `$FFC0` of any ROM, which for a 32 KiB one is 32 KiB past its end: a crash if nothing is
+  mapped there, which on Windows was often.
+- Snes9x's `4f15671` exposes a frame's video state (VRAM, and CGRAM, OAM and a register row as
+  private ids) and `bd358e5` adds the line log, both as in the two forks above: they only watch.
+  Against a build of the upstream commit, three free images (two made for this, and ppu's `snes-test.s`) give the same RAM and VRAM for 1200
+  frames, and the same picture in all but one frame, which upstream drew from outside VRAM. A
+  state saved by the upstream build loads in the fork's and continues the same for 600 frames.
+  Speed is within 2%. No commercial game has been run on it yet.
+- Random input on a generated image that uses most of the PPU replays exactly for 36,000 frames in a fresh process, and
+  144 savestates at random frames (12 input sequences of 6000 frames) each continue their run
+  exactly. One limit is left: an interlaced picture's other field isn't in the state, so in an
+  interlaced mode the picture just after a load can lack it. The emulation isn't affected.
 - ALE's fork (`zoey-youssef/Arcade-Learning-Environment`, branch `ale-core`) adds the libretro
   core ALE doesn't have (`libretro/ale_libretro.cpp`; its README describes the core): one
   frame of ALE's `act()` per `retro_run`, the RetroPad's d-pad and B mapped to ALE's 18
@@ -238,6 +268,8 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
 - License: ALE is GPL-2.0, and so is its core. The harness (MIT) never links it: like every
   core, it is a separate library loaded at runtime with `dlopen` (`LoadLibrary`), built and
   published as its own binary, and the harness talks to it only through the libretro C API.
+- Snes9x's licence allows non-commercial use only, as FBNeo's and Genesis Plus GX's do
+  (docs/android.md, "Cores and licences"). Its NTSC filter, which the core links, is LGPL.
 - To try a fork commit before pushing it, pass the build script the local clone's absolute
   path as the repository (Builds, above; a relative one would resolve in the build's clone).
 
@@ -248,7 +280,7 @@ comes with J8-H5), so SMS needs no core of its own. `tests/test_sms_load.py` che
 build `cores.lock` pins (checked on macOS arm64) with a 32 KiB image the test writes itself (a Z80
 program of ours, MIT like the rest of the repo, that steps the background colour once a frame, so the repository
 holds no ROM and the test downloads none). It needs `data/cores/` from `gth cores fetch data`
-and skips without it or when it isn't the pinned build; CI fetches no cores.
+and skips without it or when it isn't the pinned build; CI doesn't run it.
 
 - `sms` is in the core's `valid_extensions`. An image with a `TMR SEGA` header loads from the
   path with no BIOS in the system directory (the core only mentions the optional `bios_*.sms`

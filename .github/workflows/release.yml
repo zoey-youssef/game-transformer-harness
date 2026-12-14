@@ -277,10 +277,11 @@ jobs:
   # What each bundled core's licence asks of a redistribution, beside the APK's own notices
   # (docs/android.md, "Cores and licences"): every core's complete source at the commit
   # cores.lock pins (GPL-2.0 §3(a) for ALE, fceumm and mednafen_pce_fast; FBNeo's "make public
-  # any changes"; Genesis Plus GX's "complete source" for a modified build), this repo's at
-  # the tag (the build scripts: scripts/build-core.sh builds each core unpatched at its pin),
-  # each licence's text, and no ROM, no donation or sponsor link. Runs beside `apk`, and in
-  # dry runs too, so a pin bump that breaks any of it fails before a tag.
+  # any changes"; Genesis Plus GX's "complete source" for a modified build; the LGPL's, for
+  # Snes9x's NTSC filter), this repo's at the tag (the build scripts: scripts/build-core.sh
+  # builds each core unpatched at its pin), each licence's text, and no ROM, no donation or
+  # sponsor link. Runs beside `apk`, and in dry runs too, so a pin bump that breaks any of it
+  # fails before a tag.
   sources:
     needs: plan
     if: needs.plan.outputs.mode != 'skip'
@@ -311,6 +312,7 @@ jobs:
           fceumm	GPL-2.0	GPL-2.0.txt	https://github.com/libretro/libretro-fceumm	Copying	verbatim	https://github.com/libretro/libretro-fceumm
           genesis_plus_gx	Genesis Plus GX licence (non-commercial)	genesis_plus_gx.txt	https://github.com/zoey-youssef/Genesis-Plus-GX	LICENSE.txt	verbatim	https://github.com/ekeeke/Genesis-Plus-GX (libretro port: https://github.com/libretro/Genesis-Plus-GX)
           mednafen_pce_fast	GPL-2.0	GPL-2.0.txt	https://github.com/zoey-youssef/beetle-pce-fast-libretro	COPYING	verbatim	https://github.com/libretro/beetle-pce-fast-libretro
+          snes9x	Snes9x licence (non-commercial)	snes9x.txt	https://github.com/zoey-youssef/snes9x	LICENSE	verbatim	https://github.com/snes9xgit/snes9x
           EOF
           # The cores the APK bundles: those cores.lock pins a phone build of.
           python3 - > "$RUNNER_TEMP/pins.tsv" <<'EOF'
@@ -346,6 +348,9 @@ jobs:
           # A source tree's binaries that only look like a ROM ($ROMS), by name, after checking
           # what they are.
           allowed='^(ale-[0-9a-f]{12}/tests/resources/random\.bin|fbneo-[0-9a-f]{12}/src/dep/mingw/dxsdk\.7z)$'
+          # Submodules that only Snes9x's desktop programs use (Vulkan, sound, Windows). The core
+          # is built from a clone without them (scripts/build-core.sh), so its source is whole.
+          unused='^snes9x (external/(SPIRV-Cross|cubeb|glslang|vulkan-headers)|win32/(libpng|zlib)/src)$'
           : > "$out/cores.tsv"
           while IFS=$'\t' read -r name repo commit; do
             IFS=$'\t' read -r _ licence notice want_repo licence_file match upstream \
@@ -361,7 +366,8 @@ jobs:
             [ "$(git -C "$src" rev-parse 'FETCH_HEAD^{commit}')" = "$commit" ] ||
               fail "$name: $repo gave a commit other than $commit"
             # git archive leaves submodules out, so a tree with one wouldn't be the whole source.
-            if git -C "$src" ls-tree -r FETCH_HEAD | awk '$2 == "commit"' | grep .; then
+            if git -C "$src" ls-tree -r FETCH_HEAD | awk -v n="$name" '$2 == "commit" { print n, $4 }' |
+                grep -vE "$unused"; then
               fail "$name: $commit has submodules, which its source archive would miss"
             fi
             git -C "$src" archive --format=tar.gz --prefix="$name-$short/" -o "$out/$archive" FETCH_HEAD

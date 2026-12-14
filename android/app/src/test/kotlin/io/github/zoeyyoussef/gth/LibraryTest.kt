@@ -69,6 +69,7 @@ class LibraryTest {
                 game("atari-pong", core = "ale"),
                 game("ket", core = "fbneo"),
                 game("truxton-md", core = "genesis_plus_gx"),
+                game("a-snes-game", core = "snes9x"),
             ),
             debuggable = false,
         )
@@ -80,6 +81,7 @@ class LibraryTest {
                 // Ready before missing, as in the flat list.
                 "NES" to listOf("zanac", "gradius-nes"),
                 "PC Engine" to listOf("gunhed"),
+                "Super Nintendo" to listOf("a-snes-game"),
             ),
             Library.categories(shown).map { it.name to it.games.map { game -> game.id } },
         )
@@ -88,11 +90,11 @@ class LibraryTest {
     @Test
     fun listsAnUnknownCoreUnderItsNameAndABrokenConfigUnderOther() {
         val games = listOf(
-            game("new", core = "snes9x"),
+            game("new", core = "new_core"),
             game("broken", core = "", error = "broken: bad config"),
         )
         assertEquals(
-            listOf(Library.OTHER to listOf("broken"), "snes9x" to listOf("new")),
+            listOf(Library.OTHER to listOf("broken"), "new_core" to listOf("new")),
             Library.categories(games).map { it.name to it.games.map { game -> game.id } },
         )
     }

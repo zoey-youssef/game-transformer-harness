@@ -35,6 +35,7 @@ case $name in
   fceumm) dir=. makefile=Makefile.libretro ;;
   genesis_plus_gx) dir=. makefile=Makefile.libretro ;;
   fbneo) dir=src/burner/libretro makefile=Makefile ;;
+  snes9x) dir=libretro makefile=Makefile ;;
   *) echo "no build recipe for core $name: add one here (docs/cores.md)" >&2; exit 2 ;;
 esac
 

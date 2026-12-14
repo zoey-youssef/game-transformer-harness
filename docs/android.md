@@ -461,16 +461,16 @@ extracts them, and `Storage.linkCores` links them to where the Rust side looks
 (`data/cores/`). The test core (`-Pgth.testCore=true`) is built from this repo and is not in
 `cores.lock`; a recording made with it is unpinned (`core_pinned`), as on the desktop.
 
-A bundled APK contains GPL-2.0 cores (mednafen_pce_fast, fceumm, ALE) and non-commercial
-ones (FBNeo, Genesis Plus GX). The release workflow publishes one as a public release of this
-repo (["Releases"](#releases)), doing what each licence asks of a redistribution, and refusing to publish
-when any of it is missing:
+A bundled APK contains GPL-2.0 cores (mednafen_pce_fast, fceumm, ALE) and non-commercial ones
+(FBNeo, Genesis Plus GX, Snes9x). The release workflow publishes one as a public release of this
+repo (["Releases"](#releases)), doing what each licence asks of a redistribution, and refusing to
+publish when any of it is missing:
 
 | Licence asks | Cores | How a release does it, and what checks it |
 |---|---|---|
-| The licence text with the binary (GPL-2.0 §1; FBNeo: "include, verbatim, the full text"; Genesis Plus GX: the notice "in the documentation") | all | The APK's `assets/licences/` (About shows them) and the release's `LICENCE-*.txt`. The `sources` job compares each notice byte for byte with the licence file at the pinned commit (ALE's `LICENSE.md` is the same GPL-2.0 in Markdown: checked to be GPL-2.0) |
-| The complete corresponding source (GPL-2.0 §3(a)), modifications made public (FBNeo), the complete source of a modified build (Genesis Plus GX) | all | `<core>-<commit12>-source.tar.gz`: `git archive` of the pinned commit, checked to be that commit and to have no submodules it would miss; with `game-transformer-harness-<version>-source.tar.gz`, this repo at the tag, whose `scripts/build-core.sh` builds each core from its pin unpatched |
-| Not sold, rented, or used commercially or for profit | FBNeo, Genesis Plus GX | Free of charge, said in the notes. The app has no ads, purchases or paid features |
+| The licence text with the binary (GPL-2.0 §1; FBNeo: "include, verbatim, the full text"; Genesis Plus GX: the notice "in the documentation"; Snes9x: "this license information and copyright notice appear with all copies") | all | The APK's `assets/licences/` (About shows them) and the release's `LICENCE-*.txt`. The `sources` job compares each notice byte for byte with the licence file at the pinned commit (ALE's `LICENSE.md` is the same GPL-2.0 in Markdown: checked to be GPL-2.0) |
+| The complete corresponding source (GPL-2.0 §3(a)), modifications made public (FBNeo), the complete source of a modified build (Genesis Plus GX), the source of the NTSC filter Snes9x links (LGPL) | all | `<core>-<commit12>-source.tar.gz`: `git archive` of the pinned commit, checked to be that commit and to have no submodules it would miss (Snes9x's six, named in the job, are only for its desktop programs: the core builds without them); with `game-transformer-harness-<version>-source.tar.gz`, this repo at the tag, whose `scripts/build-core.sh` builds each core from its pin unpatched |
+| Not sold, rented, or used commercially or for profit | FBNeo, Genesis Plus GX, Snes9x | Free of charge, said in the notes. The app has no ads, purchases or paid features |
 | No asking for donations in a project using its code | FBNeo | No funding file or donation link: the `sources` job fails on a `FUNDING.yml` here or in the owner's `.github` repo, or a Patreon, Ko-fi, PayPal, Buy Me a Coffee, GitHub Sponsors, Open Collective or Liberapay link in this repo. The core forks are out of its scope: a funding file they inherit is their upstream's own (ALE's fork has Farama's `FUNDING.yml`), not this project asking, and FBNeo's clause binds the project using its code, this one |
 | No ROM images | FBNeo (and every release) | The APK check and a scan of every source archive for files named like a ROM, disc image or savestate (`ALE`'s `tests/resources/random.bin` and FBNeo's `src/dep/mingw/dxsdk.7z` are listed by name, after checking) |
 
@@ -484,13 +484,13 @@ doesn't show it yet (a follow-up for the notices' owner).
 
 The notices in `android/app/src/main/assets/licences/` are byte-for-byte copies of each core's
 licence file at its pinned commit (GPL-2.0 from fceumm's `Copying` and mednafen_pce_fast's
-`COPYING`, used for ALE too; FBNeo's `src/license.txt`, which mixes UTF-8 and Latin-1, so
-About shows two of its copyright signs as replacement characters; Genesis Plus GX's
-`LICENSE.txt`). Copy them with `git show <commit>:<path>`, not through the GitHub API, which
-re-encodes. `Licences.byCore` maps each core to one, and release.yml's licence table maps
-the same plus each core's licence file and upstream. Adding a core to `cores.lock` fails
-`LicencesTest` until it has a notice, and a release until it has a row; bumping a pin
-fails the release if its licence file changed, until the notice is recopied.
+`COPYING`, used for ALE too; FBNeo's `src/license.txt`, which mixes UTF-8 and Latin-1, so About
+shows two of its copyright signs as replacement characters; Genesis Plus GX's `LICENSE.txt`;
+Snes9x's `LICENSE`). Copy them with `git show <commit>:<path>`, not through the GitHub API, which
+re-encodes. `Licences.byCore` maps each core to one, and release.yml's licence table maps the
+same plus each core's licence file and upstream. Adding a core to `cores.lock` fails
+`LicencesTest` until it has a notice, and a release until it has a row; bumping a pin fails the
+release if its licence file changed, until the notice is recopied.
 
 A recording keeps `[core.lock]` only when the loaded core is the build `cores.lock` pins
 for `aarch64-linux-android` (`core_pinned` in the game list).

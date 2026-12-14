@@ -33,6 +33,7 @@ object Library {
         "fceumm" -> "NES"
         "genesis_plus_gx" -> "Mega Drive"
         "mednafen_pce_fast" -> "PC Engine"
+        "snes9x" -> "Super Nintendo"
         TEST_CORE -> "Test core"
         "" -> OTHER
         else -> core
