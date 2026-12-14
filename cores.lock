@@ -9,10 +9,10 @@ commit = "ef6d7ffe2159cd2e3a7d28891961ec17a12730d4"
 library_version = "0.12.1 ef6d7ff"
 
 [cores.ale.artifacts]
-aarch64-apple-darwin = "6162f3faaf0bdd1e1b26cbb18231d2aa904d8c4fa220c881fcb8a91672863e53"
+aarch64-apple-darwin = "32347b3cde9e3c4863911abefcbb83ece220a9c345e9d77313c4c4c044d8b3c5"
 aarch64-linux-android = "ed5cb9a44542457826690854eb674be8a78dd83ebca8f61f845d4d33a1f4eabb"
-x86_64-pc-windows-msvc = "1bfebc811831fad4af3d8eec24eff0e2836fc1ca4d712220739d8cc906343033"
-x86_64-unknown-linux-gnu = "7f599e8cae2127ef67ed59a355eb65472dfd7658af29925f07b076aac6fe26c7"
+x86_64-pc-windows-msvc = "e9d68d6211a094d8b5c936c82d2329544d1baf201c438a4d12dece6bc99ff224"
+x86_64-unknown-linux-gnu = "1eaaf39ffdb51818c4b9ff152dd27660169d612585afa6c980a216efd6d075cf"
 
 [cores.fbneo]
 repo = "https://github.com/zoey-youssef/FBNeo"
@@ -22,7 +22,7 @@ library_version = "v1.0.0.03 261128 GIT59f8620"
 [cores.fbneo.artifacts]
 aarch64-apple-darwin = "96c12480f645d44f2ab712d514490eb16b8729a7634b3da0445d3772119cdf73"
 aarch64-linux-android = "e6ac0ce1a2954dc8b91147b27dd521a97ccdd33042d4661d8686e839289be231"
-x86_64-pc-windows-msvc = "504ab6f3339e72f18ee5701933e810ce587789a0ae30cfc8449767f6e8b5331c"
+x86_64-pc-windows-msvc = "fe09b6ad414f9eba650d381dabfbbcae7229ac39a6466ab9e2f868565fefd731"
 x86_64-unknown-linux-gnu = "ce4c05996db109d88a0652de11414f848d314848e2b419f39ba2b2e2a30b0ad1"
 
 [cores.fceumm]
@@ -33,7 +33,7 @@ library_version = "(SVN) e0f3086"
 [cores.fceumm.artifacts]
 aarch64-apple-darwin = "ba23d4c3ca9e4127f88de83012e80728dad712463961c54f6f538c3dcdb7cab5"
 aarch64-linux-android = "8a028952cd51b361e355b857d38029e6c14e893ca616be3dbcef43fcdc3794e5"
-x86_64-pc-windows-msvc = "0083136579eecf474ed70516278b8769103a04bed4769fa13bbbd5e88c65fda3"
+x86_64-pc-windows-msvc = "8a3bb70472a0338cc9182c4d57fb6287deb194bfb699531b166f15cc4cf27526"
 x86_64-unknown-linux-gnu = "3f350aad3cf20257c5667c8485b7e3fcc22ab047893e5d763de15520f293b7f0"
 
 [cores.genesis_plus_gx]
@@ -42,6 +42,9 @@ commit = "2a881996c52d8ed52f6435c69901764cf195c526"
 library_version = "v1.7.4 2a88199"
 
 [cores.genesis_plus_gx.artifacts]
+aarch64-apple-darwin = "db240a373b59d2de1a4613fc6e418ae8f60ddc6ddf816d16555b15da65c748ad"
+x86_64-pc-windows-msvc = "038e56e7aa8626d55b2e1ed39e5f950ea244e40c1d5e552b6b02635cdeca5e03"
+x86_64-unknown-linux-gnu = "723abec48f9349807e2312793c47426e6b9d55ae1d1e271153943986984aa5db"
 
 [cores.mednafen_pce_fast]
 repo = "https://github.com/zoey-youssef/beetle-pce-fast-libretro"
@@ -49,3 +52,6 @@ commit = "58047cfc79f65699b36f7a9042ecf982301c01a0"
 library_version = "v1.31.0.0 58047cf"
 
 [cores.mednafen_pce_fast.artifacts]
+aarch64-apple-darwin = "d3431383d02c868ed2af5751a0b861f6c81bc6c45556199595390741110a0a6e"
+x86_64-pc-windows-msvc = "3a81aec8855aaa477e54256d6bd0afbb7eb74b907cf8eb275e58590eb3e34400"
+x86_64-unknown-linux-gnu = "552291fed4288382f99361aa2a81fdf94a75ed3f133392bb3a38ec3e137c8c5a"
