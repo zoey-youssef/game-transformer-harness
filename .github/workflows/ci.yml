@@ -84,6 +84,46 @@ jobs:
       - name: pytest
         run: uv run --locked pytest
 
+  # The Super Nintendo core on free programs (docs/testing.md, "Core tests"): built from its pin,
+  # since the release may not have it yet, then dumped, saved and replayed. ppu's test ROM is
+  # assembled from its source here; no ROM is downloaded or kept.
+  snes9x:
+    name: snes9x core
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/harness
+
+      - uses: actions/checkout@v7
+        with:
+          repository: zoey-youssef/vk_ppu
+          # The commit whose test ROM and checks TEST_ROM_DIFFERENCES describes: bump by hand.
+          ref: ba48f47b5ac59be9d9b5daad148cbbe7d7253898
+          path: build/ppu
+          sparse-checkout: tools/dump
+          persist-credentials: false
+
+      - name: cc65
+        run: sudo apt-get update && sudo apt-get install -y cc65
+
+      - name: Build the pinned core
+        run: |
+          read -r repo commit < <(python3 -c '
+          import tomllib
+          core = tomllib.load(open("cores.lock", "rb"))["cores"]["snes9x"]
+          print(core["repo"], core["commit"])')
+          scripts/build-core.sh snes9x "$repo" "$commit" unix build/cores
+
+      - name: pytest tests/test_snes_core.py
+        run: uv run --locked pytest tests/test_snes_core.py
+        env:
+          GTH_CORES_DIR: build/cores
+          GTH_PPU_DIR: build/ppu
+
   # The Android app's native half for the phone's target (docs/android.md, "Building"): the
   # host jobs above already build, lint and test the same crate for the desktop targets, so
   # this job is about the lines behind `target_os = "android"` and about linking.

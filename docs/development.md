@@ -44,11 +44,12 @@ cargo check -p gth-play --no-default-features   # without its desktop feature (d
   is pinned with `=` in the root `Cargo.toml`'s `[workspace.dependencies]` (where versions shared by two or more crates live) so a routine `cargo update` can't move
   it; its `zstd-safe` and `zstd-sys` stay pinned by `Cargo.lock` (`--locked`).
 - `gth-py` has no Rust tests (`test = false`): it is glue, and pytest tests it through Python.
-- CI (`.github/workflows/ci.yml`) runs the commands above on Linux, macOS (arm64) and
-  Windows, on every pushed branch (a PR shows its branch's push run). CI has no ROMs and no
-  real cores. `astral-sh/setup-uv` publishes no major-version tag, so the workflow pins an
-  exact release and bumping it is manual. It also pins uv itself to the version that wrote
-  `uv.lock`; bump both together.
+- CI (`.github/workflows/ci.yml`) runs the commands above on Linux, macOS (arm64) and Windows, on
+  every pushed branch (a PR shows its branch's push run). CI has no ROMs, and a real core in one
+  job only: `snes9x` builds that core at its pin and runs `tests/test_snes_core.py`
+  (docs/testing.md, "Core tests"). `astral-sh/setup-uv` publishes no major-version tag, so the
+  workflow pins an exact release and bumping it is manual. It also pins uv itself to the version
+  that wrote `uv.lock`; bump both together.
 - On Linux, `gth-play` (docs/human-play.md) needs the ALSA and udev headers to build:
   `sudo apt-get install libasound2-dev libudev-dev` (CI installs them). macOS and Windows
   need nothing extra.

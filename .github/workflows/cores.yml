@@ -240,6 +240,12 @@ jobs:
           merge-multiple: true
           path: builds/${{ matrix.target }}
       - run: uv run --locked gth cores check "builds/${{ matrix.target }}"
+      # The Super Nintendo core on programs the tests make: what its dumps say, and that
+      # savestates and recordings repeat a run exactly, with the same pictures on every
+      # platform (docs/testing.md, "Core tests"). ppu's test ROM needs cc65: ci.yml runs it.
+      - run: uv run --locked pytest tests/test_snes_core.py -k "not ppu"
+        env:
+          GTH_CORES_DIR: builds/${{ matrix.target }}
 
   # Lays out the release from every platform's builds, with read-only permissions, on every
   # branch; the hashes go into the run log, which nothing can change later.

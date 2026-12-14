@@ -225,7 +225,8 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   one. To replay one, check out the harness at a commit whose `cores.lock` pins
   the `[core.lock]` commit in its `meta.toml`, and `gth cores fetch` into another data
   directory. `gth dump` from it is `perLine=no`.
-- Snes9x's fork fixes four things that kept a recording or a savestate from repeating a run:
+- Snes9x's fork fixes four things that kept a recording or a savestate from repeating a run.
+  `tests/test_snes_core.py` fails with any one of them reverted:
   - `c22e0b9` saves the sprite overflow flags (`$213E` bits 6 and 7), which a program can read
     after a load. The state is one byte longer, its format version goes from 12 to 13, and
     states of older formats still load. Upstream's core refuses one of format 13.
@@ -239,11 +240,12 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   mapped there, which on Windows was often.
 - Snes9x's `4f15671` exposes a frame's video state (VRAM, and CGRAM, OAM and a register row as
   private ids) and `bd358e5` adds the line log, both as in the two forks above: they only watch.
-  Against a build of the upstream commit, three free images (two made for this, and ppu's `snes-test.s`) give the same RAM and VRAM for 1200
+  Against a build of the upstream commit, three generated images (two from
+  `tests/snes_images.py`, and ppu's `snes-test.s`) give the same RAM and VRAM for 1200
   frames, and the same picture in all but one frame, which upstream drew from outside VRAM. A
   state saved by the upstream build loads in the fork's and continues the same for 600 frames.
   Speed is within 2%. No commercial game has been run on it yet.
-- Random input on a generated image that uses most of the PPU replays exactly for 36,000 frames in a fresh process, and
+- Random input on the test's busy image replays exactly for 36,000 frames in a fresh process, and
   144 savestates at random frames (12 input sequences of 6000 frames) each continue their run
   exactly. One limit is left: an interlaced picture's other field isn't in the state, so in an
   interlaced mode the picture just after a load can lack it. The emulation isn't affected.
@@ -345,7 +347,9 @@ workflow or its setup actions, and on manual dispatch:
    android release (on main too, unlike `build`), and its artifacts are those releases'
    candidates.
 3. `check`: per platform, `gth cores check` loads each build without a game and checks its
-   `library_version`.
+   `library_version`. Then `tests/test_snes_core.py` runs on the fresh `snes9x` build
+   (docs/testing.md, "Core tests"), so a build that replays or draws differently from the other
+   platforms' is never released.
 4. `stage`: `gth cores release` lays out the builds under their asset names with
    `SHA256SUMS` and the lock with their hashes written in (`cores.lock`), prints
    `SHA256SUMS` into the run log and uploads the lot as the workflow artifact `release`.

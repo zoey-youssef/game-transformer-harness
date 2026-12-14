@@ -421,7 +421,8 @@ The line log has one format for every core, so a new one adds no id, no binding 
    `drawn`, convert the rows, and add `LineLog.warnings` and `count_keys`.
 5. Test it three ways: the test core's fake log for the conversions; a small program made in the
    test that writes on a known line, with the screenshot to say where it shows
-   (`tests/test_line_log_cores.py`); and real frames redrawn line by line from the dump.
+   (`tests/test_line_log_cores.py`, `tests/test_snes_core.py`); and real frames redrawn line by
+   line from the dump.
 
 Change the header only in the harness, raising `GTH_LINE_LOG_VERSION` when the layout or a field's
 meaning changes, then copy it to each fork. The harness refuses a log of another version, so the
@@ -462,6 +463,14 @@ forks' pins move with it.
 - **Super Nintendo rows (CI).** Each rule for `registers.bin`'s fields, an interlaced picture's
   rows, the first-sprite warning, the overscan option and the scan's sprite count are checked on
   a fake source.
+- **Super Nintendo frames on the real core (CI: its `snes9x` job builds the pin).**
+  `tests/test_snes_core.py` dumps programs made in the test (`tests/snes_images.py`). One changes
+  registers, a colour, VRAM and OAM on known lines, and every line of the screenshot is redrawn
+  from its row and the memories with its writes applied. Others pin which rows a write to
+  `OAMADD`, `SETINI` or an ordinary register shows in, the dot a line is drawn at by title, and
+  239-line and interlaced dumps. With ppu's checkout in `GTH_PPU_DIR` and cc65 it also runs ppu's
+  `snes-test.s` against its `check.py`, which must find exactly the two row 111 values above. No
+  commercial game has been dumped yet.
 - **The log's C header (CI).** `tests/test_line_log_header.py` compiles and runs
   `gth_line_log_test.c`: a full log, rows out of range, a reset, the layout.
 - **Real cores (skip without them).** These run with the user's ROMs and, for the two ppu

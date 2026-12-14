@@ -17,6 +17,7 @@ TheaterPC only.
 | The Python package: env, recording, shards, training windows, dataset importers, CLI, captures, game configs, benchmark, vector env, evaluation protocols, policies, evaluation runner, metrics, the upload receiver | `tests/test_env.py`, `test_record.py`, `test_shards.py`, `test_windows.py`, `test_import_dqn_replay.py`, `test_import_rl_unplugged.py`, `test_cli.py`, `test_capture.py`, `test_games.py`, `test_bench.py`, `test_vecenv.py` (factories in `vecenv_support.py`, which spawned processes import), `test_protocol.py`, `test_policies.py`, `test_evaluate.py`, `test_metrics.py`, `tests/receive/` (`test_protocol.py`, `test_inbox.py`, `test_pairing.py`, `test_server.py`) | pytest |
 | A game on its real core and the user's ROM (skips without them) | `tests/test_<game-id>.py`, e.g. `test_gunhed.py` | pytest |
 | A real core on content the test writes itself, no ROM (skips without `data/cores/`, as on CI; `test_sms_load.py` also skips if the core isn't the pinned build) | `tests/test_sms_load.py` (`.sms` on `genesis_plus_gx`), `tests/test_ale_core.py` | pytest |
+| The Super Nintendo core on programs the tests make and ppu's free test ROM: its dumps, savestates and replays (below, "Core tests") | `tests/test_snes_core.py`, its programs in `tests/snes_images.py` | pytest; CI's `snes9x` job and the cores workflow run it on fresh builds |
 | Every game's rewind rules and shown picture on its real core and the user's ROM, against recorded numbers (local only) | the ROM sweep, `crates/gth-android/examples/rom_sweep/` (below, "ROM sweep") | `cargo run --example rom_sweep` |
 | A real core checked against ppu's dump tools (skips without ppu's checkout in `GTH_PPU_DIR`, the ROM or the pinned core), and dumps of the user's recordings against pinned digests (skips without them in `GTH_RECORDINGS_DIR`) | `tests/test_dump.py` (docs/dump.md, "Checks") | pytest |
 
@@ -93,8 +94,8 @@ round on the Mac), so a change that breaks this fails CI.
 ## CPU tests in CI
 
 CI (`.github/workflows/ci.yml`, docs/development.md) runs `cargo fmt --check`, clippy with
-`-D warnings`, `cargo test`, `ruff check`, `ruff format --check` and pytest on Linux, macOS
-(arm64) and Windows, for every pushed branch. CI has no ROMs, no real cores and no GPU: a test
+`-D warnings`, `cargo test`, `ruff check`, `ruff format --check` and pytest on Linux, macOS (arm64)
+and Windows, for every pushed branch. These jobs have no ROMs, no real cores and no GPU: a test
 that needs one of those skips there (ROMs) or doesn't run there (GPU), and whatever it covers
 that the test core can reproduce gets a test-core test too, so CI still checks it.
 
@@ -106,6 +107,28 @@ and binaries' ELF headers, and uploads `gth-verify` and `libgth_testcore.so` as 
 CI's `upload-join` job (Linux) joins the two sides of the upload protocol: the app's Kotlin
 client on the JVM against the real `gth receive` server on loopback, on a test-core
 recording it makes itself (docs/upload.md, "Testing the join").
+
+## Core tests
+
+`tests/test_snes_core.py` runs the real `snes9x` core with no user's ROM, on 65816 programs that
+`tests/snes_images.py` assembles in Python, so CI can check that the core's dumps say what was drawn
+and that its savestates and recordings repeat a run exactly (docs/cores.md, "Forks"). It takes the
+core from `GTH_CORES_DIR`, a directory of fresh builds, or else the pinned one in `data/cores/`:
+
+```sh
+scripts/build-core.sh snes9x <repo> <commit> osx build/cores   # cores.lock's
+GTH_CORES_DIR=build/cores GTH_PPU_DIR=/path/to/ppu uv run pytest tests/test_snes_core.py
+```
+
+- Without either core it skips. With `GTH_CORES_DIR` set a missing core, ppu checkout
+  (`GTH_PPU_DIR`) or cc65 fails the test instead, so CI can't pass having checked nothing.
+- `test_the_core_stays_inside_its_buffers` runs on macOS only: it loads the core under Apple's guard
+  allocator (`libgmalloc`), where an access outside an allocation crashes every time.
+- CI's `snes9x` job (Linux) builds the core at `cores.lock`'s pin, so a fork's branch is pushed
+  before the harness's, and runs all of it, with ppu's test ROM from a pinned ppu commit. The
+  cores workflow's `check` job runs the rest (`-k "not ppu"`) on each platform's release build.
+- `RUN_DIGEST` is the hash of 2500 frames, the same on every platform. Only a change to
+  `busy_image` or to what the core draws moves it. It takes about a minute in all.
 
 ## ROM tests
 
