@@ -4,9 +4,9 @@
 screenshot as plain files, for tools outside the harness to read. This page defines their formats.
 [ppu](https://github.com/zoey-youssef/vk_ppu), whose renderers are tested on them, reads the
 files and links here; the harness never depends on ppu. `gth dump` needs one of our core forks:
-`genesis_plus_gx` for Genesis and Sega CD, `mednafen_pce_fast` for PC Engine. The ids it reads
-are listed in [libretro.md](libretro.md), "Private memory ids". It tells the system by which ids
-the core answers. Any other core is an error.
+`genesis_plus_gx` for Genesis and Sega CD, `mednafen_pce_fast` for PC Engine, `snes9x` for Super
+Nintendo. The ids it reads are listed in [libretro.md](libretro.md), "Private memory ids". It
+tells the system by which ids the core answers. Any other core is an error.
 
 ```sh
 gth dump DATA_DIR RECORDING --frame F --out DIR    # replay RECORDING to frame F
@@ -15,8 +15,9 @@ gth dump DATA_DIR --rom ROM --core NAME --frames N [--core-option KEY=VALUE ...]
 ```
 
 - **`--frame F`**: replays the recording with its own `game.toml`, plus the dump's framing
-  options ("PC Engine framing"). Frame 1 is the first frame after the start state. The
-  content is found by SHA-1 under `--rom-dir`, `GTH_ROM_DIR` or the user config's `rom_dir`.
+  options ("PC Engine framing", "Super Nintendo"). Frame 1 is the first frame after the start
+  state. The content is found by SHA-1 under `--rom-dir`, `GTH_ROM_DIR` or the user config's
+  `rom_dir`.
 - **`--rom`**: runs the ROM from power-on for `N` frames with no input, then dumps the last
   frame. This is for ppu's free test ROMs. The dump's framing options apply, `--core-option`
   sets core options over them, and the others keep the core's defaults.
@@ -26,6 +27,7 @@ gth dump DATA_DIR --rom ROM --core NAME --frames N [--core-option KEY=VALUE ...]
   - Genesis only: `h40`, `hscroll_mode`, `window` and `hint`.
   - Sega CD only: `wordram_mode` and `gron`.
   - PCE: `hint` is CR's raster interrupt bit.
+  - Super Nintendo only: `bg_mode`, the background mode (0-7) at the frame's end.
 
   A cell that doesn't apply to the system is empty. It replays with the same framing options
   as `--frame`, so `width` and `height` are a dump's. A desync stops the scan with exit 2 and
@@ -46,7 +48,7 @@ the same zlib).
 
 `info.txt` holds `key=value` lines in this order:
 - `formatVersion`: `2` ("Format version" below).
-- `console`: `Genesis`, `Sega CD` or `PC Engine`.
+- `console`: `Genesis`, `Sega CD`, `PC Engine` or `SNES`.
 - `core` and `libraryVersion`.
 - `pin`: the `cores.lock` commit when the library is the pinned build, else `unpinned`. A
   recording takes it from its own `meta.toml`, unless `--core-path` names the library.
@@ -60,10 +62,11 @@ the same zlib).
   left out.
 - `frame`, `width` and `height`.
 - PC Engine only: `firstLine`, the VDC line of row 0.
-- `rows` and `rowBytes`: the size of the register rows, `registers.bin` on PC Engine and
-  `line-registers.bin` on Genesis (with `perLine=yes` only).
-- With `perLine=yes`, `paletteWrites`, `vramWrites` and, on Genesis, `vsramWrites`: the number
-  of rows in each `*-writes.bin`.
+- `rows` and `rowBytes`: the size of the register rows, `registers.bin` on PC Engine and Super
+  Nintendo, and `line-registers.bin` on Genesis (with `perLine=yes` only).
+- Super Nintendo only: `field`, the interlace field the frame drew, 0 or 1.
+- With `perLine=yes`, `paletteWrites`, `vramWrites`, on Genesis `vsramWrites` and on Super
+  Nintendo `oamWrites`: the number of rows in each `*-writes.bin`.
 - `perLine`: `yes` when the files show what each line was drawn with, `no` when they hold only
   the frame's end ("Mid-frame changes" below).
 - Any `warning=` lines.
@@ -94,7 +97,7 @@ Every system uses the same two formats, little-endian on all of them:
 
 | # | Field | Value |
 |---|---|---|
-| 0 | `line` | the line it happened on: Genesis counts displayed lines, PC Engine VDC lines as `firstLine` does |
+| 0 | `line` | the line it happened on: Genesis counts displayed lines, PC Engine VDC lines as `firstLine` does, Super Nintendo scanlines (row 0 is scanline 1) |
 | 1 | `dot` | where on it, in pixels of the line's dot clock from the line's start (not from the picture's left edge) |
 | 2 | `index` | which 16-bit word of the memory file |
 | 3 | `value` | the whole word after the write, as a number: the memory file holds it in its own byte order |
@@ -109,17 +112,17 @@ writes the line was drawn with.
 
 | # | Memory | Its file |
 |---|---|---|
-| 0 | the palette | `palette-writes.bin` |
+| 0 | the palette | `palette-writes.bin` (Super Nintendo: `cgram-writes.bin`) |
 | 1 | VRAM | `vram-writes.bin` |
 | 2 | scroll RAM (Genesis VSRAM) | `vsram-writes.bin` |
-| 3 | the sprite table | Genesis: `vram-writes.bin` (below) |
+| 3 | the sprite table | Genesis: `vram-writes.bin` (below); Super Nintendo: `oam-writes.bin` |
 
 A count for a memory the system doesn't have is 0.
 
 A dump is `perLine=no`, with the values at the frame's end and none of these files, when the core
 keeps no log (a build from before the line log) or logged no line of the frame (Genesis: drawn
-in a Master System mode, as while a game boots). Nothing in such
-a dump flags a frame that changed while it was drawn.
+in a Master System mode, as while a game boots; Super Nintendo: in forced blank throughout).
+Nothing in such a dump flags a frame that changed while it was drawn.
 
 A `warning=` line says what a `perLine=yes` dump doesn't explain:
 - writes that didn't fit the log (65535 per memory), or a memory whose writes don't lead to its
@@ -128,7 +131,9 @@ A `warning=` line says what a `perLine=yes` dump doesn't explain:
   lines);
 - lines that drew sprites the log doesn't explain (Genesis, below);
 - lines that changed partway along (Genesis: the display turned on or off within the line), whose
-  row holds only one part's registers.
+  row holds only one part's registers;
+- on Super Nintendo, lines whose first sprite isn't the one their `OAMADD` gives, and an
+  interlaced screenshot ("Super Nintendo" below).
 
 ### Genesis
 
@@ -245,6 +250,93 @@ They differ from these in that:
   rows at each byte written to `BYR`. In ppu's `pce-test.s` the second byte lands after line 100
   is drawn, so lines 100 and 101 both draw row 1, and the lines below are a row behind Mesen's.
 
+### Super Nintendo
+
+Every word is little-endian. The files that ppu's Mesen 2 script writes too have its layouts.
+
+| File | Bytes | Contents |
+|---|---|---|
+| `vram.bin` | 65536 | VRAM: 32768 words in address order |
+| `cgram.bin` | 512 | 256 colours, each a word `0bbbbbgggggrrrrr` |
+| `oam.bin` | 544 | the 512-byte low table (128 sprites of X, Y, tile, attributes), then the 32-byte high table (2 bits a sprite: bit 0 X's bit 8, bit 1 the size) |
+| `registers.bin` | 90 per row | one row per line, `rows` of them: row `i` is scanline `i + 1`, 224 of them or 239 with SETINI's overscan bit |
+| `cgram-writes.bin`, `vram-writes.bin`, `oam-writes.bin` | 8 per write | `perLine=yes` only: the writes to each memory ("Mid-frame changes"). `index` is the word number: the colour, the VRAM word address, or for OAM 0-255 in the low table and 256-271 in the high one |
+| `line-writes.bin` | 8 per row | `perLine=yes` only: the writes each row was drawn with ("Mid-frame changes") |
+
+Each row of `registers.bin` is 45 `uint16` fields. "Register" means the last byte written to it:
+
+| # | Field | Value |
+|---|---|---|
+| 0 | `INIDISP` | bit 7 forced blank, bits 0-3 brightness |
+| 1 | `OBSEL` | register |
+| 2 | `OAMADD` | the word address last written (bits 0-8), bit 15 priority rotation |
+| 3-4 | `BGMODE`, `MOSAIC` | registers |
+| 5-8 | `BG1SC`-`BG4SC` | registers |
+| 9-10 | `BG12NBA`, `BG34NBA` | registers |
+| 11-18 | `BG1HOFS`, `BG1VOFS`, ... `BG4VOFS` | the scrolls, 10 bits |
+| 19 | `M7SEL` | register |
+| 20-23 | `M7A`-`M7D` | the 16-bit matrix |
+| 24-25 | `M7X`, `M7Y` | the centre, 16 bits as written (the PPU uses the low 13, signed) |
+| 26-27 | `M7HOFS`, `M7VOFS` | the Mode 7 scrolls, the low 13 bits as written |
+| 28-30 | `W12SEL`, `W34SEL`, `WOBJSEL` | registers |
+| 31-34 | `WH0`-`WH3` | registers |
+| 35-36 | `WBGLOG`, `WOBJLOG` | registers |
+| 37-40 | `TM`, `TS`, `TMW`, `TSW` | registers |
+| 41-42 | `CGWSEL`, `CGADSUB` | registers |
+| 43 | `COLDATA` | the fixed colour, a word `0bbbbbgggggrrrrr` rather than the register's format |
+| 44 | `SETINI` | register |
+
+Things to know when drawing from it:
+
+- **The screenshot** is 256 pixels wide, or 512 when a line of the frame was drawn in high
+  resolution (modes 5 and 6, or SETINI's pseudo-hires), and then every pixel of the other lines
+  is there twice. When a line was drawn in mode 5 or 6 with SETINI's interlace bit, it is 448 or
+  478 rows high and `rows` is half that: row `i`'s line is screenshot row `2 * i + field`, and
+  the rows of the other field are what the last frame drew, which a `warning=` line says. The
+  colours are 5 or 6 bits a channel, widened.
+- **The first sprite.** With priority rotation the sprite drawn in front is `OAMADD`'s, until
+  OAM is read or written and the address moves. A `warning=` line counts the displayed lines
+  whose first sprite isn't `(OAMADD >> 1) & 127` (or 0 without rotation).
+- **The core option `snes9x_overscan`** crops a 239-line picture to 224 rows by default. The dump
+  sets it to `auto`, so that a screenshot row is a line, and refuses another value.
+
+This core doesn't time the picture as Mesen does. ppu's `tools/dump/README.md` describes its
+Mesen dumps; these differ in that:
+
+- **Snes9x draws a line all at once**, with the registers and memory of dot 128 (H counter; scroll
+  and Mode 7 are latched there too). A write before that dot shows on the whole line, where
+  Mesen's dump gives the line the values at dot 23 and its picture changes partway along the
+  line. A write after it shows from the next line on, in both. HDMA runs between lines, so it is
+  the same in both. In ppu's `snes-test.s` the V-IRQ handler writes `TM` and `COLDATA` early on
+  scanline 112, so row 111 has them here and row 112 is the first in Mesen's dump: the only
+  values of its 224 rows that differ.
+- **A few games' lines are drawn at dot 32 or dot 8 instead**, which the core chooses by the
+  cartridge's title ("Render Position" in its `memmap.cpp`). Their writes between that dot and 128
+  show from the next line on.
+- **Some writes show on lines above them.** The core queues lines and draws them when a write is
+  about to change the picture, but not for these, so every line still queued is drawn with the new
+  value, and its row has it. That reaches back to the last write that did draw the queue, or to the
+  top of the picture:
+  - `OAMADD`, and with priority rotation the sprite order it sets. The address also moves as OAM is
+    read or written, which changes the order in the same way. Without rotation it changes
+    nothing in the picture.
+  - `SETINI`, but for bits 0, 1 and 3. Bit 6 (Mode 7's second layer) and bit 2 (239 lines) change
+    the picture; bits 4, 5 and 7 change nothing in it.
+
+  The rows and the screenshot agree, so a renderer that draws from the rows matches the
+  screenshot, but the row where such a field changes isn't the line the game wrote it on, and no
+  warning says so. Mesen's rows change at the write. Every other register's do here too, by the
+  dots above.
+- `cgram-writes.bin` has only the writes that changed a colour. Its `dot` is the core's cycle
+  count over 4, which can be a dot or so from Mesen's, and it always has the colour CGADD names:
+  Snes9x doesn't redirect a write made while the PPU draws, as the hardware and Mesen do.
+- `cgram.bin`, `vram.bin` and `oam.bin` are the memories as the first line out of forced blank
+  was drawn, its own writes before that dot included.
+- `vram-writes.bin`, `oam-writes.bin` and `line-writes.bin` are only in these dumps, and so are
+  `info.txt`'s `field`, `vramWrites` and `oamWrites`.
+- A recording's start state doesn't hold the other field of an interlaced picture, so the rows of
+  that field can be blank in the first frame after it.
+
 ### Format version
 
 `formatVersion` (`FORMAT_VERSION` in the package) is one number for every system. Raise it, and
@@ -289,7 +381,7 @@ for pce_fast's (libretro.md, "Test core"), and gth dump sets it to 0 too.
 
 ## Adding a system
 
-The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`). To add one:
+The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`, `snes.py`). To add one:
 
 1. If the core exposes new memory, define its ids once, in Rust, and document them
    ([libretro.md](libretro.md), "Private memory ids").
@@ -320,7 +412,7 @@ The line log has one format for every core, so a new one adds no id, no binding 
    comment says when to call each function, and it bounds and counts everything itself. Keep the
    log in static storage, and nothing of it in the savestate.
 2. Return the log for `GTH_MEMORY_LINE_LOG`. It has room for four memories: the palette, VRAM, a
-   scroll RAM and a sprite table. The last is for the Super Nintendo's OAM, which no core logs yet.
+   scroll RAM and a sprite table (the Super Nintendo's OAM).
 3. Choose the register row: the registers as the line was drawn, with scroll and other latched
    values resolved. Keep the core's raw values, and convert in Python, where they can be tested.
    Document the fields in libretro.md.
@@ -367,6 +459,9 @@ forks' pins move with it.
   Genesis one also runs as a Mega-CD boot ROM, which needs no BIOS or disc, since the core runs
   Sega CD frames in a loop of its own; no real Sega CD game has been dumped with the log. Three
   more check the sprites of line 0 and of a display turned back on, and a Master System mode.
+- **Super Nintendo rows (CI).** Each rule for `registers.bin`'s fields, an interlaced picture's
+  rows, the first-sprite warning, the overscan option and the scan's sprite count are checked on
+  a fake source.
 - **The log's C header (CI).** `tests/test_line_log_header.py` compiles and runs
   `gth_line_log_test.c`: a full log, rows out of range, a reset, the layout.
 - **Real cores (skip without them).** These run with the user's ROMs and, for the two ppu

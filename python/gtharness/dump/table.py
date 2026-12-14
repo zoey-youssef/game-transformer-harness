@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from gtharness.dump import genesis, pce, sega_cd
+from gtharness.dump import genesis, pce, sega_cd, snes
 from gtharness.dump.system import Source, System
 from gtharness.errors import ConfigError
 
@@ -10,6 +10,7 @@ SYSTEMS: tuple[System, ...] = (
     sega_cd.SYSTEM,  # before Genesis, whose ids it answers too
     genesis.SYSTEM,
     pce.SYSTEM,
+    snes.SYSTEM,
 )
 """Every system, in the order `system_of` tries them. Add new ones at the end, unless their core
 also answers an earlier system's ids."""

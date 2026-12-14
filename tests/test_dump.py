@@ -22,7 +22,7 @@ import pytest
 
 from gtharness import _native, cores, dump
 from gtharness.cli import main
-from gtharness.dump import genesis, line_log, pce, sega_cd, table
+from gtharness.dump import genesis, line_log, pce, sega_cd, snes, table
 from gtharness.env import GAMES_DIR
 from gtharness.errors import ConfigError
 
@@ -641,6 +641,15 @@ def test_picture_options_are_the_systems_that_the_core_has():
     )
 
 
+SNES_LOG = fake_log(
+    1, 239, 72, {line_log.PALETTE: 512, line_log.VRAM: 0x10000, line_log.SPRITES: 544}
+)
+SNES_MEMORY = {
+    _native.MEMORY_VIDEO_RAM: bytes(0x10000),
+    _native.MEMORY_SNES_CGRAM: bytes(512),
+    _native.MEMORY_SNES_OAM: bytes(544),
+    _native.MEMORY_SNES_REGISTERS: bytes(2 * snes.CORE_FIELDS),
+}
 PCE_LOG = fake_log(14, 249, 16, {line_log.PALETTE: 1024, line_log.VRAM: 0x10000})
 FAKE_SOURCES = {
     "Genesis": FakeSource(GENESIS_MEMORY | {_native.MEMORY_LINE_LOG: bytes(GENESIS_LOG)}),
@@ -658,6 +667,7 @@ FAKE_SOURCES = {
         },
         {"pce_fast_initial_scanline": "0"},
     ),
+    "SNES": FakeSource(SNES_MEMORY | {_native.MEMORY_LINE_LOG: bytes(SNES_LOG)}),
 }
 """A blank source for every system in `table.SYSTEMS`, with a line log if its core keeps one."""
 
@@ -671,6 +681,112 @@ def test_every_system_is_told_apart_and_writes_what_it_declares(system):
     assert dump.system_of(source) is system
     assert set(dump.dump_frame(source, 1, {}).files) == {*system.files, "screenshot.png"}
     assert set(system.scan(source)) == set(system.scan_columns)
+
+
+def snes_registers(**values: int) -> np.ndarray:
+    """The core's register row with the last byte written to ``r21xx``, or a field ``f<n>``."""
+    row = np.zeros(snes.CORE_FIELDS, dtype="<u2")
+    for name, value in values.items():
+        row[int(name[1:]) if name[0] == "f" else int(name[1:], 16) - 0x2100] = value
+    return row
+
+
+def snes_source(row: np.ndarray, oam: bytes = bytes(544), **options: str) -> FakeSource:
+    return FakeSource(
+        SNES_MEMORY | {_native.MEMORY_SNES_REGISTERS: row.tobytes(), _native.MEMORY_SNES_OAM: oam},
+        options,
+    )
+
+
+def test_snes_rows_follow_the_documented_register_rules():
+    """Every field of a row (docs/dump.md, "Super Nintendo"), from values that differ, with bits
+    the rules drop."""
+    row = np.arange(snes.CORE_FIELDS, dtype="<u2") + 0x40
+    row[0x00], row[0x02], row[0x03] = 0xFF, 0x34, 0xFF
+    row[52:60] = [0xFC00 | n for n in range(8)]  # the scrolls: 10 bits
+    row[60:66] = [0xF100 + n for n in range(6)]  # M7A-M7Y: 16
+    row[66:68] = [0xFFFE, 0xE001]  # M7HOFS, M7VOFS: 13
+    row[68] = 0x7FFF
+    expected = [
+        0x8F, 0x41, 0x8134,
+        *range(0x45, 0x4D),  # $2105-$210C
+        *range(8),
+        0x5A,  # $211A
+        *range(0xF100, 0xF106), 0x1FFE, 0x0001,
+        *range(0x63, 0x72),  # $2123-$2131
+        0x7FFF, 0x73,  # $2133
+    ]  # fmt: skip
+    assert snes.rows_of(row[np.newaxis]).tolist() == [expected]
+    assert len(expected) == snes.ROW_FIELDS
+
+
+def test_a_snes_frame_without_a_log_repeats_its_end_registers():
+    written = dump.dump_frame(snes_source(snes_registers(r2100=0x0F, f70=1)), 1, {})
+    assert written.info["perLine"] == "no"
+    assert (written.info["rows"], written.info["rowBytes"], written.info["field"]) == (
+        "224", "90", "1",
+    )  # fmt: skip
+    assert set(written.files) == {
+        "vram.bin", "cgram.bin", "oam.bin", "registers.bin", "screenshot.png",
+    }  # fmt: skip
+    rows = np.frombuffer(written.files["registers.bin"], dtype="<u2").reshape(224, 45)
+    assert (rows[:, 0] == 0x0F).all()
+
+
+def test_a_snes_picture_of_both_fields_has_a_row_per_line(monkeypatch: pytest.MonkeyPatch):
+    source = FAKE_SOURCES["SNES"]
+    picture = np.zeros((448, 512, 3), dtype=np.uint8)
+    monkeypatch.setattr(source, "native_frame", lambda: picture)
+    written = dump.dump_frame(source, 1, {})
+    assert (written.info["height"], written.info["rows"]) == ("448", "224")
+    assert len(written.files["registers.bin"]) == 224 * 90
+    assert written.warnings == [
+        "the screenshot is interlaced: the other field's rows are an older frame's"
+    ]
+
+
+def test_snes_lines_with_another_first_sprite_warn():
+    """The row has OAMADD, which says the first sprite only until the address moves."""
+    log = bytearray(SNES_LOG)
+    registers = struct.unpack_from("<I", log, 28)[0]
+    for line, first in ((3, 5), (4, 5), (5, 6)):  # sprite 5 is OAMADD's on lines 3 and 4
+        row = snes_registers(r2100=0x0F, r2102=10, r2103=0x80, f69=first)
+        struct.pack_into(f"<{len(row)}H", log, registers + line * 2 * len(row), *row)
+    written = dump.dump_frame(
+        FakeSource(SNES_MEMORY | {_native.MEMORY_LINE_LOG: bytes(log)}), 1, {}
+    )
+    assert written.warnings == ["1 lines put another sprite first than OAMADD's"]
+
+
+def test_the_snes_overscan_option_must_be_auto():
+    with pytest.raises(ConfigError, match="snes9x_overscan = auto"):
+        dump.dump_frame(snes_source(snes_registers(), snes9x_overscan="disabled"), 1, {})
+
+
+@pytest.mark.parametrize(
+    ("obsel", "setini", "sprite", "high", "expected"),
+    [
+        (0x00, 0, (0, 223), 0, 1),
+        (0x00, 0, (0, 224), 0, 0),  # below the screen
+        (0x00, 4, (0, 224), 0, 1),  # but not with 239 lines
+        (0x00, 0, (0, 248), 0, 0),  # 8 high: ends at line 256
+        (0x00, 0, (0, 248), 2, 1),  # 16 high: wraps to the top
+        (0x00, 2, (0, 248), 2, 0),  # sprite interlace halves it
+        (0x00, 0, (248, 0), 1, 0),  # x = -8
+        (0x00, 0, (249, 0), 1, 1),
+        (0xA0, 0, (192, 0), 3, 0),  # x = -64, 64 wide
+        (0xC0, 0, (241, 225), 1, 1),  # 16 x 32
+    ],
+)
+def test_snes_scan_counts_the_sprites_on_screen(obsel, setini, sprite, high, expected):
+    oam = bytearray([0, 240, 0, 0] * 128 + [0] * 32)  # 240 is off screen for sizes up to 16
+    for other in range(1, 128):  # x = -256: off screen at any size
+        oam[512 + other // 4] |= 1 << (other % 4 * 2)
+    oam[0:2] = bytes(sprite)
+    oam[512] = oam[512] & ~3 | high
+    row = snes_registers(r2101=obsel, r2133=setini, r2105=0x97)
+    scanned = dump.scan_row(snes_source(row, bytes(oam)), 1)
+    assert (scanned["sprites"], scanned["bg_mode"]) == (str(expected), "7")
 
 
 def test_a_failed_open_leaves_the_core_free(
@@ -721,6 +837,7 @@ def test_scan_writes_one_row_of_counters_per_frame(
             "hint": "1" if n % 2 else "0",
             "wordram_mode": "",
             "gron": "",
+            "bg_mode": "",
         }
 
     recording = record(
@@ -768,7 +885,7 @@ def test_errors_exit_2_with_a_message(
     data, out, lib = str(testcore_data), str(tmp_path / "out"), str(testcore_path)
     cases = [
         (["dump", data, str(plain), "--frame", "1", "--out", out, "--core-path", lib],
-         "video memory ids of none of Sega CD, Genesis, PC Engine"),
+         "video memory ids of none of Sega CD, Genesis, PC Engine, SNES"),
         (["dump", data, str(recording), "--frame", "0", "--out", out, "--core-path", lib],
          f"isn't in the recording's 1 to {FRAMES}"),
         (["dump", data, str(recording), "--frame", str(FRAMES + 1), "--out", out,

@@ -42,8 +42,9 @@ Headless libretro cores behind a Python gymnasium environment, with all per-fram
   (normalised scores, IQM, optimality gap, probability of improvement, stratified-bootstrap
   intervals) and what counts as a run. Read before aggregating or comparing results.
 - [docs/dump.md](docs/dump.md): `gth dump`, one frame's video memory, registers and
-  screenshot as files: the formats (defined here, read by ppu) and their version, how to add a
-  system, the PCE framing and the checks. Read before touching `python/gtharness/dump/`.
+  screenshot as files: the formats of Genesis, Sega CD, PC Engine and Super Nintendo dumps
+  (defined here, read by ppu) and their version, how to add a system, the PCE framing and the
+  checks. Read before touching `python/gtharness/dump/`.
 - [docs/performance.md](docs/performance.md): `gth bench` (speed, savestates, determinism on
   real cores), the measured numbers per machine and the P5 batching decision.
 

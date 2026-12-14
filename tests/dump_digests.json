@@ -13,7 +13,7 @@
     "vram.bin": "f5b4395298e1595385c312102ea6c9551e94e63aa3e827217a33ae832a644c1b",
     "vsram.bin": "cf02a094be2813a2749140f78607918c6f71fe9486aef2cbedeb84e4c1ef555f"
   },
-  "testcore genesis scan": "061f11640f492fa30ae59dc30d474bbd9337af2895d045c80cb4e0844f9df9dd",
+  "testcore genesis scan": "7122d2ebf45eccdc87c576a66ba5029feb07c8490d16f9869a082250bc621492",
   "testcore pce frame 5": {
     "palette.bin": "3711be5a2843966642ec81dc8fa6087d4a93e20061727439580c7a351237c711",
     "registers.bin": "9cf8577f2223942c27e57175ce36f221f5e9008027d4185f9c52bcac9bb75fae",
@@ -28,7 +28,7 @@
     "screenshot.png": "7bd54f9460840b842d694c564034fc159149d255539deffd303fa7e1293d5b0b",
     "vram.bin": "5cb48cd1da317f74d9fd7bf96d7364c0c594d26c508e4e7776926e103b09f928"
   },
-  "testcore pce scan": "204cd4a3dbcf01eb4a1b636e3ba1ddcb2b491836281fed9c04ac308779d67e78",
+  "testcore pce scan": "ec05e16ef2020d566843365116024cfaa1aabd60524d0ccb99c78ce124026ab0",
   "truxton-md frame 12000": {
     "cram.bin": "ffa24b6d3271ab34172b32b08a851f3163a176a10a68ff44f550cbb7412d3de0",
     "registers.bin": "b5376c29884456e65c9b26216d466770c13e676386d911e8b1c88b0ba384d25b",
