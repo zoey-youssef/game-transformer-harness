@@ -297,6 +297,12 @@ Things to know when drawing from it:
 - **The first sprite.** With priority rotation the sprite drawn in front is `OAMADD`'s, until
   OAM is read or written and the address moves. A `warning=` line counts the displayed lines
   whose first sprite isn't `(OAMADD >> 1) & 127` (or 0 without rotation).
+- **Colour math rounds differently.** The PPU adds or subtracts two colours, then dims the result
+  to `INIDISP`'s brightness. Snes9x dims both colours first, rounding each, and clips a sum at the
+  dimmed white. When it halves a difference, it also clears the lowest of the subtracted colour's
+  5 bits first, in red and blue but not in green. So a renderer that follows the PPU can be one
+  level of 31 off this screenshot: in lines with colour math below brightness 15 (a fade), and at
+  any brightness where a difference is halved.
 - **The core option `snes9x_overscan`** crops a 239-line picture to 224 rows by default. The dump
   sets it to `auto`, so that a screenshot row is a line, and refuses another value.
 
@@ -469,8 +475,7 @@ forks' pins move with it.
   from its row and the memories with its writes applied. Others pin which rows a write to
   `OAMADD`, `SETINI` or an ordinary register shows in, the dot a line is drawn at by title, and
   239-line and interlaced dumps. With ppu's checkout in `GTH_PPU_DIR` and cc65 it also runs ppu's
-  `snes-test.s` against its `check.py`, which must find exactly the two row 111 values above. No
-  commercial game has been dumped yet.
+  `snes-test.s` against its `check.py`, which must find exactly the two row 111 values above.
 - **The log's C header (CI).** `tests/test_line_log_header.py` compiles and runs
   `gth_line_log_test.c`: a full log, rows out of range, a reset, the layout.
 - **Real cores (skip without them).** These run with the user's ROMs and, for the two ppu

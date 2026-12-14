@@ -244,7 +244,7 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   `tests/snes_images.py`, and ppu's `snes-test.s`) give the same RAM and VRAM for 1200
   frames, and the same picture in all but one frame, which upstream drew from outside VRAM. A
   state saved by the upstream build loads in the fork's and continues the same for 600 frames.
-  Speed is within 2%. No commercial game has been run on it yet.
+  Speed is within 2%.
 - Random input on the test's busy image replays exactly for 36,000 frames in a fresh process, and
   144 savestates at random frames (12 input sequences of 6000 frames) each continue their run
   exactly. One limit is left: an interlaced picture's other field isn't in the state, so in an
