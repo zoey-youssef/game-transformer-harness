@@ -79,6 +79,12 @@ pub const GTH_MEMORY_PCE_SAT: c_uint = 0x4754_0020;
 pub const GTH_MEMORY_PCE_PALETTE: c_uint = 0x4754_0021;
 /// PCE Fast: the VDC's and VCE's registers, packed.
 pub const GTH_MEMORY_PCE_REGISTERS: c_uint = 0x4754_0022;
+/// Snes9x: CGRAM, the 256 colours.
+pub const GTH_MEMORY_SNES_CGRAM: c_uint = 0x4754_0030;
+/// Snes9x: OAM, the low table and then the high one.
+pub const GTH_MEMORY_SNES_OAM: c_uint = 0x4754_0031;
+/// Snes9x: the PPU's registers, as a row of its line log.
+pub const GTH_MEMORY_SNES_REGISTERS: c_uint = 0x4754_0032;
 
 // Environment commands: `retro_environment_t`'s `cmd`, with the type `data` points to.
 pub const RETRO_ENVIRONMENT_EXPERIMENTAL: c_uint = 0x10000;

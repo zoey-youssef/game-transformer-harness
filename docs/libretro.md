@@ -123,13 +123,13 @@ this on the test core's lag option, at load, on reset and on `unserialize`.
 
 ### Private memory ids
 
-Our Genesis Plus GX and PCE Fast forks (docs/cores.md, "Forks") expose a frame's video state
+Our Genesis Plus GX, PCE Fast and Snes9x forks (docs/cores.md, "Forks") expose a frame's video state
 through `retro_get_memory_data`, read with `Core::memory(id)` like any core memory (any `u32`
 id reaches the core; `None` when it returns `NULL` or size 0). `libretro.h` gives the standard
 ids the low byte (`RETRO_MEMORY_MASK`) and leaves the rest to cores, so the private ids are
 `0x4754xxxx` ("GT"), unique across our cores. Each is a read-only view of the core's own
-storage, or a copy the core makes outside its serialize path: none is in a savestate, so
-state sizes and contents are the same as upstream's. Don't write through them. "Host order"
+storage, or a copy the core makes outside its serialize path: none is in a savestate, so they
+change no state's size or contents. Don't write through them. "Host order"
 is little-endian on every platform the harness builds for.
 
 The ids' only definition in code is `gth-libretro-sys`'s `GTH_MEMORY_*` constants
@@ -164,7 +164,16 @@ PCE Fast (`mednafen_pce_fast`), all `NULL` (size 0) before a game is loaded:
 | `0x47540021` | `palette` | 1024 | the VCE colour table as 512 host-order u16, 9 bits `GGGRRRBBB` (bits 8-6 green, 5-3 red, 2-0 blue): entries 0-255 background, 256-511 sprites |
 | `0x47540022` | `registers` | 48 | packed on every read, host-order: `0x00` 20 u16, VDC registers `0x00`-`0x13` by number (`MAWR`, `MARR`, `0x02` the VRAM read buffer `VRR`, `0x03`/`0x04` 0, `CR`, `RCR`, `BXR`, `BYR`, `MWR`, `HSR`, `HDR`, `VSR`, `VDR`, `VCR`, `DCR`, `SOUR`, `DESR`, `LENR`, `SATB`); `0x28` u8 the VDC address register (low 5 bits); `0x29` u8 the VDC status; `0x2A` u8 the VCE control register as written; `0x2B` 0; `0x2C` u16 the VCE colour table address; `0x2E` u16 0 |
 
-Both cores, and any other that logs its lines:
+Snes9x (`snes9x`), all `NULL` (size 0) before a game is loaded:
+
+| Id | Name | Bytes | Contents |
+|---|---|---|---|
+| `RETRO_MEMORY_VIDEO_RAM` (3) | `vram` | 65536 | VRAM as the PPU addresses it: 32768 little-endian words; upstream exposes it too |
+| `0x47540030` | `cgram` | 512 | 256 colours as host-order u16, `0bbbbbgggggrrrrr` |
+| `0x47540031` | `oam` | 544 | the 512-byte low table (128 sprites of X, Y, tile, attributes), then the 32-byte high table (2 bits a sprite) |
+| `0x47540032` | `registers` | 144 | one register row of 72 host-order u16 ("The line log" below), as of now, packed on every read |
+
+All three cores, and any other that logs its lines:
 
 | Id | Name | Bytes | Contents |
 |---|---|---|---|
@@ -183,7 +192,7 @@ of them each line was drawn with. `gth dump` writes it out (docs/dump.md, "Mid-f
 - `GTH_LINE_LOG_MAGIC` and `GTH_LINE_LOG_VERSION` in `gth-libretro-sys` are the header's (a test
   compares them), and the reader refuses a log with others.
 - It is always on: it costs a copy of video memory a frame and a few words a line, which is lost
-  in the noise of both cores' speed.
+  in the noise of the cores' speed (about 1% on Snes9x).
 - It is in static storage and in no savestate. It is emptied at each `retro_run`, and by
   `unserialize`, so after a load there is no log until a frame has run.
 
@@ -193,10 +202,11 @@ rows are each core's own `uint16` fields:
 | Core | Row 0 | Rows | Fields |
 |---|---|---|---|
 | `genesis_plus_gx` | displayed line 0 | 240; those past the display's height aren't drawn | 0-23 the VDP registers; 24, 25 the line's hscroll words for planes A and B; 26, 27 VSRAM words 0 and 1; 28-31 zero. `drawn[3]` counts the VRAM writes when the line's sprites were read, and the state bit `UNKNOWN_SPRITES` marks a line whose sprites that doesn't explain (docs/dump.md, "Genesis") |
+| `snes9x` | scanline 1 | 239 | 0-51 the last byte written to each of `$2100`-`$2133`; 52-59 the scrolls, BG1's H and V to BG4's; 60-67 `M7A`-`M7D`, `M7X`, `M7Y`, `M7HOFS`, `M7VOFS`; 68 the fixed colour, `0bbbbbgggggrrrrr`; 69 the first sprite in priority order, with bit 15 when it moves with the line; 70 the interlace field; 71 zero. Fields 52-67 are those the line latched at its dot 128 (32 or 8 in a few games). The others are those it was drawn with: a write to `$2102`, `$2103` or `$2133` (but for bits 0, 1 and 3), or OAM's address moving, also shows in earlier lines the core still had queued (docs/dump.md, "Super Nintendo"). `line` in a write is the scanline, 1 for row 0 |
 | `mednafen_pce_fast` | VDC line 14 | 249 | 0-9 `CR`, `RCR`, `BXR`, `BYR`, `MWR`, `HSR`, `HDR`, `VSR`, `VDR`, `VCR`; 10, 11 the latched X scroll and background row (not wrapped); 12 bit 2 burst mode, bit 3 displayed; 13 the display line, 0 outside it; 14 the VCE control register; 15 zero |
 
-The ids hold the known patterns of ppu's free test ROMs (`genesis-test-rom.rkt`'s output and
-`pce-test.s`, built locally and never committed: docs/roms.md).
+The ids hold the known patterns of ppu's free test ROMs (`genesis-test-rom.rkt`'s output,
+`pce-test.s` and `snes-test.s`, built locally and never committed: docs/roms.md).
 
 ## Test core
 

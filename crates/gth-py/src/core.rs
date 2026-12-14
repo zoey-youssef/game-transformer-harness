@@ -570,6 +570,12 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "MEMORY_PCE_REGISTERS",
         gth_libretro_sys::GTH_MEMORY_PCE_REGISTERS,
     )?;
+    module.add("MEMORY_SNES_CGRAM", gth_libretro_sys::GTH_MEMORY_SNES_CGRAM)?;
+    module.add("MEMORY_SNES_OAM", gth_libretro_sys::GTH_MEMORY_SNES_OAM)?;
+    module.add(
+        "MEMORY_SNES_REGISTERS",
+        gth_libretro_sys::GTH_MEMORY_SNES_REGISTERS,
+    )?;
     module.add_class::<Core>()?;
     Ok(())
 }
