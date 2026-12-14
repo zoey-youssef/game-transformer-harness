@@ -321,6 +321,19 @@ jobs:
           EOF
           [ -s "$RUNNER_TEMP/pins.tsv" ] || { echo "cores.lock pins no android core" >&2; exit 1; }
           diff <(cut -f1 "$RUNNER_TEMP/pins.tsv" | sort) <(cut -f1 "$RUNNER_TEMP/licences.tsv" | sort) || {
+            # A bumped core has no phone build pinned until that passed on the phone
+            # (docs/cores.md, "Bumping a pin"). Only a dry run goes on without it: a release
+            # never ships without a core. Each row must still be a core of cores.lock, and
+            # each pinned core must have a row.
+            [ "$MODE" = dry ] && python3 - "$RUNNER_TEMP/pins.tsv" "$RUNNER_TEMP/licences.tsv" <<'EOF'
+          import sys, tomllib
+          pins, rows = ({line.split("\t")[0] for line in open(path)} for path in sys.argv[1:])
+          waiting = rows - pins
+          if pins - rows or waiting - tomllib.load(open("cores.lock", "rb"))["cores"].keys():
+              sys.exit(1)
+          print(f"::warning::no release until cores.lock pins a phone build of {', '.join(sorted(waiting))}")
+          EOF
+          } || {
             echo "release.yml's licence table and cores.lock's android cores differ (< cores.lock)" >&2
             exit 1
           }

@@ -502,12 +502,23 @@ change, then test and publish each core again. They aren't in the desktop tag.
    check` (above), or push and read the `check` job's output, which fails and prints the
    reported version until the lock matches.
 3. Update the table above, with the reason for the commit.
-4. Merge; the workflow on main publishes the new tag's release. Commit its desktop hashes
-   (as above), keeping main's `aarch64-linux-android` lines.
-5. Test the bumped core's android build on the phone (from that run on main, which builds it
-   since its new android release doesn't exist), publish it by dispatch if it passes and
-   commit its android line ("The android releases"). Until then the lock pins no android
-   build of it, so the APK leaves it out; the other cores' android pins stay.
+4. For a forked core, push its branch, then the harness's: the cores workflow fetches the
+   commit, and builds the core for every platform, android included.
+5. Merge; the workflow on main publishes the new tag's release. Commit its desktop hashes
+   (as above) at once, keeping main's `aarch64-linux-android` lines: until then `gth cores
+   fetch` is a config error for every core.
+6. Test the bumped core's android build on the phone, publish it by dispatch if it passes and
+   commit its android line ("The android releases"). The build can be the branch run's, tested
+   before the merge, or the run's on main: the dispatch takes any cores run that built the
+   pinned commit.
+
+CI is green all the way, but **between steps 5 and 6 no app release can be made**. The lock then
+pins no android build of the core; the old build's hash can't stay, since the pins and the
+release are both the new commit's. The release workflow's dry runs accept that with a warning
+naming the cores that wait, while a tagged release fails, so none ever ships without a core
+(docs/android.md, "Releases"). An APK built by hand leaves the core out. Testing the branch's
+build before the merge makes that window as short as two dispatches; publishing still comes
+after the merge, as only main publishes.
 
 A bump invalidates every savestate and recording made with the old build: a core's savestate
 format and its emulation can change between commits, so reset states (`reset.state` in

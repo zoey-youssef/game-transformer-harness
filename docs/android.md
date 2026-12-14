@@ -579,7 +579,9 @@ flowchart LR
   android-ndk and harness actions, the Gradle build files or wrapper, the licence notices, `cores.lock`)
   runs `apk` and `sources` with the default version, a throwaway key and no secrets, and
   publishes nothing; so does a manual dispatch (`gh workflow run release.yml --ref
-  <branch>`). Other pushes stop after the few-second `plan` job.
+  <branch>`). A dry run passes, with a warning, while a bumped core waits for its phone test and
+  `cores.lock` pins no android build of it (docs/cores.md, "Bumping a pin"); a tag fails until
+  every core in the licence table has one. Other pushes stop after the few-second `plan` job.
 - **Installing on the phone.** Open
   `https://github.com/zoey-youssef/game-transformer-harness/releases` in the phone's
   browser, tap `gth-<version>.apk` under the release, and open the download. The first time,
