@@ -119,6 +119,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Truxton | `truxton-md` | the user's dump (`~/roms/manifest.md`); the rest of the config: `games/truxton-md/README.md` |
 | Lightening Force | `lightening-force` | the user's dump (`~/roms/manifest.md`); only `[content]` is final until G3 |
 | Robo Aleste (Sega CD, USA) | `robo-aleste` | the tracks: Redump disc 59313, matched by the user's dump; the BIOS (`bios_CD_U.bin`): the user's dump; the rest of the config: `games/robo-aleste/README.md`. Held out of training (Compile) |
+| Winds of Thunder (PC Engine CD, Japan) | `winds-of-thunder` | the tracks: Redump; the System Card (`syscard3.pce`): libretro-database's `System.dat`; the rest of the config: `games/winds-of-thunder/README.md` |
 | Alien, Assault, Demon Attack, Gravitar, Ms. Pac-Man, Phoenix, Pong, Robot Tank, Seaquest, Space Invaders, Stargunner, Yars' Revenge | `atari-<rom>` (`atari-ms-pacman`, docs/games.md, "Atari (ALE core)") | the ROMs ale-py 0.12.1 bundles ("Atari ROMs" below); MD5s from ALE's game table |
 | Battle Garegga, Ketsui, DoDonPachi III and DoDonPachi Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | `bgaregga`, `ket`, `ddp3`, `ddpdojblk` (in `ddp3.zip`, `in_parent`), `gunbird`, `s1945` | names, sizes and CRC-32s from the pinned FBNeo's driver tables (`a836e52`, below); SHA-1s from MAME 0.289 (below); `[content]` and `orientation` (270) are final for all six; the rest is final for `gunbird` and `s1945` (`[buttons]`, `[ram]`, `[reset]` and `[episode]`) and a stub for the others until G4-G6 |
 
@@ -166,8 +167,8 @@ directory (the git-ignored `data/` in a checkout, or anywhere else):
 <data_dir>/
   system/                 BIOS files at their game.toml paths, checked by name and SHA-1
                           (an archive by name); e.g. fbneo/pgm.zip; the Sega CD's
-                          bios_CD_U.bin, bios_CD_E.bin and bios_CD_J.bin, all three
-                          (docs/games.md, "Discs")
+                          bios_CD_U.bin, bios_CD_E.bin and bios_CD_J.bin, all three, and
+                          the PC Engine CD's syscard3.pce (docs/games.md, "Discs")
   cores/                  <core>_libretro.<so|dylib|dll>, unless core_path is given;
                           `gth cores fetch <data_dir>` puts the pinned builds here
   states/<game-id>/       reset savestates (game.toml `reset.state`, checked by SHA-1)

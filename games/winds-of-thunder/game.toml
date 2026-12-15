@@ -1,0 +1,76 @@
+# Winds of Thunder (PC Engine Super CD-ROM², Japan), Red / Hudson Soft, 1993: a disc
+# (docs/games.md, "Discs"). Lords of Thunder is its American release.
+# Final: [content] (Redump's tracks), [[bios]], the buttons and the reset to the first stage.
+# The rest is a stub until the game's RAM work: there are no RAM variables, and episodes never
+# end. Where everything here comes from: README.md.
+
+core = "mednafen_pce_fast"
+settle_frames = 0         # the CD drive, ADPCM and CD-DA are in the core's states (README.md)
+orientation = 0
+
+[content]
+file = "Winds of Thunder (Japan).cue"
+tracks = [                # Tracks 02 and 23 are data (Mode 1), the others CD-DA
+  { file = "Winds of Thunder (Japan) (Track 01).bin", size = 7914480, sha1 = "9ac3f1a11d434d186466917f1c7955bf7670c910", crc32 = "b979500c" },
+  { file = "Winds of Thunder (Japan) (Track 02).bin", size = 9320976, sha1 = "0d5c19a07c5bd47c5febf0ebb661eac5500702c7", crc32 = "99ae9dac" },
+  { file = "Winds of Thunder (Japan) (Track 03).bin", size = 16781520, sha1 = "b9ad6e3e271c29135f587f9f1f9b942827360637", crc32 = "c9ac13c9" },
+  { file = "Winds of Thunder (Japan) (Track 04).bin", size = 10915632, sha1 = "d27d673244311650699c0fc2ed99473db8de38e1", crc32 = "d6ad996d" },
+  { file = "Winds of Thunder (Japan) (Track 05).bin", size = 5292000, sha1 = "b136459f69f54cb9f4a668755dfcd189c146e2c3", crc32 = "c70508ed" },
+  { file = "Winds of Thunder (Japan) (Track 06).bin", size = 10687488, sha1 = "276998137a5c9dd3ce1f20b17aa7c42672b40639", crc32 = "239a815b" },
+  { file = "Winds of Thunder (Japan) (Track 07).bin", size = 10562832, sha1 = "f155fa7bb269e691a68a1b2afaba24122c385382", crc32 = "38eb2aec" },
+  { file = "Winds of Thunder (Japan) (Track 08).bin", size = 21024528, sha1 = "704c483944ac3058016c48fa6f11ea2a88efeac9", crc32 = "414f9dd0" },
+  { file = "Winds of Thunder (Japan) (Track 09).bin", size = 10654560, sha1 = "1a4e3530baa62899b6dc5bd4937674aeb3a66c2d", crc32 = "a23db1b8" },
+  { file = "Winds of Thunder (Japan) (Track 10).bin", size = 2845920, sha1 = "a7bdc1aff21c1d5fe9fbac9150373a42f15220ea", crc32 = "eaaf3aee" },
+  { file = "Winds of Thunder (Japan) (Track 11).bin", size = 31627344, sha1 = "e2a0ed17a6122947a70c31e9ec44b84a9f915846", crc32 = "437a0274" },
+  { file = "Winds of Thunder (Japan) (Track 12).bin", size = 47131728, sha1 = "e2a8b11bec19df7b2a19fef3ce62d1f00bfad289", crc32 = "9aea743d" },
+  { file = "Winds of Thunder (Japan) (Track 13).bin", size = 47094096, sha1 = "9c5caa272466479a4e89a192edd23a21c162516f", crc32 = "e469fce7" },
+  { file = "Winds of Thunder (Japan) (Track 14).bin", size = 47242272, sha1 = "2d1021412fff931782b898399240c5c65ef1927f", crc32 = "77358e8d" },
+  { file = "Winds of Thunder (Japan) (Track 15).bin", size = 47510400, sha1 = "1efdcbc178d179db5cd25b4ade6071d935979144", crc32 = "d5d5d853" },
+  { file = "Winds of Thunder (Japan) (Track 16).bin", size = 47373984, sha1 = "82db525572ba58615f3c65e3e5f0e38525fb0b46", crc32 = "c70e541a" },
+  { file = "Winds of Thunder (Japan) (Track 17).bin", size = 47296368, sha1 = "4364519fd027d2755383daf473c07460a96027c2", crc32 = "21ace41c" },
+  { file = "Winds of Thunder (Japan) (Track 18).bin", size = 47258736, sha1 = "039a725155256e69481b565764e9271174c77636", crc32 = "bae4fb28" },
+  { file = "Winds of Thunder (Japan) (Track 19).bin", size = 8871744, sha1 = "1a3c256c8ad8872d45da20b0a632780aa6107449", crc32 = "c914b8ec" },
+  { file = "Winds of Thunder (Japan) (Track 20).bin", size = 31516800, sha1 = "de1ac336401c13d18e02d4e5a18471ccd4e18114", crc32 = "797fc3ab" },
+  { file = "Winds of Thunder (Japan) (Track 21).bin", size = 31354512, sha1 = "ee80c58dc0d2345427fd009c9cc529b25ddca8ae", crc32 = "06d519f5" },
+  { file = "Winds of Thunder (Japan) (Track 22).bin", size = 31761408, sha1 = "e51b9987818679a4f214b6d10036e871aec1a7f1", crc32 = "3bd91411" },
+  { file = "Winds of Thunder (Japan) (Track 23).bin", size = 8975232, sha1 = "3dbd0816e5c6302b461d3739b0e848b580288746", crc32 = "046ba01c" },
+]
+
+[[bios]]
+file = "syscard3.pce"     # the Japanese Super System Card 3.0
+size = 262144
+sha1 = "79f5ff55dd10187c7fd7b8daab0b3ffbd1f56a2c"
+crc32 = "6d9a73ef"
+
+# The core maps RetroPad B to the PC Engine's button II and A to button I.
+[buttons]
+b = "shot"                # II: fire (held: the game's own autofire)
+a = "bomb"                # I: bomb
+
+# From power-on through the System Card, the title and the menus, each left as it stands, to
+# the first frames in which the ship answers the d-pad and buttons (README.md, "Reset"). Run is
+# `start`. 3,458 frames.
+[reset]
+script = [
+  { press = [], frames = 200 },         # the System Card's screen
+  { press = ["start"], frames = 4 },    # PUSH RUN BUTTON: the disc boots
+  { press = [], frames = 600 },         # into the intro
+  { press = ["start"], frames = 4 },    # skip the intro
+  { press = [], frames = 600 },
+  { press = ["start"], frames = 4 },    # skip the title's opening
+  { press = [], frames = 400 },
+  { press = ["start"], frames = 4 },    # START: the map of the stages
+  { press = [], frames = 400 },
+  { press = ["start"], frames = 4 },    # the stage the cursor starts on
+  { press = [], frames = 400 },
+  { press = ["start"], frames = 4 },    # the armour it starts on: the shop
+  { press = [], frames = 600 },
+  { press = ["start"], frames = 4 },    # leave the shop: the stage loads
+  { press = [], frames = 230 },         # the ship answers from frame 226 of these
+]
+
+[episode]
+terminate = "0"           # stub: never ends until the RAM variables are found
+
+[core_options]
+pce_fast_cdbios = "System Card 3"  # syscard3.pce

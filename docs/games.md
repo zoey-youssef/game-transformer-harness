@@ -375,7 +375,7 @@ directory.
 
 ### Discs
 
-A CD game (Sega CD, and the PC Engine CD next: nothing here is specific to one system) is a
+A CD game (Sega CD and PC Engine CD: nothing here is specific to one system) is a
 cue sheet and the track files it names, dumped as Redump does (one `.bin` per track, plus the
 `.cue`). Its `[content]` names the cue sheet and lists the tracks in the sheet's order,
 with no hashes for the sheet itself: dumping tools write different headers (`REM`,
@@ -422,6 +422,11 @@ one for the region it detects on the disc (`genesis_plus_gx_region_detect`, auto
 default). A game's `[[bios]]` lists only its own region's, the one it can't boot without,
 and the game pins that region with the core option, so the BIOS it boots doesn't depend on
 detection (`games/robo-aleste`).
+
+The PC Engine CD's BIOS (PCE Fast) is the System Card, a HuCard image: `syscard3.pce`, the Super
+System Card 3.0, which runs CD-ROM² and Super CD-ROM² games. The core picks the file by its option
+`pce_fast_cdbios`, which the game pins too. The card waits for Run before it boots the disc, so
+the reset script presses it (`games/winds-of-thunder`).
 
 ### Buttons
 

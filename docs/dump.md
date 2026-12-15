@@ -533,6 +533,8 @@ forks' pins move with it.
   checks, with ppu's checkout in `GTH_PPU_DIR`:
   - Gunhed: a recording made with its default framing (240 rows) dumps 242 rows from line
     14, and the whole recording replays with the dump's options without a desync.
+  - Winds of Thunder: a stage frame of a disc's recording has the PC Engine's files under
+    `PC Engine CD`, with no warnings (`tests/test_winds_of_thunder.py`).
   - ppu's `tools/dump/test/pce-test.s`, assembled with cc65's `ca65` and `ld65`,
     against the values its check.py expects of Mesen's dump: the memory at the display's start,
     the writes of the raster handler, and the scroll split on line 100, where the screenshot

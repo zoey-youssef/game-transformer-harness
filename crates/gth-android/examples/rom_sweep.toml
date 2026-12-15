@@ -195,6 +195,13 @@ auto_rewind = true
 warning = "the game ended at frame 2564 without a death counted there (the last at 2306): the death that ends the game doesn't rewind"
 reason = "Not a gap: the last ship's hit is counted, and rewinds, at frame 2306. The episode ends 258 frames later, when the scene does, because an extra ship earned by its last shots would go on (games/truxton-md/README.md, \"Credits\")"
 
+[winds-of-thunder]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+
 [zanac]
 seed = 1
 deaths = [250, 650, 3093]
