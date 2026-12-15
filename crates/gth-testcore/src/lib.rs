@@ -158,6 +158,8 @@ struct Game {
 enum VideoSystem {
     Off,
     Genesis,
+    /// The Genesis's, with the Mega-CD's beside them.
+    SegaCd,
     Pce,
 }
 
@@ -168,6 +170,16 @@ struct Video {
     log: LineLog,
     areas: Vec<(c_uint, Box<[u8]>)>,
 }
+
+/// The Genesis's areas: each one's memory id and size.
+const GENESIS_AREAS: [(c_uint, usize); 4] = [
+    (RETRO_MEMORY_VIDEO_RAM, VRAM_SIZE),
+    (GTH_MEMORY_GENESIS_REG, 32),
+    (GTH_MEMORY_GENESIS_CRAM, 128),
+    (GTH_MEMORY_GENESIS_VSRAM, 80),
+];
+/// The Mega-CD's word RAM: 256 KB in either mode.
+const WORD_RAM_SIZE: usize = 0x40000;
 
 /// `gth_testcore_line_log`: what the fake line log says the frame did.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -287,11 +299,16 @@ impl Video {
     fn new(system: VideoSystem, log: LineLog) -> Option<Self> {
         let sizes: &[(c_uint, usize)] = match system {
             VideoSystem::Off => return None,
-            VideoSystem::Genesis => &[
-                (RETRO_MEMORY_VIDEO_RAM, VRAM_SIZE),
-                (GTH_MEMORY_GENESIS_REG, 32),
-                (GTH_MEMORY_GENESIS_CRAM, 128),
-                (GTH_MEMORY_GENESIS_VSRAM, 80),
+            VideoSystem::Genesis => &GENESIS_AREAS,
+            VideoSystem::SegaCd => &[
+                GENESIS_AREAS[0],
+                GENESIS_AREAS[1],
+                GENESIS_AREAS[2],
+                GENESIS_AREAS[3],
+                (GTH_MEMORY_SCD_WORD_RAM_2M, WORD_RAM_SIZE),
+                (GTH_MEMORY_SCD_WORD_RAM_1M, WORD_RAM_SIZE),
+                (GTH_MEMORY_SCD_REGS, 512),
+                (GTH_MEMORY_SCD_GFX_STATE, 28),
             ],
             VideoSystem::Pce => &[
                 (RETRO_MEMORY_VIDEO_RAM, VRAM_SIZE),
@@ -330,7 +347,7 @@ impl Video {
         let vram = logged(RETRO_MEMORY_VIDEO_RAM, &vram);
         match system {
             VideoSystem::Off => Vec::new(),
-            VideoSystem::Genesis => {
+            VideoSystem::Genesis | VideoSystem::SegaCd => {
                 let cram = logged(GTH_MEMORY_GENESIS_CRAM, &[(SPLIT_LINE, 5, 0x0FF)]);
                 let vsram = logged(GTH_MEMORY_GENESIS_VSRAM, &[(SPLIT_LINE, 1, 0x3333)]);
                 let reg = self.area(GTH_MEMORY_GENESIS_REG)[..24].to_vec();
@@ -399,7 +416,7 @@ impl Video {
         }
         match system {
             VideoSystem::Off => {}
-            VideoSystem::Genesis => {
+            VideoSystem::Genesis | VideoSystem::SegaCd => {
                 // The sprite table at VDP $F000 (register 5 = $78), 2x2 cells each, linked.
                 for i in 0..sprites {
                     let link = if i + 1 < sprites { i as u16 + 1 } else { 0 };
@@ -486,10 +503,55 @@ impl Video {
                 registers[0x2A] = 0x00;
             }
         }
+        if system == VideoSystem::SegaCd {
+            self.fill_sega_cd(frame);
+        }
         if self.log != LineLog::Off {
             let log = self.line_log();
             self.area(GTH_MEMORY_LINE_LOG).copy_from_slice(&log);
         }
+    }
+
+    /// The Mega-CD's areas for frame number `frame`. Both word RAM buffers are filled, with
+    /// different words, though only the current mode's means anything: the other is stale, as
+    /// the real core's is.
+    fn fill_sega_cd(&mut self, frame: u64) {
+        let n = frame as u16;
+        let one_megabit = !frame.is_multiple_of(2);
+        let word_ram = self.area(GTH_MEMORY_SCD_WORD_RAM_2M);
+        for w in 0..WORD_RAM_SIZE / 2 {
+            let high = (w >> 16) as u16 * 0x5A5A;
+            put_word(word_ram, w, (w as u16 ^ high).wrapping_add(n));
+        }
+        // Bank 0's 65536 words, then bank 1's.
+        let word_ram = self.area(GTH_MEMORY_SCD_WORD_RAM_1M);
+        for w in 0..WORD_RAM_SIZE / 2 {
+            let bank = (w >> 16) as u16 * 0xA5A5;
+            put_word(word_ram, w, (!(w as u16) ^ bank).wrapping_add(n));
+        }
+        // Every register differs from the others. Word 1 ($FF8002) has the mode (bit 2: 1M) on
+        // odd frames and a priority mode (bits 3-4). Word $2C ($FF8058) has GRON (bit 15) every
+        // 4th frame.
+        let regs = self.area(GTH_MEMORY_SCD_REGS);
+        for i in 0..256 {
+            put_word(regs, i, (i as u16 * 0x0101) ^ 0x5A00);
+        }
+        let mode = if one_megabit { 1 << 2 } else { 0 };
+        let priority = (frame % 3) as u16;
+        put_word(regs, 0x01, 0x2A00 | priority << 3 | mode);
+        let gron = u16::from(frame.is_multiple_of(4));
+        put_word(regs, 0x2C, gron << 15 | 3);
+        // `gfx_context_save`'s fields, in its order and sizes (docs/libretro.md).
+        let gfx = self.area(GTH_MEMORY_SCD_GFX_STATE);
+        put_u32(gfx, 0, 0x0012_3400 + u32::from(n)); // cycles
+        put_u32(gfx, 1, 0x00A1_B2C3); // cyclesPerLine
+        put_u32(gfx, 2, 0x007F_FFFE); // dotMask
+        gfx[12] = 0x0C; // stampShift
+        gfx[13] = 0x07; // mapShift
+        put_word(gfx, 7, 0x1D2E); // bufferOffset
+        put_u32(gfx, 4, 0x0002_4680); // bufferStart
+        put_u32(gfx, 5, 0x0001_5678); // tracePtr
+        put_u32(gfx, 6, 0x0003_8000); // mapPtr
     }
 }
 
@@ -791,6 +853,7 @@ fn read_options() -> Options {
     };
     let video = match read_option(VIDEO_KEY) {
         Some(b"genesis") => VideoSystem::Genesis,
+        Some(b"segacd") => VideoSystem::SegaCd,
         Some(b"pce") => VideoSystem::Pce,
         _ => VideoSystem::Off,
     };
@@ -835,7 +898,7 @@ pub unsafe extern "C" fn retro_set_environment(callback: retro_environment_t) {
         },
         retro_variable {
             key: VIDEO_KEY.as_ptr(),
-            value: c"Fake video memory under a fork's memory ids; off|genesis|pce".as_ptr(),
+            value: c"Fake video memory under a fork's memory ids; off|genesis|pce|segacd".as_ptr(),
         },
         retro_variable {
             key: LINE_LOG_KEY.as_ptr(),

@@ -256,9 +256,9 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   drew until the next frame draws, and a repeated frame leaves the list of the frame it
   repeats. With the option `off` nothing
   changes.
-- **Video memory**: with the `gth_testcore_video` core option `genesis` or `pce` (default
-  `off`, read at load), `retro_get_memory_data` also answers our Genesis Plus GX or PCE Fast
-  fork's ids (above, "Private memory ids") with fake contents of the same sizes, for
+- **Video memory**: with the `gth_testcore_video` core option `genesis`, `segacd` or `pce`
+  (default `off`, read at load), `retro_get_memory_data` also answers our Genesis Plus GX or PCE
+  Fast fork's ids (above, "Private memory ids") with fake contents of the same sizes, for
   `gth dump` (docs/dump.md). They are recomputed from the frame number after each frame and
   on load, reset and `unserialize`, so a load restores them. Words are host-order u16. VRAM
   word w holds w + frame (wrapping), then a sprite table of 1 + frame % 8 sprites is written
@@ -266,7 +266,12 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   x = y = 128 + 16i; register 0 has bit 4 (H interrupt) on odd frames, register 11 is
   frame % 4 (the hscroll mode), register 12 is 0 (H32) every third frame and $81 (H40)
   otherwise, register 18 is 5 (a window) on even frames; CRAM entry i is (7i + frame) & $1FF
-  and VSRAM word i (all 16 bits) is $1234i + frame. PCE: SAT entry i is a 16x16 sprite at
+  and VSRAM word i (all 16 bits) is $1234i + frame. Sega CD: the Genesis's, and gate-array word
+  i is $0101i ^ $5A00, but $FF8002 is $2A00 with bit 2 (1M mode) on odd frames and frame % 3 in
+  bits 3-4, and $FF8058 is 3 with bit 15 (GRON) every fourth frame; 2M word RAM word w is
+  (w & $FFFF) ^ $5A5A (the XOR in its second half only) + frame, and word i of 1M bank b is
+  ~i ^ $A5A5 (the XOR in bank 1 only) + frame, both filled in either mode; the ASIC's state is
+  constant but for `cycles`, $123400 + frame. PCE: SAT entry i is a 16x16 sprite at
   y = 64 + 16i, x = 32 + 16i; the VDC registers are CR $C8 (with bit 2, the RCR interrupt, on
   odd frames), RCR $80, BXR frame & $3FF, BYR 2 * frame & $1FF, MWR $10, HSR $0202, HDR
   $031F, VSR $0F02, VDR $EF, VCR 4; palette entry i is (5i + frame) & $1FF. The 320x240
@@ -277,9 +282,9 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   read at load) adds a line log (above) whose end is that memory. `still`: no writes, and every
   displayed line has the frame-end registers (PCE lines outside the display have BXR $3FF, which
   a dump must not show). `split`: up to displayed line 100 the registers differ
-  (Genesis: register 7 is $21 and the first hscroll $50; PCE: BXR $155, BYR $AA), and writes
-  after line 100 is drawn change CRAM or palette word 5 from $FF, VSRAM word 1 from $3333 and
-  VRAM word $10 from $2222, which a write after line 50 had changed from $1111.
+  (Genesis and Sega CD: register 7 is $21 and the first hscroll $50; PCE: BXR $155, BYR $AA), and
+  writes after line 100 is drawn change CRAM or palette word 5 from $FF, VSRAM word 1 from $3333
+  and VRAM word $10 from $2222, which a write after line 50 had changed from $1111.
 - **Input**: port 0 joypad, queried per button (not with `RETRO_DEVICE_ID_JOYPAD_MASK`).
 - **Audio**: 800 silent stereo frames per `retro_run`, through the batch callback.
 - **RAM**: `RETRO_MEMORY_SYSTEM_RAM` is 256 bytes, also registered with `SET_MEMORY_MAPS` at

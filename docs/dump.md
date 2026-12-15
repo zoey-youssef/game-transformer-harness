@@ -445,8 +445,8 @@ forks' pins move with it.
 - **PC Engine rows (CI).** Each rule for `registers.bin`'s fields is checked on registers made
   to show it: CR's cleared bits and `EX` 3, the burst flag, `MWR_LATCHED`'s CG mode bit, the
   `VCE_CR` bits kept, and `SCROLL_Y` and `LINE` in and outside the display.
-- **Sega CD (CI).** The test core doesn't fake the Mega-CD's ids, so its detection, scan
-  columns and warning are checked on a fake source in Python.
+- **Sega CD (CI).** Its detection, scan columns and warning are checked on a fake source in
+  Python.
 - **Line log (CI).** The test core's fake log (`gth_testcore_line_log`): `still` gives the files
   of a core with no log byte for byte, and `split` changes registers and every memory after line
   100, which must show in the rows, the writes and the counts from line 101. Damaged logs give

@@ -499,7 +499,7 @@ GENESIS_MEMORY = {
 
 
 def test_a_sega_cd_is_told_from_a_genesis_by_its_gate_array():
-    """No test core fakes the Mega-CD's ids, so this reads them from a fake source."""
+    """Read from a fake source, so the test sets the registers."""
     cartridge = FakeSource(GENESIS_MEMORY)
     assert dump.system_of(cartridge) is genesis.SYSTEM
     row = dump.scan_row(cartridge, 1)

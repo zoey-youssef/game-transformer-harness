@@ -416,6 +416,38 @@ fn video_option_fakes_the_forks_video_memory_from_the_frame_number() {
     );
     drop(core);
 
+    let mut core = load_with(None, &[("gth_testcore_video", "segacd")]).expect("load");
+    let sizes = [
+        (RETRO_MEMORY_VIDEO_RAM, 65536),
+        (GTH_MEMORY_GENESIS_REG, 32),
+        (GTH_MEMORY_SCD_WORD_RAM_2M, 262144),
+        (GTH_MEMORY_SCD_WORD_RAM_1M, 262144),
+        (GTH_MEMORY_SCD_REGS, 512),
+    ];
+    for (id, size) in sizes.into_iter().chain([(GTH_MEMORY_SCD_GFX_STATE, 28)]) {
+        assert_eq!(core.memory(id).map(<[u8]>::len), Some(size), "{id:#x}");
+    }
+    core.run_frames(3, 0);
+    let regs = core.memory(GTH_MEMORY_SCD_REGS).expect("regs").to_vec();
+    assert_eq!(word(&regs, 1), 0x2A04, "1M mode on odd frames");
+    let banks = core
+        .memory(GTH_MEMORY_SCD_WORD_RAM_1M)
+        .expect("banks")
+        .to_vec();
+    assert_eq!(
+        (word(&banks, 1), word(&banks, 0x10001)),
+        (0x0001, 0x5A5E),
+        "bank 0's word 1 and bank 1's"
+    );
+    core.run_frames(1, 0);
+    let regs = core.memory(GTH_MEMORY_SCD_REGS).expect("regs").to_vec();
+    assert_eq!(
+        (word(&regs, 1), word(&regs, 0x2C)),
+        (0x2A08, 0x8003),
+        "2M mode, GRON"
+    );
+    drop(core);
+
     let mut core = load_with(None, &[("gth_testcore_video", "pce")]).expect("load");
     let sizes = [
         (RETRO_MEMORY_VIDEO_RAM, 65536),
