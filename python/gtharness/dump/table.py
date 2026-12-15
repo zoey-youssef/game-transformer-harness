@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from gtharness.dump import genesis, pce, sega_cd, snes
+from gtharness.dump import genesis, pce, pce_cd, sega_cd, snes
 from gtharness.dump.system import Source, System
 from gtharness.errors import ConfigError
 
 SYSTEMS: tuple[System, ...] = (
     sega_cd.SYSTEM,  # before Genesis, whose ids it answers too
     genesis.SYSTEM,
+    pce_cd.SYSTEM,  # before PC Engine, whose ids it answers too
     pce.SYSTEM,
     snes.SYSTEM,
 )
@@ -45,10 +46,12 @@ is known."""
 
 
 def system_of(source: Source) -> System:
-    """The system ``source`` runs, by which memory ids its core answers; `ConfigError` when it
-    answers none's (not one of our forks)."""
+    """The system ``source`` runs, by which memory ids its core answers and what its memory map
+    holds; `ConfigError` when it answers none's (not one of our forks)."""
     for system in SYSTEMS:
-        if all(source.memory(id) is not None for id in system.ids):
+        if all(source.memory(id) is not None for id in system.ids) and (
+            system.mapped is None or source.read_mapped(system.mapped, 1) is not None
+        ):
             return system
     names = ", ".join(system.name for system in SYSTEMS)
     raise ConfigError(

@@ -471,6 +471,11 @@ impl Replayer {
         self.core.memory(id)
     }
 
+    /// `len` bytes of the core's memory map at `address` now (as [`Core::read_mapped`]).
+    pub fn read_mapped(&mut self, address: usize, len: usize) -> Option<&[u8]> {
+        self.core.read_mapped(address, len)
+    }
+
     /// Replays the rest of the recording; returns the number of frames replayed in all.
     pub fn run_to_end(&mut self) -> Result<u64> {
         while self.step()?.is_some() {}

@@ -469,6 +469,20 @@ impl Core {
             .map(|memory| PyBytes::new(py, memory)))
     }
 
+    /// A copy of `len` bytes at `address` in the core's memory map (docs/libretro.md, "Host"),
+    /// or `None` if no region holds them all.
+    fn read_mapped<'py>(
+        &mut self,
+        py: Python<'py>,
+        address: usize,
+        len: usize,
+    ) -> errors::Result<Option<Bound<'py, PyBytes>>> {
+        Ok(self
+            .core()?
+            .read_mapped(address, len)
+            .map(|memory| PyBytes::new(py, memory)))
+    }
+
     /// A copy of the core's state area `name` (docs/libretro.md, "Named areas"), or `None` if
     /// it has none. For labels and tests, never for a policy.
     fn area<'py>(

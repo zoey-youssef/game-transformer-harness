@@ -4,9 +4,10 @@
 screenshot as plain files, for tools outside the harness to read. This page defines their formats.
 [ppu](https://github.com/zoey-youssef/vk_ppu), whose renderers are tested on them, reads the
 files and links here; the harness never depends on ppu. `gth dump` needs one of our core forks:
-`genesis_plus_gx` for Genesis and Sega CD, `mednafen_pce_fast` for PC Engine, `snes9x` for Super
-Nintendo. The ids it reads are listed in [libretro.md](libretro.md), "Private memory ids". It
-tells the system by which ids the core answers. Any other core is an error.
+`genesis_plus_gx` for Genesis and Sega CD, `mednafen_pce_fast` for PC Engine and PC Engine CD,
+`snes9x` for Super Nintendo. The ids it reads are listed in [libretro.md](libretro.md), "Private
+memory ids". It tells the system by which ids the core answers, and PC Engine CD from PC Engine
+by the CD's RAM in the core's memory map. Any other core is an error.
 
 ```sh
 gth dump DATA_DIR RECORDING --frame F --out DIR    # replay RECORDING to frame F
@@ -48,7 +49,7 @@ the same zlib).
 
 `info.txt` holds `key=value` lines in this order:
 - `formatVersion`: `2` ("Format version" below).
-- `console`: `Genesis`, `Sega CD`, `PC Engine` or `SNES`.
+- `console`: `Genesis`, `Sega CD`, `PC Engine`, `PC Engine CD` or `SNES`.
 - `core` and `libraryVersion`.
 - `pin`: the `cores.lock` commit when the library is the pinned build, else `unpinned`. A
   recording takes it from its own `meta.toml`, unless `--core-path` names the library.
@@ -61,7 +62,7 @@ the same zlib).
   Each system lists its own (`picture_options` in its module), and ones the core doesn't have are
   left out.
 - `frame`, `width` and `height`.
-- PC Engine only: `firstLine`, the VDC line of row 0.
+- PC Engine and PC Engine CD only: `firstLine`, the VDC line of row 0.
 - `rows` and `rowBytes`: the size of the register rows, `registers.bin` on PC Engine and Super
   Nintendo, and `line-registers.bin` on Genesis (with `perLine=yes` only).
 - Super Nintendo only: `field`, the interlace field the frame drew, 0 or 1.
@@ -282,6 +283,12 @@ They differ from these in that:
   rows at each byte written to `BYR`. In ppu's `pce-test.s` the second byte lands after line 100
   is drawn, so lines 100 and 101 both draw row 1, and the lines below are a row behind Mesen's.
 
+### PC Engine CD
+
+The PC Engine's files, keys, framing and `--scan` columns, with nothing added: the CD unit adds
+RAM and sound, and its games draw through the same video chips. Only `console` differs. CD games
+are drawn from RAM that is loaded from the disc, so the dump has no CD state.
+
 ### Super Nintendo
 
 Every word is little-endian. The files that ppu's Mesen 2 script writes too have its layouts.
@@ -425,14 +432,16 @@ for pce_fast's (libretro.md, "Test core"), and gth dump sets it to 0 too.
 
 ## Adding a system
 
-The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`, `snes.py`). To add one:
+The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`, `pce_cd.py`,
+`snes.py`). To add one:
 
 1. If the core exposes new memory, define its ids once, in Rust, and document them
    ([libretro.md](libretro.md), "Private memory ids").
 2. If games change the system's registers or memory mid-frame, log that in the core ("Logging a
    new core's lines" below).
 3. Write `dump/<system>.py`, defining `SYSTEM`, a `System` (`dump/system.py`). It holds:
-   - the `console` name and the ids that tell the system from the others;
+   - the `console` name and the ids that tell the system from the others, with an address that
+     its memory map must hold (`mapped`) if another system's core answers the same ids;
    - the files it writes and the `--scan` columns it fills;
    - the framing options to set, by core, and the options that change the picture;
    - `read`, which returns the files, the system's own `info.txt` keys and any warnings;
@@ -440,8 +449,8 @@ The package has one module per system (`genesis.py`, `sega_cd.py`, `pce.py`, `sn
 4. Add its line to `SYSTEMS` in `dump/table.py`. `system_of`, the `--scan` header, the framing
    options and the files a reused directory is cleared of all come from that table. `SYSTEMS`
    is tried in order, so a system whose core also answers another's ids goes before it, as
-   Sega CD does before Genesis. Otherwise it goes last, which puts its new `--scan` columns
-   last.
+   Sega CD does before Genesis and PC Engine CD before PC Engine. Otherwise it goes last,
+   which puts its new `--scan` columns last.
 5. Describe its files above, and test it against fake memory in the test core
    (`gth_testcore_video`, libretro.md) or a fake source (`tests/test_dump.py`). Give it a
    blank source in that file's `FAKE_SOURCES` too: a test over every system in `SYSTEMS` fails
@@ -487,6 +496,8 @@ forks' pins move with it.
   ones, and its two word RAM buffers differ. Every word of `wordram.bin` and field of `asic.bin`
   is checked in both modes, and the other files against a Genesis dump of the same frame.
   Detection, the mode bit, the interleave and unset ASIC pointers are checked on a fake source.
+- **PC Engine CD (CI).** The test core's `pcecd` is its `pce` with the CD's RAM in the memory
+  map. Dumps of both, from `--rom` and from a recording, must differ in `console` only.
 - **Line log (CI).** The test core's fake log (`gth_testcore_line_log`): `still` gives the files
   of a core with no log byte for byte, and `split` changes registers and every memory after line
   100, which must show in the rows, the writes and the counts from line 101. Damaged logs give
@@ -540,7 +551,7 @@ forks' pins move with it.
 
 The package is pure Python over thin `_native` bindings with no logic of their own
 (native.md):
-- `memory(id)` on `Core` and `Replayer`.
+- `memory(id)` and `read_mapped(address, len)` on `Core` and `Replayer`.
 - `native_frame()`: the last frame as `uint8[h, w, 3]` at the core's size, converted by
   gth-frame's `to_rgb8`.
 - `option(key)`: a core option's current value.

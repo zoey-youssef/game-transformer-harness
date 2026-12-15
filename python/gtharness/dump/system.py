@@ -17,6 +17,7 @@ class Source(Protocol):
     """What a dump reads: `_native.Replayer` and `_native.Core` both are one."""
 
     def memory(self, id: int) -> bytes | None: ...
+    def read_mapped(self, address: int, len: int) -> bytes | None: ...
     def option(self, key: str) -> str | None: ...
     def native_frame(self) -> npt.NDArray[np.uint8]: ...
 
@@ -57,6 +58,9 @@ class System:
     """The current frame's memory, given the screenshot's height in rows."""
     scan: Callable[[Source], dict[str, str]]
     """The current frame's `scan_columns`."""
+    mapped: int | None = None
+    """An address that the core's memory map must hold too, for a system whose core answers the
+    same `ids` as another's."""
 
 
 def area(source: Source, id: int, size: int) -> bytes:

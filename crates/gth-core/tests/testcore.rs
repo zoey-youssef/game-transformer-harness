@@ -355,6 +355,21 @@ fn memory_map_reads_the_system_ram() {
     assert_eq!(core.read_mapped(253, 4), None, "past the end");
     assert_eq!(core.read_mapped(usize::MAX, 2), None);
     assert!(core.memory(RETRO_MEMORY_SAVE_RAM).is_none());
+    assert!(core.read_mapped(0x10_0000, 1).is_none(), "no CD RAM");
+    drop(core);
+
+    let mut core = load_with(None, &[("gth_testcore_video", "pcecd")]).expect("load");
+    assert_eq!(core.memory_regions().len(), 2);
+    assert_eq!(core.read_mapped(0, 4), Some(&[0; 4][..]));
+    assert_eq!(
+        core.read_mapped(0x10_0000, 0x10000),
+        Some(&[0; 0x10000][..])
+    );
+    assert_eq!(
+        core.read_mapped(0x10_FFFF, 2),
+        None,
+        "past the CD RAM's end"
+    );
 }
 
 fn word(area: &[u8], index: usize) -> u16 {

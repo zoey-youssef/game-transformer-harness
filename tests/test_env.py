@@ -565,6 +565,8 @@ def test_native_core_info(testcore_path: Path, tmp_path: Path):
         av = core.av_info()
         assert (av["base_width"], av["base_height"], av["fps"]) == (320, 240, 60)
         assert core.memory(0) is None, "no save RAM"
+        assert core.read_mapped(0, 256) == core.memory(2), "the system RAM"
+        assert core.read_mapped(253, 4) is None, "past the region's end"
         assert core.option("gth_testcore_step") == "2", "the default"
         assert core.option("no_such_option") is None
         frame = core.native_frame()

@@ -474,14 +474,24 @@ def test_a_reused_output_directory_holds_only_the_last_dump(
 
 class FakeSource:
     """A dump's source whose core answers ``memory`` (id to bytes) and ``options``, with a
-    black frame."""
+    black frame. Its memory map is ``mapped``, zeros from address to length."""
 
-    def __init__(self, memory: dict[int, bytes], options: dict[str, str] | None = None):
+    def __init__(
+        self,
+        memory: dict[int, bytes],
+        options: dict[str, str] | None = None,
+        mapped: dict[int, int] | None = None,
+    ):
         self._memory = memory
         self._options = options or {}
+        self._mapped = mapped or {}
 
     def memory(self, id: int) -> bytes | None:
         return self._memory.get(id)
+
+    def read_mapped(self, address: int, len: int) -> bytes | None:
+        inside = any(a <= address and address + len <= a + n for a, n in self._mapped.items())
+        return bytes(len) if inside else None
 
     def option(self, key: str) -> str | None:
         return self._options.get(key)
@@ -608,6 +618,34 @@ def test_a_sega_cd_frame_is_written_in_the_documented_formats(
         0x123400 + frame, 0xA1B2C3, 0x7FFFFE, 0x0C, 0x07, 0x1D2E, 0x24680, 0x15678, 0x38000,
     )  # fmt: skip
     assert len(asic) == 56
+
+
+def test_a_pc_engine_cd_frame_is_a_hucards_under_its_own_console_name(
+    testcore_path: Path, testcore_data: Path, tmp_path: Path
+):
+    """Every file and every other key of ``info.txt`` are a HuCard's, from ``--rom`` and from a
+    recording, with a line log. Only the CD's RAM in the memory map tells them apart."""
+    log = {"gth_testcore_line_log": "split"}
+    for how in ("rom", "replay"):
+        dumps = {}
+        for video in ("pce", "pcecd"):
+            out = tmp_path / how / video
+            options = {"gth_testcore_video": video} | log
+            if how == "rom":
+                written = dump.dump_rom(content_of(testcore_data), "gth_testcore", 5, out,
+                                        testcore_data, core_options=options,
+                                        core_path=testcore_path)  # fmt: skip
+            else:
+                path = record(testcore_path, testcore_data, tmp_path / f"{video}.gthrec", **options)
+                written = dump.dump_replay(path, 5, out, testcore_data, core_path=testcore_path)
+            assert written.warnings == []
+            info = dict(info_of(out))
+            assert info["perLine"] == "yes"
+            for key in ("recording", "coreOptions"):  # they name the video option or the file
+                info.pop(key, None)
+            dumps[video] = (info.pop("console"), info, written.files)
+        assert (dumps["pce"][0], dumps["pcecd"][0]) == ("PC Engine", "PC Engine CD")
+        assert dumps["pce"][1:] == dumps["pcecd"][1:], how
 
 
 def test_the_scan_header_keeps_its_order():
@@ -743,6 +781,14 @@ SNES_MEMORY = {
     _native.MEMORY_SNES_REGISTERS: bytes(2 * snes.CORE_FIELDS),
 }
 PCE_LOG = fake_log(14, 249, 16, {line_log.PALETTE: 1024, line_log.VRAM: 0x10000})
+PCE_MEMORY = {
+    _native.MEMORY_VIDEO_RAM: bytes(0x10000),
+    _native.MEMORY_PCE_SAT: bytes(512),
+    _native.MEMORY_PCE_PALETTE: bytes(1024),
+    _native.MEMORY_PCE_REGISTERS: bytes(48),
+    _native.MEMORY_LINE_LOG: bytes(PCE_LOG),
+}
+PCE_WORK_RAM = {0xF8 * 0x2000: 0x2000}
 FAKE_SOURCES = {
     "Genesis": FakeSource(GENESIS_MEMORY | {_native.MEMORY_LINE_LOG: bytes(GENESIS_LOG)}),
     "Sega CD": FakeSource(
@@ -754,15 +800,11 @@ FAKE_SOURCES = {
             _native.MEMORY_SCD_GFX_STATE: bytes(28),
         }
     ),
-    "PC Engine": FakeSource(
-        {
-            _native.MEMORY_VIDEO_RAM: bytes(0x10000),
-            _native.MEMORY_PCE_SAT: bytes(512),
-            _native.MEMORY_PCE_PALETTE: bytes(1024),
-            _native.MEMORY_PCE_REGISTERS: bytes(48),
-            _native.MEMORY_LINE_LOG: bytes(PCE_LOG),
-        },
+    "PC Engine": FakeSource(PCE_MEMORY, {"pce_fast_initial_scanline": "0"}, PCE_WORK_RAM),
+    "PC Engine CD": FakeSource(
+        PCE_MEMORY,
         {"pce_fast_initial_scanline": "0"},
+        PCE_WORK_RAM | {0x80 * 0x2000: 0x10000},
     ),
     "SNES": FakeSource(SNES_MEMORY | {_native.MEMORY_LINE_LOG: bytes(SNES_LOG)}),
 }
@@ -982,7 +1024,7 @@ def test_errors_exit_2_with_a_message(
     data, out, lib = str(testcore_data), str(tmp_path / "out"), str(testcore_path)
     cases = [
         (["dump", data, str(plain), "--frame", "1", "--out", out, "--core-path", lib],
-         "video memory ids of none of Sega CD, Genesis, PC Engine, SNES"),
+         "video memory ids of none of Sega CD, Genesis, PC Engine CD, PC Engine, SNES"),
         (["dump", data, str(recording), "--frame", "0", "--out", out, "--core-path", lib],
          f"isn't in the recording's 1 to {FRAMES}"),
         (["dump", data, str(recording), "--frame", str(FRAMES + 1), "--out", out,
@@ -1075,6 +1117,7 @@ def test_a_gunhed_recording_dumps_mesens_framing_without_a_desync(rom, core, tmp
         "242",
     )
     assert info["coreOptions"] == "pce_fast_initial_scanline=0,pce_fast_last_scanline=241"
+    assert info["console"] == "PC Engine", "a HuCard, not a CD"
     rows = pce_rows(out)
     assert rows.shape == (242, 16)
     on = (rows[:, 12] & 8) != 0

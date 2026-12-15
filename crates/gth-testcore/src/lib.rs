@@ -164,6 +164,8 @@ enum VideoSystem {
     /// The Genesis's, with the Mega-CD's beside them.
     SegaCd,
     Pce,
+    /// The PC Engine's, with the CD unit's RAM in the memory map.
+    PceCd,
 }
 
 /// Fake video memory: each area by its memory id. Boxed slices that are never reallocated, so
@@ -181,6 +183,11 @@ const GENESIS_AREAS: [(c_uint, usize); 4] = [
     (GTH_MEMORY_GENESIS_CRAM, 128),
     (GTH_MEMORY_GENESIS_VSRAM, 80),
 ];
+/// The PC Engine CD's 64 KB of RAM, which PCE Fast has in its memory map only with a disc.
+/// Always zero here.
+static CD_RAM: [u8; 0x10000] = [0; 0x10000];
+/// Where it is: bank $80, as PCE Fast maps it.
+const CD_RAM_START: usize = 0x80 * 0x2000;
 /// The Mega-CD's word RAM: 256 KB in either mode.
 const WORD_RAM_SIZE: usize = 0x40000;
 
@@ -313,7 +320,7 @@ impl Video {
                 (GTH_MEMORY_SCD_REGS, 512),
                 (GTH_MEMORY_SCD_GFX_STATE, 28),
             ],
-            VideoSystem::Pce => &[
+            VideoSystem::Pce | VideoSystem::PceCd => &[
                 (RETRO_MEMORY_VIDEO_RAM, VRAM_SIZE),
                 (GTH_MEMORY_PCE_SAT, 512),
                 (GTH_MEMORY_PCE_PALETTE, 1024),
@@ -370,7 +377,7 @@ impl Video {
                 let rows: Vec<_> = (0..240).map(|r| (r < 224).then(|| row(r))).collect();
                 line_log(0, 0, &rows, &[cram, vram, vsram, none()])
             }
-            VideoSystem::Pce => {
+            VideoSystem::Pce | VideoSystem::PceCd => {
                 let palette = logged(GTH_MEMORY_PCE_PALETTE, &[(SPLIT_LINE, 5, 0x0FF)]);
                 let vdc = words(self.area(GTH_MEMORY_PCE_REGISTERS));
                 let row = |r: usize| {
@@ -465,7 +472,7 @@ impl Video {
                     put_word(vsram, i, (i as u16).wrapping_mul(0x1234).wrapping_add(n));
                 }
             }
-            VideoSystem::Pce => {
+            VideoSystem::Pce | VideoSystem::PceCd => {
                 let sat = self.area(GTH_MEMORY_PCE_SAT);
                 sat.fill(0);
                 // 16x16 sprites: Y, X, pattern, attributes.
@@ -881,6 +888,7 @@ fn read_options() -> Options {
         Some(b"genesis") => VideoSystem::Genesis,
         Some(b"segacd") => VideoSystem::SegaCd,
         Some(b"pce") => VideoSystem::Pce,
+        Some(b"pcecd") => VideoSystem::PceCd,
         _ => VideoSystem::Off,
     };
     Options {
@@ -924,7 +932,8 @@ pub unsafe extern "C" fn retro_set_environment(callback: retro_environment_t) {
         },
         retro_variable {
             key: VIDEO_KEY.as_ptr(),
-            value: c"Fake video memory under a fork's memory ids; off|genesis|pce|segacd".as_ptr(),
+            value: c"Fake video memory under a fork's memory ids; off|genesis|pce|segacd|pcecd"
+                .as_ptr(),
         },
         retro_variable {
             key: LINE_LOG_KEY.as_ptr(),
@@ -1185,7 +1194,7 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
         // SAFETY: the command takes a `const gth_area_interface *`, which the host copies.
         unsafe { environment(GTH_ENVIRONMENT_SET_AREA_INTERFACE, &mut interface) };
     }
-    let mut descriptor = retro_memory_descriptor {
+    let descriptor = retro_memory_descriptor {
         flags: RETRO_MEMDESC_SYSTEM_RAM,
         ptr: ram.cast(),
         offset: 0,
@@ -1195,12 +1204,25 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
         len: RAM_SIZE,
         addrspace: std::ptr::null(),
     };
+    let cd_ram = retro_memory_descriptor {
+        flags: RETRO_MEMDESC_CONST,
+        ptr: CD_RAM.as_ptr().cast_mut().cast(),
+        start: CD_RAM_START,
+        len: CD_RAM.len(),
+        ..descriptor
+    };
+    let mut descriptors = [descriptor, cd_ram];
     let mut map = retro_memory_map {
-        descriptors: &mut descriptor,
-        num_descriptors: 1,
+        descriptors: descriptors.as_mut_ptr(),
+        num_descriptors: if options.video == VideoSystem::PceCd {
+            2
+        } else {
+            1
+        },
     };
     // SAFETY: SET_MEMORY_MAPS takes a `const retro_memory_map *`; the host copies the map, and
-    // the RAM it points to lives until `retro_unload_game`.
+    // the RAM it points to lives until `retro_unload_game` (`CD_RAM`, which is marked
+    // read-only, is 'static).
     unsafe { environment(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &mut map) };
     true
 }

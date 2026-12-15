@@ -150,6 +150,20 @@ impl Replayer {
             .map(|memory| PyBytes::new(py, memory)))
     }
 
+    /// A copy of `len` bytes at `address` in the core's memory map (docs/libretro.md, "Host"),
+    /// or `None` if no region holds them all, as `Core.read_mapped`.
+    fn read_mapped<'py>(
+        &mut self,
+        py: Python<'py>,
+        address: usize,
+        len: usize,
+    ) -> errors::Result<Option<Bound<'py, PyBytes>>> {
+        Ok(self
+            .replayer_mut()?
+            .read_mapped(address, len)
+            .map(|memory| PyBytes::new(py, memory)))
+    }
+
     /// Core option `key`'s current value (the recording's choice or the core's default), as
     /// `Core.option`.
     fn option(&self, key: &str) -> errors::Result<Option<String>> {

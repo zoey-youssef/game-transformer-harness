@@ -167,7 +167,9 @@ The four Mega-CD ids are `NULL` (size 0) unless the core emulates the Mega-CD
 lists the CD hardware or that forces it, the Mega-CD add-on option, or the BIOS alone). Most
 cartridge games have none of them, and a non-`NULL` id doesn't mean a CD game.
 
-PCE Fast (`mednafen_pce_fast`), all `NULL` (size 0) before a game is loaded:
+PCE Fast (`mednafen_pce_fast`), all `NULL` (size 0) before a game is loaded, and the same for a
+HuCard and a disc. With a disc its memory map also has the Super System Card's 192 KB of RAM at
+`0xD0000` and the CD unit's 64 KB at `0x100000`; `gth dump` tells the two apart by the second:
 
 | Id | Name | Bytes | Contents |
 |---|---|---|---|
@@ -268,9 +270,9 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   drew until the next frame draws, and a repeated frame leaves the list of the frame it
   repeats. With the option `off` nothing
   changes.
-- **Video memory**: with the `gth_testcore_video` core option `genesis`, `segacd` or `pce`
-  (default `off`, read at load), `retro_get_memory_data` also answers our Genesis Plus GX or PCE
-  Fast fork's ids (above, "Private memory ids") with fake contents of the same sizes, for
+- **Video memory**: with the `gth_testcore_video` core option `genesis`, `segacd`, `pce` or
+  `pcecd` (default `off`, read at load), `retro_get_memory_data` also answers our Genesis Plus
+  GX or PCE Fast fork's ids (above, "Private memory ids") with fake contents of the same sizes, for
   `gth dump` (docs/dump.md). They are recomputed from the frame number after each frame and
   on load, reset and `unserialize`, so a load restores them. Words are host-order u16. VRAM
   word w holds w + frame (wrapping), then a sprite table of 1 + frame % 8 sprites is written
@@ -286,8 +288,9 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   constant but for `cycles`, $123400 + frame. PCE: SAT entry i is a 16x16 sprite at
   y = 64 + 16i, x = 32 + 16i; the VDC registers are CR $C8 (with bit 2, the RCR interrupt, on
   odd frames), RCR $80, BXR frame & $3FF, BYR 2 * frame & $1FF, MWR $10, HSR $0202, HDR
-  $031F, VSR $0F02, VDR $EF, VCR 4; palette entry i is (5i + frame) & $1FF. The 320x240
-  frame doesn't change. `gth_testcore_initial_scanline` (`3|0`) stands in for PCE Fast's
+  $031F, VSR $0F02, VDR $EF, VCR 4; palette entry i is (5i + frame) & $1FF. PC Engine CD: the
+  same, with 64 KB of zeros at $100000 in the memory map, where PCE Fast has the CD's RAM. The
+  320x240 frame doesn't change. `gth_testcore_initial_scanline` (`3|0`) stands in for PCE Fast's
   `pce_fast_initial_scanline`, which `gth dump` reads to place the frame's rows; the core
   ignores it.
 - **Line log**: with fake video memory, the `gth_testcore_line_log` core option (default `off`,
