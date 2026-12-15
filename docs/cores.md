@@ -19,10 +19,10 @@ history brings in commits whose tree isn't the libretro port (FBNeo's `301a167` 
 |---|---|---|---|---|---|
 | `mednafen_pce_fast` | Gunhed | zoey-youssef/beetle-pce-fast-libretro (`gth`) | `58047cfc79f65699b36f7a9042ecf982301c01a0` | 2026-12-13 | libretro: log what each line of a frame was drawn with |
 | `fceumm` | Zanac | libretro/libretro-fceumm | `e0f3086a8104f8fbbe49a2615b10401504a9533f` | 2026-11-02 | libretro: send path checks through the frontend VFS (#660) |
-| `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `2a881996c52d8ed52f6435c69901764cf195c526` | 2026-12-13 | libretro: log what each line of a frame was drawn with |
+| `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `9607ddf1d3802e26d036a5591607016d33cadf19` | 2026-12-15 | state: save the 68000's bus refresh counter, and keep the CD unit bit on a load |
 | `ale` | Atari 2600 games ALE supports | zoey-youssef/Arcade-Learning-Environment (`ale-core`) | `ef6d7ffe2159cd2e3a7d28891961ec17a12730d4` | 2026-11-27 | Build and test the libretro core in CI on Linux, macOS and Windows |
 | `fbneo` | Battle Garegga, Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `59f86201af09f3dba8e189e11bbfb80e59af2201` | 2026-11-28 | psikyo: record which sprite or layer drew each pixel in an owner plane |
-| `snes9x` | Super Nintendo games (none in `games/` yet) | zoey-youssef/snes9x (`gth`) | `a41e315ef140ca14ac5f1708c41fa054e9553902` | 2026-12-14 | libretro: don't look for a BS-X header past the end of the ROM |
+| `snes9x` | Super Nintendo games (none in `games/` yet) | zoey-youssef/snes9x (`gth`) | `f0e2f0dff67e31df71b06492959bf2d935796b01` | 2026-12-15 | tile: mirror Mode 7's whole line, not each run of columns |
 
 FBNeo's pin is the head of branch `gth` of our fork: libretro/FBNeo's
 `a836e52198aa5ce1f54be7b050e44872a1223797` (2026-11-10, "(libretro) update files", picked by
@@ -46,13 +46,15 @@ Genesis Plus GX's and PCE Fast's pins are the heads of branch `gth` of our forks
 32-bit ARM unix builds (#415)") and `2de1ce1c3f237b161c126c54ba407990bb86d1e9` (2026-10-30,
 "Fetch translations & Recreate libretro_core_options_intl.h"), the upstream pins before the
 forks, each with two commits: one that exposes the core's video state as memory ids and one
-that logs what each line of a frame was drawn with (Forks, below).
+that logs what each line of a frame was drawn with. Genesis Plus GX's has a third, which makes a
+run from a loaded savestate exact (Forks, below).
 
 Snes9x's pin is the head of branch `gth` of our fork: snes9xgit/snes9x's
 `1bcc369e89f08243e0a462882fb1f3e42e51de3a` (2026-09-24, "GSU: Use FX_CYC Everwhere to Improve
-Searchability (#1103)", picked by the rule above) and seven commits. Four fix savestates and
+Searchability (#1103)", picked by the rule above) and eight commits. Four fix savestates and
 pictures that weren't reproducible, one exposes the core's video state, one logs what each
-line was drawn with and one fixes a crash when loading a small ROM (Forks, below). The libretro
+line was drawn with, one fixes a crash when loading a small ROM and one mirrors Mode 7 as the
+console does (Forks, below). The libretro
 port is in the emulator's own repository (`libretro/`).
 
 ALE's pin is the head of branch `ale-core` of our fork: ALE's release `v0.12.1`
@@ -225,6 +227,29 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   one. To replay one, check out the harness at a commit whose `cores.lock` pins
   the `[core.lock]` commit in its `meta.toml`, and `gth cores fetch` into another data
   directory. `gth dump` from it is `perLine=no`.
+- Genesis Plus GX's `9607ddf` makes a run from a loaded savestate the run that saved it, to the cycle.
+  `tests/test_genesis_core.py` checks it with a program made there, and
+  `tests/test_robo_aleste.py` on a Sega CD disc while the drive reads. Both fail on the build at
+  `2a88199`.
+  - Upstream's states leave out when the main 68000 is next held up for a memory refresh
+    (`m68k.refresh_cycles`), so after a load the CPU ran a few cycles apart from the run that saved
+    the state. **Cartridge games were affected too**, not only Sega CD. Four were run for 300
+    frames of random input from each of eight states, and on the build at `2a88199` every one left
+    the saved run from at least two of its states. One showed other pictures in 243 of the 300
+    frames; the other three differed only in RAM and VRAM. With the fix none do.
+  - Loading a state also set the "no CD unit" bit of the version register (`$A10001`) on a
+    Mega-CD, which has one. It now stays clear.
+  - The counter is four bytes after the old end of a Mega Drive or Mega-CD state, and the version
+    in the header goes from 1.7.6 to 1.7.7. The size `retro_serialize_size` gives is the same
+    (1,036,288 bytes, mostly unused). Master System states change only in the version.
+  - States of 1.7.6 still load, without a counter, so a cartridge game runs on from one exactly as
+    in the builds that saved it. So does a Mega-CD game, unless it reads the version register: the
+    "no CD unit" bit is now right after loading a state of any version. The older builds load 1.7.7
+    states too, as they do their own.
+    ppu's `tools/dump/genesis-savestate.rkt` reads versions up to 1.7.6, so it refuses new states
+    until it learns 1.7.7; the layout it reads hasn't moved.
+  - A run without a load is unchanged: the same frames, RAM and VRAM for 3300 frames of the four
+    games above, and for the 4,476 of the Sega CD test.
 - Snes9x's fork fixes four things that kept a recording or a savestate from repeating a run.
   `tests/test_snes_core.py` fails with any one of them reverted:
   - `c22e0b9` saves the sprite overflow flags (`$213E` bits 6 and 7), which a program can read
@@ -238,6 +263,21 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
 - Snes9x's `a41e315` fixes loading a ROM smaller than 64 KiB. Upstream looks for a Satellaview
   header at `$FFC0` of any ROM, which for a 32 KiB one is 32 KiB past its end: a crash if nothing is
   mapped there, which on Windows was often.
+- Snes9x's `f0e2f0d` mirrors Mode 7's whole line when its horizontal flip is on, as the console does:
+  column x shows column 255 - x, or with mosaic, 255 less the first column of x's block. ares,
+  bsnes and Mesen2 do the same (the commit's message cites the lines).
+  `test_mode_7_mirrors_the_whole_line` fails on the build at `a41e315`. Two kinds of flipped line
+  were wrong, and change:
+  - **with a window** (the background's, or the colour window), which splits the line into runs of
+    columns: upstream mirrored each run within itself;
+  - **with a mosaic whose size doesn't divide 256**, even without a window: upstream mirrored the
+    line rounded up to whole blocks, so it was up to 14 columns off.
+
+  Nothing else changes: on 1280 generated Mode 7 images, with and without mosaic, 189 pictures
+  differ, all of those two kinds, and RAM, video memory and savestates never do. Nor does anything
+  in 6000 frames of F-Zero and of Donkey Kong Country with random input.
+- Recordings made on the builds at `2a88199` and `a41e315` don't replay on these, since the
+  replayer checks `library_version`: they need the pin they were made with, as above.
 - Snes9x's `4f15671` exposes a frame's video state (VRAM, and CGRAM, OAM and a register row as
   private ids) and `bd358e5` adds the line log, both as in the two forks above: they only watch.
   Against a build of the upstream commit, three generated images (two from
@@ -347,9 +387,10 @@ workflow or its setup actions, and on manual dispatch:
    android release (on main too, unlike `build`), and its artifacts are those releases'
    candidates.
 3. `check`: per platform, `gth cores check` loads each build without a game and checks its
-   `library_version`. Then `tests/test_snes_core.py` runs on the fresh `snes9x` build
-   (docs/testing.md, "Core tests"), so a build that replays or draws differently from the other
-   platforms' is never released.
+   `library_version`. Then `tests/test_snes_core.py` and `tests/test_genesis_core.py` run on the
+   fresh `snes9x` and `genesis_plus_gx` builds (docs/testing.md, "Core tests"), so a build that
+   replays or draws differently from the other platforms', or whose savestates aren't exact, is
+   never released.
 4. `stage`: `gth cores release` lays out the builds under their asset names with
    `SHA256SUMS` and the lock with their hashes written in (`cores.lock`), prints
    `SHA256SUMS` into the run log and uploads the lot as the workflow artifact `release`.

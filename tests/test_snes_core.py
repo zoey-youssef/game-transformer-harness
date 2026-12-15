@@ -286,6 +286,39 @@ def test_ppus_test_rom_passes_its_checks(library: Path, tmp_path: Path):
         assert check.stderr.splitlines() == TEST_ROM_DIFFERENCES, frame
 
 
+# ---- Mode 7 -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mosaic", [1, 4, 5], ids=["no-mosaic", "mosaic-4", "mosaic-5"])
+@pytest.mark.parametrize("window", [None, "hides", "blackens"])
+@pytest.mark.parametrize("flip", [False, True], ids=["plain", "flipped"])
+def test_mode_7_mirrors_the_whole_line(
+    library: Path, tmp_path: Path, flip: bool, window: str | None, mosaic: int
+):
+    """M7SEL's horizontal flip shows column 255 - x at x, and a mosaic block its first column's
+    pixel, wherever a window splits the line. Upstream mirrors each run of columns within itself,
+    and a line rounded up to whole blocks, so it fails where a flipped line has a window, or a
+    mosaic whose size doesn't divide 256 (docs/cores.md, "Forks")."""
+    image = write_image(tmp_path, "mode7", snes_images.mode7_image(flip, window, mosaic))
+    core = _native.Core(library, image, library.parent, {}, 0, 224, 256, None, 0, "area",
+                        False, False)  # fmt: skip
+    try:
+        core.run_inputs([(0, 40)])  # it draws by frame 20
+        picture = core.native_frame() >> 3
+    finally:
+        core.close()
+    x = np.arange(256)
+    colour = x - x % mosaic
+    if flip:
+        colour = 255 - colour
+    if window:
+        left, right = snes_images.MODE7_WINDOW
+        colour[left : right + 1] = 0
+    expected = np.stack([colour & 31, colour >> 5, np.zeros(256, int)], axis=1)
+    wrong = np.flatnonzero((picture != expected).any(axis=(0, 2)))
+    assert wrong.size == 0, f"columns {wrong.tolist()}"
+
+
 # ---- Memory ------------------------------------------------------------------------------------
 
 GUARD_MALLOC = "/usr/lib/libgmalloc.dylib"
@@ -324,7 +357,7 @@ def test_the_core_stays_inside_its_buffers(library: Path, tmp_path: Path, before
 # ---- Savestates and recordings -----------------------------------------------------------------
 
 FRAMES = 2500
-RUN_DIGEST = "081ce534257671c7ab8c51cf58b860364283e62b9e58a0696187e66d1e806bcd"
+RUN_DIGEST = "de87347d4292238204246b90dabf329260bdeabd1dca3f622e4a1f7693fdbdbf"
 """The SHA-256 of every frame of `busy_image`'s run, the same on every platform."""
 
 

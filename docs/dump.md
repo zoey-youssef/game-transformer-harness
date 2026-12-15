@@ -542,7 +542,8 @@ forks' pins move with it.
   - Byte for byte against ppu's `gpgx-dump.sh`, which dumps the frame's end: the screenshot, each
     Genesis memory with its writes applied, and the last line's registers. The test records 20
     frames of `games/lightening-force` from a state saved raw (`retro_serialize`) from our
-    fork. It then runs `gpgx-dump.sh` from that state, which builds ppu's upstream core the
+    fork and marked as upstream's format, 1.7.6, which is the newest ppu reads (cores.md,
+    "Forks"). It then runs `gpgx-dump.sh` from that state, which builds ppu's upstream core the
     first time. The entry is a content-only stub. Move the check to TF3 or Truxton once one is
     capture-ready.
   - The same for Sega CD, with `wordram.bin` and `asic.bin` compared whole: `games/robo-aleste`

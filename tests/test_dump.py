@@ -1218,6 +1218,15 @@ def assert_equals_gpgx_dump(ours: Path, theirs: Path):
     assert registers == (theirs / "registers.bin").read_bytes(), ours.name
 
 
+def upstream_state(state: bytes) -> bytes:
+    """Our Genesis fork's ``state`` in upstream's format, all that ppu's script reads: it differs in
+    the version, and in having nothing after the end, where ours has a counter that upstream's core
+    doesn't load (docs/cores.md, "Forks")."""
+    version = b"GENPLUS-GX 1.7."
+    assert state.startswith(version + b"7")
+    return version + b"6" + state[len(version) + 1 :]
+
+
 def test_a_genesis_frame_equals_gpgx_dump_byte_for_byte(rom, core, tmp_path: Path):
     """A lightening-force recording's frames against ppu's gpgx-dump.sh, which dumps the
     frame's end, run from the recording's start state, saved raw from our fork (docs/dump.md,
@@ -1234,7 +1243,8 @@ def test_a_genesis_frame_equals_gpgx_dump_byte_for_byte(rom, core, tmp_path: Pat
         game.run_inputs([(0, 400), (start, 5), (0, 200), (start, 5), (0, 200), (start, 5),
                          (0, 300), (start, 5), (0, 300), (start, 5), (0, 400)])  # fmt: skip
         state = tmp_path / "start.state"
-        state.write_bytes(game.serialize())
+        state.write_bytes(upstream_state(game.serialize()))
+        game.unserialize(state.read_bytes())  # both cores run from the same state
         game.start_recording(tmp_path / "rec.gthrec", config, "lightening-force", None,
                              "scripted", "test", "CC0-1.0", 10)  # fmt: skip
         game.run_inputs([(0, 20)])
@@ -1278,7 +1288,8 @@ def test_a_sega_cd_frame_equals_gpgx_dump_byte_for_byte(
     try:
         game.run_inputs([(mask, 1) for mask in masks[:start]])
         state = tmp_path / "start.state"
-        state.write_bytes(game.serialize())
+        state.write_bytes(upstream_state(game.serialize()))
+        game.unserialize(state.read_bytes())  # both cores run from the same state
         game.start_recording(tmp_path / "rec.gthrec", config, "robo-aleste", None,
                              "scripted", "test", "CC0-1.0", 10)  # fmt: skip
         game.run_inputs([(0, max(frames))])  # gpgx-dump.sh gives no input

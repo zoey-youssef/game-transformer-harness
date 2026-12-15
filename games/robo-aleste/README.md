@@ -62,16 +62,12 @@ CD-DA, the sub-CPU and its RAM. `tests/test_robo_aleste.py` saves states while t
 reads (status PLAY or SEEK) during stage 1's load and in play, loads each into a fresh core,
 and checks the frames it shows next.
 
-They aren't quite exact on the pinned build: Genesis Plus GX doesn't save the main 68000's
-bus refresh counter (`m68k.refresh_cycles`, which delays the CPU every 128 cycles), so after
-a load the two CPUs run a few cycles apart from the run that saved the state. The frames stay
-the same, but the sub-CPU's stopwatch register, its program RAM and the main CPU's stack area
-(around `$FFFCE6`) can differ for a while, so a RAM hash may differ on some frames. Its
-`state_load` also sets the version register's "no CD unit" bit on a Mega-CD. A build that
-saves the counter (and keeps the bit clear) makes the round trip exact; until the fork has
-it, the test of the exact round trip is a strict `xfail`. Recordings aren't affected: the
-recorder starts from a reloaded state and the replay from the same state, so both run the
-same timing (the random-play test replays with no desync).
+The run after a load is exact: RAM, the CD registers and word RAM too. Saving again right
+after a load gives the same bytes in the core that saved the state, but not in another one:
+states hold host pointers, which move with the library. Exact runs need the core's build at
+`9607ddf` or later (docs/cores.md, "Forks"). On older ones the frames were the same, but the
+two CPUs ran a few cycles apart from the run that saved the state, so a RAM hash could differ
+on some frames.
 
 ## CHD
 

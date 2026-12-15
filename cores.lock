@@ -38,14 +38,10 @@ x86_64-unknown-linux-gnu = "3f350aad3cf20257c5667c8485b7e3fcc22ab047893e5d763de1
 
 [cores.genesis_plus_gx]
 repo = "https://github.com/zoey-youssef/Genesis-Plus-GX"
-commit = "2a881996c52d8ed52f6435c69901764cf195c526"
-library_version = "v1.7.4 2a88199"
+commit = "9607ddf1d3802e26d036a5591607016d33cadf19"
+library_version = "v1.7.4 9607ddf"
 
 [cores.genesis_plus_gx.artifacts]
-aarch64-apple-darwin = "db240a373b59d2de1a4613fc6e418ae8f60ddc6ddf816d16555b15da65c748ad"
-aarch64-linux-android = "74efc7e80963dca9cb5937c510585ebff43510685c00eaf4af888d80e594ce65"
-x86_64-pc-windows-msvc = "35b3236cec4cde196fb100e144ca8f9a25e5f28352e3d5613267504925577c33"
-x86_64-unknown-linux-gnu = "723abec48f9349807e2312793c47426e6b9d55ae1d1e271153943986984aa5db"
 
 [cores.mednafen_pce_fast]
 repo = "https://github.com/zoey-youssef/beetle-pce-fast-libretro"
@@ -60,11 +56,7 @@ x86_64-unknown-linux-gnu = "552291fed4288382f99361aa2a81fdf94a75ed3f133392bb3a38
 
 [cores.snes9x]
 repo = "https://github.com/zoey-youssef/snes9x"
-commit = "a41e315ef140ca14ac5f1708c41fa054e9553902"
-library_version = "1.63 a41e315"
+commit = "f0e2f0dff67e31df71b06492959bf2d935796b01"
+library_version = "1.63 f0e2f0d"
 
 [cores.snes9x.artifacts]
-aarch64-apple-darwin = "794988db85053e87fbc40fdb1cc5b171ab0822c38b5683fdc4425bc1ebecb063"
-aarch64-linux-android = "fefba5c4b26b20e27c5849c240a234b7887615623fa24cf4c66673fafdc75652"
-x86_64-pc-windows-msvc = "d879c5e8fee239f288f82ba31d0e22d8326f46965deb93cb47fc0454ee876c8a"
-x86_64-unknown-linux-gnu = "cc768ab4223f6e71cd8d2812a383c5420791da80e3bc5aef8db4183311eb185c"

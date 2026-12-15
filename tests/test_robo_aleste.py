@@ -1,7 +1,7 @@
 """games/robo-aleste, a Sega CD disc, on the real core with the user's disc and BIOS
 (docs/games.md, "Discs"): the audit, a random-play capture through the reset into stage 1
 that replays, and savestates taken while the drive reads, which a fresh core continues with
-the same frames (and, once the core saves its bus refresh counter, exactly).
+the same frames, RAM and CD state.
 Skips without the disc, the BIOS or the pinned core, as on CI (docs/testing.md).
 
 Robo Aleste is held out of every training set (games/robo-aleste/README.md): these tests only
@@ -151,19 +151,34 @@ def test_frames_after_a_load_mid_read_are_the_same(mid_read):
         assert run == frames[number : number + AFTER], number
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the pinned gpgx doesn't save the main 68k's bus refresh counter "
-    "(m68k.refresh_cycles), so the CPUs' timing after a load differs: the sub-CPU's "
-    "stopwatch, its RAM and the main CPU's stack area drift while frames and game state hold "
-    "(games/robo-aleste/README.md, 'Savestates')",
-)
 def test_a_load_mid_read_continues_exactly(mid_read):
-    """Everything the core shows, RAM and CD registers included, matches after a load."""
+    """Everything the core shows, RAM and CD registers included, matches after a load: the state
+    has the main 68000's bus refresh counter, which times the two CPUs (docs/cores.md, "Forks")."""
     prints = mid_read[4]
     for number, run in rerun(mid_read, fingerprint).items():
         assert run == prints[number : number + AFTER], number
+
+
+def test_a_load_mid_read_brings_back_every_byte_of_the_state(mid_read):
+    """The version register too, whose "no CD unit" bit upstream's load sets on a Mega-CD. All in
+    one open core, which plays the run again and saves before it has loaded anything: a state holds
+    host pointers, so another core, whose library may be elsewhere in memory, saves it again with
+    other bytes."""
+    disc, masks, states, _, _ = mid_read
+    core = load(disc)
+    try:
+        for number, mask in enumerate(masks[: max(states)], 1):
+            core.step(1, mask, 0.0)
+            if number not in states:
+                continue
+            state = core.serialize()
+            for other in masks[number : number + 7]:
+                core.step(1, other, 0.0)
+            core.unserialize(state)
+            again = core.serialize()
+            assert [i for i in range(len(state)) if state[i] != again[i]] == [], number
+    finally:
+        core.close()
 
 
 def test_a_random_play_capture_replays_without_desync(disc, tmp_path):

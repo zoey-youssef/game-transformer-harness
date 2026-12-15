@@ -220,6 +220,47 @@ def hires_image() -> bytes:
     return p.image()
 
 
+MODE7_WINDOW = 40, 102
+MODE7_VRAM, MODE7_COLOURS = 0xA000, 0xC000
+
+
+def mode7_image(flip: bool, window: str | None, mosaic: int) -> bytes:
+    """A still Mode 7 picture, unscaled, whose column x has colour x on every line: red x % 32 and
+    green x // 32. ``flip`` is M7SEL's horizontal one, ``mosaic`` the size of a block, and
+    `MODE7_WINDOW`'s columns are the backdrop's, black, where a ``window`` "hides" the background,
+    and black where the colour window "blackens" them."""
+    vram = bytearray()  # words: the map's first 29 rows in the low bytes (the picture starts a
+    # line down), tiles 0-31 in the high ones
+    for word in range(29 * 128):
+        tile, pixel = word // 64, word % 64
+        vram += bytes([word % 128 % 32, tile * 8 + pixel % 8 if tile < 32 else 0])
+    colours = b"".join(struct.pack("<H", x) for x in range(256))
+    p = start()
+    p.set(0x2105, 7), p.set(0x212C, 1), p.set(0x211A, flip)
+    p.set(0x211B, 0, 1), p.set(0x211E, 0, 1)  # the identity
+    p.set(0x2106, (mosaic - 1) << 4 | (mosaic > 1))
+    p.set(0x2126, MODE7_WINDOW[0]), p.set(0x2127, MODE7_WINDOW[1])
+    if window == "hides":
+        p.set(0x2123, 0x02), p.set(0x212E, 1)
+    elif window == "blackens":
+        p.set(0x2125, 0x20), p.set(0x2130, 0x80)
+    p.stz(0x2116), p.stz(0x2117), p.ldx(0)
+    loop = p.here()
+    p.lda_x(MODE7_VRAM), p.sta(0x2118), p.inx()
+    p.lda_x(MODE7_VRAM), p.sta(0x2119), p.inx(), p.cpx(len(vram))
+    p.bne(loop)
+    p.stz(0x2121), p.ldx(0)
+    loop = p.here()
+    p.lda_x(MODE7_COLOURS), p.sta(0x2122), p.inx(), p.cpx(len(colours))
+    p.bne(loop)
+    p.set(0x2100, 0x0F)
+    p.jmp(p.here())
+    image = bytearray(p.image())
+    for at, data in [(MODE7_VRAM, vram), (MODE7_COLOURS, colours)]:
+        image[at - ORIGIN : at - ORIGIN + len(data)] = data
+    return bytes(image)
+
+
 def sound_program() -> bytes:
     """The sound CPU's program, for address $0200: a looping sample with noise on voice 0, whose
     volume follows port 0, while port 1 counts as fast as it can."""

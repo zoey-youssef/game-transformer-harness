@@ -243,7 +243,8 @@ jobs:
       # The Super Nintendo core on programs the tests make: what its dumps say, and that
       # savestates and recordings repeat a run exactly, with the same pictures on every
       # platform (docs/testing.md, "Core tests"). ppu's test ROM needs cc65: ci.yml runs it.
-      - run: uv run --locked pytest tests/test_snes_core.py -k "not ppu"
+      # Then the Genesis core's savestates, likewise.
+      - run: uv run --locked pytest tests/test_snes_core.py tests/test_genesis_core.py -k "not ppu"
         env:
           GTH_CORES_DIR: builds/${{ matrix.target }}
 
