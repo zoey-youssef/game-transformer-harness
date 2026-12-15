@@ -12,42 +12,22 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import NoReturn
 
 import numpy as np
 import pytest
 
 import snes_images
-from gtharness import _native, bench, cores, dump
+from gtharness import _native, bench, dump
 from gtharness._isolated import run as run_isolated
-from gtharness.env import core_library
 from gtharness.errors import ConfigError
+from real_cores import find_core, missing
 
 CORE = "snes9x"
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-
-
-def missing(what: str) -> NoReturn:
-    """Skips, but fails where CI asked for these tests: a skip there would pass unnoticed."""
-    if os.environ.get("GTH_CORES_DIR"):
-        pytest.fail(what)
-    pytest.skip(what)
 
 
 @pytest.fixture
 def library() -> Path:
-    fresh = os.environ.get("GTH_CORES_DIR")
-    if fresh:
-        path = Path(fresh).resolve() / _native.library_file(CORE, cores.TARGET)
-        if not path.is_file():
-            missing(f"no {path.name} in GTH_CORES_DIR")
-        return path
-    path = core_library(DATA_DIR, CORE)
-    if not path.is_file():
-        missing(f"no {path.name} in {path.parent} (gth cores fetch, docs/cores.md)")
-    if not _native.CoresLock.load(cores.LOCK).pins(CORE, cores.TARGET, path):
-        missing(f"{path} isn't the build cores.lock pins (gth cores fetch)")
-    return path
+    return find_core(CORE)
 
 
 def write_image(directory: Path, name: str, image: bytes) -> Path:
