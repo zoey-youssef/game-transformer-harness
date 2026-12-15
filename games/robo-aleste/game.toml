@@ -1,0 +1,67 @@
+# Robo Aleste (Sega CD, USA), Compile / Tengen, 1992: a disc (docs/games.md, "Discs").
+# HELD OUT: an Aleste-series game (Compile), never in any training set (README.md).
+# Final: [content] (the tracks of Redump disc 59313, which the user's dump matches), [[bios]],
+# the region and the reset to stage 1. The rest is a stub until the game's RAM work: the
+# buttons are provisional, there are no RAM variables, and episodes never end.
+
+core = "genesis_plus_gx"
+settle_frames = 0         # the CD drive, PCM and CD-DA are in the core's states (README.md)
+orientation = 0
+
+[content]
+file = "Robo Aleste (USA).cue"
+tracks = [                # Track 01 is the data track (Mode 1), 02-17 CD-DA music
+  { file = "Robo Aleste (USA) (Track 01).bin", size = 14932848, sha1 = "030aa41cf2603d622565fe66a5fe69e5b99f8de6", crc32 = "82c1a032" },
+  { file = "Robo Aleste (USA) (Track 02).bin", size = 54712224, sha1 = "2d5ebab4cb2212fccc63d7d65d1e6ce0f5702177", crc32 = "599528ca" },
+  { file = "Robo Aleste (USA) (Track 03).bin", size = 38074176, sha1 = "77cbaab81e209b07eaf419fd7395050cee62f8bc", crc32 = "6c0d7ea2" },
+  { file = "Robo Aleste (USA) (Track 04).bin", size = 29545824, sha1 = "6ed39389fc24b8c30e8a5dc68c081b89119f44ea", crc32 = "8896801c" },
+  { file = "Robo Aleste (USA) (Track 05).bin", size = 54978000, sha1 = "3c7e7eca4f13d680630f0d8fb1e54cc77ec7c592", crc32 = "873b447a" },
+  { file = "Robo Aleste (USA) (Track 06).bin", size = 2222640, sha1 = "65d8dae81c4a68beb6eaaa0bbd41e3592ac700cd", crc32 = "231e7b4a" },
+  { file = "Robo Aleste (USA) (Track 07).bin", size = 1909824, sha1 = "45358f695bde1208433b31687abf263c55563e8e", crc32 = "5e5e8a69" },
+  { file = "Robo Aleste (USA) (Track 08).bin", size = 54164208, sha1 = "639c93451e6937b76d8ee464afc809a801dd89c8", crc32 = "79aa5fc0" },
+  { file = "Robo Aleste (USA) (Track 09).bin", size = 59790192, sha1 = "a59e162881d7d43abcdd7a3821b6d2a6ca2da82b", crc32 = "4367f099" },
+  { file = "Robo Aleste (USA) (Track 10).bin", size = 34891920, sha1 = "ab5ac72713f27080cc80cf5614a3ef82bbc3eedf", crc32 = "f8ff6692" },
+  { file = "Robo Aleste (USA) (Track 11).bin", size = 32930352, sha1 = "4c70f96ffa28e552f8e2c268069cec8e7316b437", crc32 = "6aa65fc2" },
+  { file = "Robo Aleste (USA) (Track 12).bin", size = 32467008, sha1 = "b924fc78085b0fbe02bec9eb3c631c735ce098bd", crc32 = "1c5af0ac" },
+  { file = "Robo Aleste (USA) (Track 13).bin", size = 45741696, sha1 = "7d6f462f430af941666b5177010b23337f522b67", crc32 = "2b6cab9b" },
+  { file = "Robo Aleste (USA) (Track 14).bin", size = 18065712, sha1 = "b3dc4d2d04a081bda295bd0b8b0a3858940a819d", crc32 = "ce271208" },
+  { file = "Robo Aleste (USA) (Track 15).bin", size = 8704752, sha1 = "8e686842b57b95bea84598b47f081d46474032b0", crc32 = "601fb2ee" },
+  { file = "Robo Aleste (USA) (Track 16).bin", size = 9640848, sha1 = "f1465208d236d97d26c25966450797d32a99f43e", crc32 = "9bda7e09" },
+  { file = "Robo Aleste (USA) (Track 17).bin", size = 61801152, sha1 = "2c3331b26d1fcc029b818f0b8a970e4e24ad2858", crc32 = "b3b85176" },
+]
+
+# The USA disc boots on the USA BIOS only; put all three regions' in system/ (docs/roms.md).
+[[bios]]
+file = "bios_CD_U.bin"
+size = 131072
+sha1 = "f4f315adcef9b8feb0364c21ab7f0eaf5457f3ed"
+crc32 = "c6d10268"
+
+# RetroPad B is the Genesis B button, Y is A, and A is C. Provisional: B and Y both fire
+# (README.md, "Buttons").
+[buttons]
+b = "shot"
+y = "aux1"
+a = "bomb"
+
+# From power-on: the BIOS boots the disc by itself, Start skips the intro to the title, Start
+# opens the GAME START / OPTIONS menu, which takes two more presses, and stage 1 loads from
+# the disc (README.md, "Reset"). 3,876 frames.
+[reset]
+script = [
+  { press = [], frames = 2400 },        # the BIOS logo, the Sega and Tengen logos, the intro
+  { press = ["start"], frames = 4 },    # skip the intro: the title loads
+  { press = [], frames = 400 },
+  { press = ["start"], frames = 4 },    # PRESS START BUTTON: the menu
+  { press = [], frames = 400 },
+  { press = ["start"], frames = 4 },    # GAME START (the first press is taken by the menu)
+  { press = [], frames = 60 },
+  { press = ["start"], frames = 4 },    # GAME START: stage 1 loads (about 300 frames)
+  { press = [], frames = 600 },         # the stage, under the pilot's opening dialogue
+]
+
+[episode]
+terminate = "0"           # stub: never ends until the RAM variables are found
+
+[core_options]
+genesis_plus_gx_region_detect = "ntsc-u"  # the disc's region, which picks bios_CD_U.bin

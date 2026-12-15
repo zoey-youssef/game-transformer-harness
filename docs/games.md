@@ -411,8 +411,9 @@ tracks = [                       # one per FILE line, in order: name, size, SHA-
   "meta.toml"); a replay refuses a disc whose sheet names other tracks or has another
   layout.
 - **CHD** (one compressed file) isn't a disc kind yet: Genesis Plus GX loads `.chd` (its
-  Makefile builds with `HAVE_CHD`), but its identity would need the per-track hashes
-  decoded from the CHD. Use cue/bin.
+  Makefile builds with `HAVE_CHD`) and plays Robo Aleste's exactly as its cue/bin
+  (games/robo-aleste/README.md, "CHD"), but the harness has no identity for it: the tracks'
+  hashes are of the uncompressed data. Use cue/bin.
 
 The Sega CD BIOS (Genesis Plus GX) is three files in the system directory, one per region:
 `bios_CD_U.bin` (USA), `bios_CD_E.bin` (Europe) and `bios_CD_J.bin` (Japan). Put all three
@@ -420,7 +421,7 @@ there (docs/roms.md, "Data directory"), as `gpgx-dump.sh` in ppu does; the core 
 one for the region it detects on the disc (`genesis_plus_gx_region_detect`, auto by
 default). A game's `[[bios]]` lists only its own region's, the one it can't boot without,
 and the game pins that region with the core option, so the BIOS it boots doesn't depend on
-detection.
+detection (`games/robo-aleste`).
 
 ### Buttons
 

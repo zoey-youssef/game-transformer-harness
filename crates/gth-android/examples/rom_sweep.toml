@@ -159,6 +159,13 @@ shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
 
+[robo-aleste]
+seed = 1
+deaths = []
+shown = [320, 224]
+aspect = 1.5238
+auto_rewind = false
+
 [s1945]
 seed = 1
 deaths = [1599, 2520, 3310]
