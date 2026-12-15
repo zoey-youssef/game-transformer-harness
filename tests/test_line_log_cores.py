@@ -119,19 +119,17 @@ SPLIT = (
 
 
 @pytest.mark.parametrize(
-    ("kind", "console", "warnings"),
+    ("kind", "console"),
     [
-        (b"GM", "Genesis", []),
+        (b"GM", "Genesis"),
         # The Mega-CD's frame loop is another one, with the same VDP: no BIOS or disc needed.
-        (b"BR", "Sega CD", ["Mega-CD word RAM and ASIC state aren't dumped yet (CD2)"]),
+        (b"BR", "Sega CD"),
     ],
 )
-def test_genesis_writes_show_on_their_lines(
-    kind: bytes, console: str, warnings: list[str], core, tmp_path: Path
-):
+def test_genesis_writes_show_on_their_lines(kind: bytes, console: str, core, tmp_path: Path):
     written, picture = genesis_dump(core("truxton-md"), genesis_image(SPLIT, kind=kind), tmp_path)
     assert (written.info["console"], written.info["perLine"]) == (console, "yes")
-    assert written.warnings == warnings
+    assert written.warnings == []
     files = written.files
 
     writes = {name: rows_of(files[f"{name}-writes.bin"], 4) for name in

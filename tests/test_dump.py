@@ -1,4 +1,4 @@
-"""``gth dump`` (docs/dump.md) on the test core's fake Genesis and PCE video memory
+"""``gth dump`` (docs/dump.md) on the test core's fake Genesis, Sega CD and PCE video memory
 (docs/libretro.md, "Test core"), and, where the user has them, on the real cores: a gunhed
 recording, ppu's pce-test.s and a byte-for-byte comparison with ppu's gpgx-dump.sh. The ppu tests
 need ppu's checkout in GTH_PPU_DIR and skip without it, as on CI. dump_digests.json pins the
@@ -136,7 +136,7 @@ def digests(out: Path) -> dict[str, str]:
     return result
 
 
-@pytest.mark.parametrize("video", ["genesis", "pce"])
+@pytest.mark.parametrize("video", ["genesis", "segacd", "pce"])
 def test_the_test_cores_dumps_have_the_pinned_bytes(
     video: str, testcore_path: Path, testcore_data: Path, tmp_path: Path
 ):
@@ -498,24 +498,116 @@ GENESIS_MEMORY = {
 }
 
 
+def sega_cd_source(registers: dict[int, int], **memory: bytes) -> FakeSource:
+    """A blank Mega-CD with gate-array ``registers`` by address ($FF80xx), and its
+    ``word_ram_2m``, ``word_ram_1m`` or ``gfx_state``."""
+    gate_array = bytearray(512)
+    for address, value in registers.items():
+        struct.pack_into("<H", gate_array, address, value)
+    return FakeSource(
+        GENESIS_MEMORY
+        | {
+            _native.MEMORY_SCD_REGS: bytes(gate_array),
+            _native.MEMORY_SCD_WORD_RAM_2M: memory.get("word_ram_2m", bytes(0x40000)),
+            _native.MEMORY_SCD_WORD_RAM_1M: memory.get("word_ram_1m", bytes(0x40000)),
+            _native.MEMORY_SCD_GFX_STATE: memory.get("gfx_state", bytes(28)),
+        }
+    )
+
+
 def test_a_sega_cd_is_told_from_a_genesis_by_its_gate_array():
-    """Read from a fake source, so the test sets the registers."""
     cartridge = FakeSource(GENESIS_MEMORY)
     assert dump.system_of(cartridge) is genesis.SYSTEM
     row = dump.scan_row(cartridge, 1)
     assert row["wordram_mode"] == row["gron"] == ""
 
-    gate_array = bytearray(512)
-    struct.pack_into("<H", gate_array, 0x02, 1 << 2)  # $FF8002: 1M mode
-    struct.pack_into("<H", gate_array, 0x58, 1 << 15)  # $FF8058: GRON
-    disc = FakeSource(GENESIS_MEMORY | {_native.MEMORY_SCD_REGS: bytes(gate_array)})
+    disc = sega_cd_source({0x02: 1 << 2, 0x58: 1 << 15})  # 1M mode, GRON
     assert dump.system_of(disc) is sega_cd.SYSTEM
     row = dump.scan_row(disc, 1)
     assert (row["wordram_mode"], row["gron"], row["h40"]) == ("1", "1", "0")
     written = dump.dump_frame(disc, 1, {})
-    assert written.info["console"] == "Sega CD"
-    assert set(written.files) < {*genesis.SYSTEM.files, "screenshot.png"}  # no line log here
-    assert "word RAM" in written.warnings[0]
+    assert (written.info["console"], written.warnings) == ("Sega CD", [])
+    assert set(written.files) == {
+        "vram.bin", "cram.bin", "vsram.bin", "registers.bin", "wordram.bin", "asic.bin",
+        "screenshot.png",
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        (0x2A00, {0: 0x1111, 1: 0x2222, 0x10000: 0x3333}),
+        # Only bit 2 picks the mode: the priority mode (bits 3-4) and RET and DMNA don't.
+        (0xFF1B, {0: 0x1111, 1: 0x2222, 0x10000: 0x3333}),
+        # Word 2i is bank 0's word i, and 2i + 1 is bank 1's.
+        (0x0004, {0: 0x4444, 2: 0x5555, 1: 0x6666, 3: 0x7777}),
+    ],
+)
+def test_sega_cd_word_ram_is_the_current_modes_in_2m_order(mode: int, expected: dict[int, int]):
+    block, banks = bytearray(0x40000), bytearray(0x40000)
+    for index, value in ((0, 0x1111), (1, 0x2222), (0x10000, 0x3333)):
+        struct.pack_into("<H", block, 2 * index, value)
+    for bank, index, value in ((0, 0, 0x4444), (0, 1, 0x5555), (1, 0, 0x6666), (1, 1, 0x7777)):
+        struct.pack_into("<H", banks, 0x20000 * bank + 2 * index, value)
+    source = sega_cd_source({0x02: mode}, word_ram_2m=bytes(block), word_ram_1m=bytes(banks))
+    found = np.frombuffer(dump.dump_frame(source, 1, {}).files["wordram.bin"], dtype=">u2")
+    assert found.size == 0x20000
+    assert {int(word): int(found[word]) for word in np.flatnonzero(found)} == expected
+
+
+@pytest.mark.parametrize(
+    ("offsets", "kept"),
+    [
+        ((0x15678, 0x38000), (0x15678, 0x38000)),
+        ((0x3FFF8, 0x3FFF8), (0x3FFF8, 0x3FFF8)),  # the last trace vector
+        ((0x40000, 0x40000), (0, 0)),  # past word RAM, where a set pointer never is
+        ((0x9ABC0000, 0x9ABC0000), (0, 0)),  # null pointers, before the ASIC first runs
+    ],
+)
+def test_sega_cd_asic_offsets_of_unset_pointers_are_zero(
+    offsets: tuple[int, int], kept: tuple[int, int]
+):
+    """They are the process's addresses, so the same frame would differ from run to run."""
+    state = struct.pack("<3I2BH3I", 1, 2, 3, 4, 5, 6, 7, *offsets)
+    written = dump.dump_frame(sega_cd_source({}, gfx_state=state), 1, {})
+    assert struct.unpack_from(">9I", written.files["asic.bin"], 0x14) == (*range(1, 8), *kept)
+
+
+@pytest.mark.parametrize("frame", [4, 5, 8, 9])
+def test_a_sega_cd_frame_is_written_in_the_documented_formats(
+    frame: int, testcore_path: Path, testcore_data: Path, tmp_path: Path
+):
+    """The test core's fake Mega-CD (docs/libretro.md, "Test core") is in 1M mode on odd frames
+    and 2M on even ones. The Genesis's files are a cartridge's, byte for byte."""
+    dumps = {}
+    for video in ("segacd", "genesis"):
+        dumps[video] = dump.dump_rom(content_of(testcore_data), "gth_testcore", frame,
+                                     tmp_path / video, testcore_data,
+                                     core_options={"gth_testcore_video": video},
+                                     core_path=testcore_path)  # fmt: skip
+    files = dict(dumps["segacd"].files)
+    assert dumps["segacd"].warnings == []
+    word_ram, asic = files.pop("wordram.bin"), files.pop("asic.bin")
+    assert files == dumps["genesis"].files
+    info = dict(info_of(tmp_path / "segacd"))
+    assert (info["formatVersion"], info["console"], info["perLine"]) == ("2", "Sega CD", "no")
+
+    def word(n: int) -> int:
+        """Word n in 2M order, as the test core fills the current mode's buffer."""
+        if frame % 2:
+            bank, i = n % 2, n // 2
+            return ((~i & 0xFFFF ^ bank * 0xA5A5) + frame) & 0xFFFF
+        return ((n & 0xFFFF ^ (n >> 16) * 0x5A5A) + frame) & 0xFFFF
+
+    assert word_ram == b"".join(word(n).to_bytes(2, "big") for n in range(0x20000))
+    mode = 0x2A00 | frame % 3 << 3 | (4 if frame % 2 else 0)
+    stamps = [0x8003 if frame % 4 == 0 else 3]
+    stamps += [(address // 2 * 0x0101) ^ 0x5A00 for address in range(0x5A, 0x68, 2)]
+    assert asic == struct.pack(
+        ">10H9I", mode, *stamps, 0,
+        0x123400 + frame, 0xA1B2C3, 0x7FFFFE, 0x0C, 0x07, 0x1D2E, 0x24680, 0x15678, 0x38000,
+    )  # fmt: skip
+    assert len(asic) == 56
 
 
 def test_the_scan_header_keeps_its_order():
@@ -655,7 +747,12 @@ FAKE_SOURCES = {
     "Genesis": FakeSource(GENESIS_MEMORY | {_native.MEMORY_LINE_LOG: bytes(GENESIS_LOG)}),
     "Sega CD": FakeSource(
         GENESIS_MEMORY
-        | {_native.MEMORY_LINE_LOG: bytes(GENESIS_LOG), _native.MEMORY_SCD_REGS: bytes(512)}
+        | {
+            _native.MEMORY_LINE_LOG: bytes(GENESIS_LOG),
+            _native.MEMORY_SCD_REGS: bytes(512),
+            _native.MEMORY_SCD_WORD_RAM_2M: bytes(0x40000),
+            _native.MEMORY_SCD_GFX_STATE: bytes(28),
+        }
     ),
     "PC Engine": FakeSource(
         {

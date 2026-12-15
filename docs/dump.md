@@ -68,7 +68,8 @@ the same zlib).
 - With `perLine=yes`, `paletteWrites`, `vramWrites`, on Genesis `vsramWrites` and on Super
   Nintendo `oamWrites`: the number of rows in each `*-writes.bin`.
 - `perLine`: `yes` when the files show what each line was drawn with, `no` when they hold only
-  the frame's end ("Mid-frame changes" below).
+  the frame's end ("Mid-frame changes" below). Sega CD's `wordram.bin` and `asic.bin` always hold
+  the frame's end.
 - Any `warning=` lines.
 
 The other files depend on the system (below).
@@ -195,8 +196,39 @@ VRAM only if a game rewrites that without the VDP seeing it.
 
 ### Sega CD
 
-The Genesis files, mid-frame changes included, with a `warning=` line that word RAM and the
-graphics ASIC's state aren't dumped yet.
+The Genesis files, mid-frame changes included, and two more:
+
+| File | Bytes | Contents |
+|---|---|---|
+| `wordram.bin` | 262144 | word RAM in 2M order, whichever mode it is in: byte `n` is at sub-CPU address `$080000 + n` in 2M mode. Big-endian, as the 68Ks write it |
+| `asic.bin` | 56 | the graphics ASIC's registers and the core's render state (below) |
+
+Both hold the frame's end, even with `perLine=yes`: the line log doesn't cover the CD side.
+
+In 1M mode word RAM is two 128 KB banks. They are interleaved into 2M order as the hardware maps
+them: 2M word `2i` is bank 0's word `i`, and `2i + 1` is bank 1's. The core keeps a buffer for
+each mode, and the one not in use is stale, so the dump reads the one that `$FF8002` bit 2 picks.
+The ASIC only renders in 2M mode, so a 1M dump is for checking, not for rendering its output.
+
+`asic.bin` is big-endian:
+
+| Offset | Bytes | Contents |
+|---|---|---|
+| `0x00` | 2 | `$FF8002`, the memory mode: bit 2 is 1M mode, bits 3-4 the priority mode (off, underwrite, overwrite) |
+| `0x02` | 8 x 2 | `$FF8058` to `$FF8066`: stamp data size (bit 15 is GRON, busy), stamp map base, image buffer V cell size, start address, offset, H dot size, V dot size, trace vector base |
+| `0x12` | 2 | 0 |
+| `0x14` | 9 x 4 | Genesis Plus GX's render state, a `uint32` each: `cycles` (the sub-CPU cycle of the next line's render), `cyclesPerLine`, `dotMask`, `stampShift`, `mapShift`, `bufferOffset`, `bufferStart` (in dots from word RAM's start), then the trace vector and stamp map pointers (byte offsets into 2M word RAM) |
+
+With GRON set, the ASIC has drawn only part of the image buffer, and the render state says how
+far it got. Values are as the core stores them, and unused bits aren't masked.
+
+Until the ASIC first runs, the core's two pointers are unset. Their offsets are then written as 0,
+since the core gives an address that changes from run to run. A savestate from that time holds
+such an address, cut to word RAM's size when it is loaded, so after a load the offsets mean
+nothing until the ASIC runs.
+
+The formats are the ones ppu's `genesis-savestate.rkt` writes from a savestate, which keeps unset
+pointers' addresses.
 
 ### PC Engine
 
@@ -352,6 +384,12 @@ change the readers (ppu's `tools/dump/`), when:
 - a system's dumps gain a file: readers may refuse files they don't know, as ppu's
   `import-scene.py` does.
 
+One change broke the second rule: Sega CD dumps gained `wordram.bin` and `asic.bin` (2026-12-15)
+and stayed at version 2. Raising it would have changed every other system's `info.txt` and made
+readers refuse their dumps, while ppu's `import-scene.py` had never taken a Sega CD dump: it
+refused the console, and every one had a warning that the two files were missing. A Sega CD dump
+without both files is from before then, and readers must refuse it.
+
 A new system doesn't raise it, since no reader has dumps of it yet. Neither does a new
 `info.txt` key, so readers must ignore keys they don't know. A dump without the key is from before it was added
 (2026-12-12) and has version 1's formats.
@@ -439,14 +477,16 @@ forks' pins move with it.
 `tests/test_dump.py` checks the following:
 
 - **Test core (CI).** It checks every format against the test core's fake memory
-  (`gth_testcore_video`). The checks cover the CRAM conversion, PCE rows for both initial
-  scanlines, the framing options over a recording's (the dump and a full replay with them
-  pass their checks), `--scan` and `--rom`, a reused output directory, and the CLI's errors.
+  (`gth_testcore_video`). The checks cover the CRAM conversion, the Sega CD's files, PCE rows for
+  both initial scanlines, the framing options over a recording's (the dump and a full replay with
+  them pass their checks), `--scan` and `--rom`, a reused output directory, and the CLI's errors.
 - **PC Engine rows (CI).** Each rule for `registers.bin`'s fields is checked on registers made
   to show it: CR's cleared bits and `EX` 3, the burst flag, `MWR_LATCHED`'s CG mode bit, the
   `VCE_CR` bits kept, and `SCROLL_Y` and `LINE` in and outside the display.
-- **Sega CD (CI).** Its detection, scan columns and warning are checked on a fake source in
-  Python.
+- **Sega CD (CI).** The test core's fake Mega-CD is in 1M mode on odd frames and 2M on even
+  ones, and its two word RAM buffers differ. Every word of `wordram.bin` and field of `asic.bin`
+  is checked in both modes, and the other files against a Genesis dump of the same frame.
+  Detection, the mode bit, the interleave and unset ASIC pointers are checked on a fake source.
 - **Line log (CI).** The test core's fake log (`gth_testcore_line_log`): `still` gives the files
   of a core with no log byte for byte, and `split` changes registers and every memory after line
   100, which must show in the rows, the writes and the counts from line 101. Damaged logs give
@@ -464,8 +504,8 @@ forks' pins move with it.
   program for each console that changes colours, scrolls and VRAM on lines 60 and 100. The log
   must place each write on its line, and the rows must change where the screenshot does. The
   Genesis one also runs as a Mega-CD boot ROM, which needs no BIOS or disc, since the core runs
-  Sega CD frames in a loop of its own; no real Sega CD game has been dumped with the log. Three
-  more check the sprites of line 0 and of a display turned back on, and a Master System mode.
+  Sega CD frames in a loop of its own. Three more check the sprites of line 0 and of a display
+  turned back on, and a Master System mode.
 - **Super Nintendo rows (CI).** Each rule for `registers.bin`'s fields, an interlaced picture's
   rows, the first-sprite warning, the overscan option and the scan's sprite count are checked on
   a fake source.
