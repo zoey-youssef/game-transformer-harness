@@ -183,7 +183,8 @@ impl From<Crop> for [usize; 4] {
 }
 
 /// A file the harness looks for: identified by size and hashes, or, for an archive whose own
-/// hash depends on how it was packed (an arcade set's zip), by name with its members listed.
+/// hash depends on how it was packed (an arcade set's zip), by name with its members listed,
+/// or, for a disc image (a cue sheet), by the tracks it names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawFileSpec", into = "RawFileSpec")]
 pub struct FileSpec {
@@ -202,6 +203,17 @@ pub struct FileSpec {
     /// the core `<parent's directory>/<file>`, which a core that loads from the path (FBNeo)
     /// resolves through the parent archive.
     pub in_parent: bool,
+    /// For the content only: a disc. `file` is its cue sheet, which has no hashes of its own
+    /// (dumping tools write different headers); the tracks it names, in order, are the files
+    /// beside it, identified by size and SHA-1 (docs/games.md, "Discs").
+    pub tracks: Vec<Track>,
+}
+
+impl FileSpec {
+    /// Whether this is a disc: a cue sheet with `tracks`.
+    pub fn is_disc(&self) -> bool {
+        !self.tracks.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,6 +238,38 @@ pub struct Member {
     pub crc32: String,
 }
 
+/// One track of a disc: a file the cue sheet names, beside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Track {
+    /// The name the dump gives it; the cue sheet's `FILE` line may name it otherwise.
+    pub file: String,
+    pub size: u64,
+    /// 40 lowercase hex digits.
+    pub sha1: String,
+    /// 8 lowercase hex digits.
+    pub crc32: String,
+}
+
+impl Track {
+    /// The track as a plain [`FileSpec`], for the lookups and the audit.
+    pub fn spec(&self) -> FileSpec {
+        FileSpec {
+            file: self.file.clone(),
+            hashes: Some(Hashes {
+                size: self.size,
+                sha1: self.sha1.clone(),
+                crc32: self.crc32.clone(),
+                md5: None,
+            }),
+            members: Vec::new(),
+            parents: Vec::new(),
+            in_parent: false,
+            tracks: Vec::new(),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawFileSpec {
@@ -244,6 +288,8 @@ struct RawFileSpec {
     parents: Vec<FileSpec>,
     #[serde(default, skip_serializing_if = "is_false")]
     in_parent: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tracks: Vec<Track>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -266,7 +312,7 @@ fn check_hex(what: &str, value: &str, digits: usize) -> Result<(), String> {
 
 /// A plain file name: no directories, so a config can't point outside its directory, and
 /// no `:`, so on Windows it can't be drive-relative (`C:x`) or name a stream.
-fn check_file_name(what: &str, name: &str) -> Result<(), String> {
+pub(crate) fn check_file_name(what: &str, name: &str) -> Result<(), String> {
     if name.is_empty() || name.contains(['/', '\\', ':']) || name == "." || name == ".." {
         Err(format!("{what} {name:?} must be a plain file name"))
     } else {
@@ -287,7 +333,8 @@ impl TryFrom<RawFileSpec> for FileSpec {
 
     fn try_from(raw: RawFileSpec) -> Result<Self, String> {
         check_relative_path("file", &raw.file)?;
-        let hashes = match (raw.size, raw.sha1, raw.crc32, raw.members.is_empty()) {
+        let plain = raw.members.is_empty() && raw.tracks.is_empty();
+        let hashes = match (raw.size, raw.sha1, raw.crc32, plain) {
             (Some(size), Some(sha1), Some(crc32), true) => {
                 check_hex("sha1", &sha1, 40)?;
                 check_hex("crc32", &crc32, 8)?;
@@ -301,11 +348,15 @@ impl TryFrom<RawFileSpec> for FileSpec {
                     md5: raw.md5,
                 })
             }
-            (None, None, None, false) if raw.md5.is_none() => None,
+            (None, None, None, false)
+                if raw.md5.is_none() && (raw.members.is_empty() || raw.tracks.is_empty()) =>
+            {
+                None
+            }
             _ => {
                 return Err(format!(
                     "{}: give `size`, `sha1` and `crc32` (and optionally `md5`), or (for an \
-                     archive) `members`",
+                     archive) `members`, or (for a disc's cue sheet) `tracks`",
                     raw.file
                 ));
             }
@@ -314,12 +365,24 @@ impl TryFrom<RawFileSpec> for FileSpec {
             check_hex("sha1", &member.sha1, 40)?;
             check_hex("crc32", &member.crc32, 8)?;
         }
+        for (i, track) in raw.tracks.iter().enumerate() {
+            check_file_name("track file", &track.file)?;
+            check_hex("sha1", &track.sha1, 40)?;
+            check_hex("crc32", &track.crc32, 8)?;
+            if raw.tracks[..i].iter().any(|other| other.file == track.file) {
+                return Err(format!(
+                    "{}: track {} is listed twice",
+                    raw.file, track.file
+                ));
+            }
+        }
         Ok(FileSpec {
             file: raw.file,
             hashes,
             members: raw.members,
             parents: raw.parents,
             in_parent: raw.in_parent,
+            tracks: raw.tracks,
         })
     }
 }
@@ -344,6 +407,7 @@ impl From<FileSpec> for RawFileSpec {
             members: spec.members,
             parents: spec.parents,
             in_parent: spec.in_parent,
+            tracks: spec.tracks,
         }
     }
 }
@@ -562,6 +626,19 @@ impl GameConfig {
             }
         }
         check_file_name("content file", &self.content.file)?;
+        if self.content.is_disc() {
+            let file = &self.content.file;
+            if !file.to_ascii_lowercase().ends_with(".cue") {
+                return Err(format!(
+                    "content {file}: a disc (`tracks`) is loaded from its cue sheet, a .cue file"
+                ));
+            }
+            if !self.content.parents.is_empty() || self.content.in_parent {
+                return Err(format!(
+                    "content {file}: a disc (`tracks`) has no parents and isn't in_parent"
+                ));
+            }
+        }
         if self.content.in_parent {
             if self.content.parents.is_empty() {
                 return Err(format!(
@@ -591,6 +668,18 @@ impl GameConfig {
                     parent.file
                 ));
             }
+        }
+        if let Some(parent) = self.content.parents.iter().find(|parent| parent.is_disc()) {
+            return Err(format!(
+                "content parent {}: only the content can be a disc (`tracks`)",
+                parent.file
+            ));
+        }
+        if let Some(bios) = self.bios.iter().find(|bios| bios.is_disc()) {
+            return Err(format!(
+                "bios {}: only the content can be a disc (`tracks`)",
+                bios.file
+            ));
         }
         if let Some(bios) = self.bios.iter().find(|bios| !bios.parents.is_empty()) {
             return Err(format!("bios {}: only the content has parents", bios.file));
@@ -1004,6 +1093,99 @@ gth_testcore_step = "4"
         );
         assert_ne!(text, full());
         text
+    }
+
+    #[test]
+    fn a_disc_is_a_cue_sheet_and_its_tracks() {
+        let content = format!(
+            "[content]\nfile = \"Game (USA).cue\"\ntracks = [\n\
+             {{ file = \"Game (USA) (Track 1).bin\", size = 4, sha1 = \"{SHA1}\", crc32 = \"00000000\" }},\n\
+             {{ file = \"Game (USA) (Track 2).bin\", size = 8, sha1 = \"{SHA1}\", crc32 = \"00000001\" }},\n]\n"
+        );
+        let full = full();
+        let start = full.find("[content]").unwrap();
+        let end = full.find("[[bios]]").unwrap();
+        let text = format!("{}{content}\n{}", &full[..start], &full[end..]);
+        let config = GameConfig::parse(&text, "disc").unwrap();
+        assert!(config.content.is_disc());
+        assert_eq!(config.content.hashes, None);
+        assert_eq!(config.content.tracks[1].size, 8);
+        assert_eq!(
+            config.content.tracks[0].spec().hashes.unwrap().crc32,
+            "00000000"
+        );
+        assert_eq!(
+            GameConfig::parse(&config.to_toml(), "again").unwrap(),
+            config
+        );
+        assert!(config.content_toml().contains("tracks"));
+
+        let cases = [
+            ("(USA).cue\"", "(USA).iso\"", "is loaded from its cue sheet"),
+            (
+                "(USA).cue\"",
+                "(USA).cue\"\nsize = 1\nsha1 = \"{SHA1}\"\ncrc32 = \"00000000\"",
+                "give `size`, `sha1` and `crc32`",
+            ),
+            (
+                "(USA).cue\"",
+                "(USA).cue\"\nmembers = [{ name = \"a\", size = 1, sha1 = \"{SHA1}\", crc32 = \"00000000\" }]",
+                "give `size`, `sha1` and `crc32`",
+            ),
+            (
+                "(USA).cue\"",
+                "(USA).cue\"\nin_parent = true",
+                "has no parents and isn't in_parent",
+            ),
+            ("(Track 2).bin", "(Track 1).bin", "listed twice"),
+            ("(Track 2).bin", "../Track 2.bin", "plain file name"),
+            (
+                "crc32 = \"00000001\"",
+                "crc32 = \"0000001\"",
+                "lowercase hex",
+            ),
+            (
+                "crc32 = \"00000001\"",
+                "crc32 = \"00000001\", md5 = \"0\"",
+                "unknown field",
+            ),
+        ];
+        for (from, to, expected) in cases {
+            let to = to.replace("{SHA1}", SHA1);
+            let error = GameConfig::parse(&text.replacen(from, &to, 1), "bad")
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(expected), "{to}: {error}");
+        }
+        // Only the content is a disc.
+        let tracks =
+            "tracks = [{ file = \"t.bin\", size = 1, sha1 = \"SHA\", crc32 = \"00000000\" }]"
+                .replace("SHA", SHA1);
+        let bios = format!("[[bios]]\nfile = \"bios.cue\"\n{tracks}\n\n");
+        let error = GameConfig::parse(
+            &full.replacen("[buttons]", &format!("{bios}[buttons]"), 1),
+            "bios",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("bios bios.cue: only the content can be a disc"),
+            "{error}"
+        );
+        let parent = full.replacen(
+            "{ file = \"parent.zip\", members = [",
+            &format!(
+                "{{ file = \"parent.cue\", {tracks} }}, {{ file = \"parent.zip\", members = ["
+            ),
+            1,
+        );
+        let error = GameConfig::parse(&parent, "parent")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("content parent parent.cue: only the content can be a disc"),
+            "{error}"
+        );
     }
 
     #[test]

@@ -13,10 +13,9 @@ use gth_core::{Core, Rng};
 use crate::files::{CHECKS_BIN, GAME_TOML, INPUTS_BIN, META_TOML, START_STATE};
 use crate::format::{Check, INPUTS_MAGIC, Input, MAX_STATE_BYTES, over_limit};
 use crate::meta::{
-    BranchMeta, ContentMeta, CoreMeta, CreditMeta, FORMAT_VERSION, Meta, RecorderKind, RewindMeta,
-    StartMeta,
+    BranchMeta, CoreMeta, CreditMeta, FORMAT_VERSION, Meta, RecorderKind, RewindMeta, StartMeta,
 };
-use crate::{Error, Result, content_identity, io_error};
+use crate::{Error, Result, content_meta, io_error};
 
 /// zstd level for every file: small enough output for tiny inputs, fast enough to compress a
 /// megabyte start state at each episode start (docs/recording-format.md, "Compression").
@@ -147,19 +146,7 @@ impl Recorder {
         // before recording here and a black one there. Recording from the reloaded state also
         // finds a core whose savestates don't restore everything now rather than at replay.
         core.unserialize(&state)?;
-        let content = match content {
-            Some(path) => {
-                let file = content_identity(game, path);
-                Some(ContentMeta {
-                    file: file
-                        .file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_default(),
-                    sha1: gth_config::sha1_file(&file)?,
-                })
-            }
-            None => None,
-        };
+        let content = content.map(|path| content_meta(game, path)).transpose()?;
         if let Some(parent) = dir.parent() {
             std::fs::create_dir_all(parent).map_err(io_error(parent))?;
         }

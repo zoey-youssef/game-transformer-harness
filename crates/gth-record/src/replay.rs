@@ -247,22 +247,55 @@ impl Replayer {
             reason,
         };
         match (&recording.meta.content, content_path) {
+            (Some(expected), Some(path)) if !expected.tracks.is_empty() => {
+                let layout = gth_config::cue_layout_sha1(path)?;
+                if Some(&layout) != expected.layout_sha1.as_ref() {
+                    return Err(mismatch(format!(
+                        "the cue sheet {}'s layout (its tracks, modes, indexes and gaps) has \
+                         SHA-1 {layout}, the recording's disc {} has {}",
+                        path.display(),
+                        expected.file,
+                        expected.layout_sha1.as_deref().unwrap_or("none")
+                    )));
+                }
+                let tracks = gth_config::disc_tracks(path)?;
+                if tracks.len() != expected.tracks.len() {
+                    return Err(mismatch(format!(
+                        "the cue sheet {} names {} files, the recording's disc {} has {} tracks",
+                        path.display(),
+                        tracks.len(),
+                        expected.file,
+                        expected.tracks.len()
+                    )));
+                }
+                for (track, recorded) in tracks.iter().zip(&expected.tracks) {
+                    let sha1 = gth_config::sha1_file(track)?;
+                    if sha1 != recorded.sha1 {
+                        return Err(mismatch(format!(
+                            "track {} has SHA-1 {sha1}, the recording's {} has {}",
+                            track.display(),
+                            recorded.file,
+                            recorded.sha1
+                        )));
+                    }
+                }
+            }
             (Some(expected), Some(path)) => {
                 let file = content_identity(&recording.game, path);
                 let sha1 = gth_config::sha1_file(&file)?;
-                if sha1 != expected.sha1 {
+                if Some(&sha1) != expected.sha1.as_ref() {
                     return Err(mismatch(format!(
                         "content {} has SHA-1 {sha1}, the recording's {} has {}",
                         file.display(),
                         expected.file,
-                        expected.sha1
+                        expected.sha1.as_deref().unwrap_or("none")
                     )));
                 }
             }
             (Some(expected), None) => {
                 return Err(mismatch(format!(
-                    "the recording was made with content {} (SHA-1 {}), and none was given",
-                    expected.file, expected.sha1
+                    "the recording was made with content {}, and none was given",
+                    expected.file
                 )));
             }
             (None, Some(path)) => {

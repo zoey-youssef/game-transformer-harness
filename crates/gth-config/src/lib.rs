@@ -2,11 +2,12 @@
 //! (docs/cores.md), RAM variables, RAM search scripts, the episode condition and the action
 //! space (docs/actions.md). Parsing validates everything it can without a core, so a config
 //! that loads is one the harness can use. `roms` finds the user's ROM directory and files in
-//! it, and `audit` checks them by hash (docs/roms.md).
+//! it (`disc` a disc's cue sheet and tracks), and `audit` checks them by hash (docs/roms.md).
 
 mod actions;
 mod audit;
 mod condition;
+mod disc;
 mod game;
 mod lock;
 mod ram;
@@ -16,9 +17,10 @@ mod roms;
 pub use actions::{Action, ActionSpace, Direction, Gamepad};
 pub use audit::{Entry, FileAudit, Found, GameAudit, MemberAudit, Role, Status};
 pub use condition::Condition;
+pub use disc::{cue_files, cue_layout, cue_layout_sha1, disc_tracks, is_cue};
 pub use game::{
     Crop, Episode, FileSpec, GameConfig, Hashes, Member, Orientation, Reset, ResetStep,
-    RetroButton, RewardWeights, Slot, SpriteHw, StateFile,
+    RetroButton, RewardWeights, Slot, SpriteHw, StateFile, Track,
 };
 pub use lock::{ANDROID_TARGET, CoreLock, CoresLock, asset_name, library_file};
 pub use ram::{Encoding, Location, MemoryId, RamSum, RamValue, RamVar, Term};

@@ -73,7 +73,7 @@ states over 64 MiB would need the cap raised.
 | `frames`, `steps` | Emulated frames and agent steps in `inputs.bin`; at most 2^24 frames ("Size limits"). |
 | `checks_every` | Frames between two checks. |
 | `[core]` | `name` (game.toml's `core`), `library_name` and `library_version` (`retro_get_system_info`; a replay refuses a core that reports others), and `lock`, the core's entry from the lock the recorder passes to `start_recording` (any lock a direct caller chooses; `RetroEnv` passes the checkout's lock and `gth-play` its `--lock` only when the core file is the build it pins, by SHA-256, docs/cores.md), absent without one (kept as a plain table that replays don't read, so it survives changes to the lock's schema). |
-| `[content]` | `file` and `sha1` of what identifies the content the core loaded: the content file, or for a clone `in_parent` (docs/games.md), whose path doesn't exist, the parent archive holding it. A replay refuses content with another SHA-1, no content when the recording has some, and content when it has none. Absent when the core loaded none. Not checked: an `in_parent` clone's own files (the archive's SHA-1 covers them, with every other set in it), the other `parents`, and BIOS files, whose hashes are in the stored `game.toml` for the ROM audit (P2). |
+| `[content]` | `file` and `sha1` of what identifies the content the core loaded: the content file, or for a clone `in_parent` (docs/games.md), whose path doesn't exist, the parent archive holding it. For a disc (docs/games.md, "Discs"), `file` is the cue sheet's name and there is no `sha1`: `[[content.tracks]]` holds each file the sheet names, in order, with its `file` (the sheet's name for it) and `sha1`, and `layout_sha1` is the SHA-1 of the sheet's layout: its `FILE` types and `TRACK`, `INDEX`, `PREGAP` and `POSTGAP` lines, normalised, without names or comments (docs/games.md, "Discs"); the sheet's bytes aren't hashed. A replay refuses content with another SHA-1 (for a disc: a sheet with another layout, or a track with another SHA-1, whatever its name), no content when the recording has some, and content when it has none. Absent when the core loaded none. Not checked: an `in_parent` clone's own files (the archive's SHA-1 covers them, with every other set in it), the other `parents`, and BIOS files, whose hashes are in the stored `game.toml` for the ROM audit (P2). |
 | `[start]` | `sha1` and `size` of the uncompressed start state. |
 | `[harness]` | The harness build, `_native.build_info()`: version, git commit and dirty flag, target, profile, rustc. |
 | `[branch]` | Only in a side recording branched off another (gth-play's rewind clips, docs/human-play.md): `parent`, the parent recording's directory name (beside this one); `frame`, the parent's frames before this recording's start (its start state is the parent's state after them, on the parent's timeline when the branch was made); `cause`, `lives` (the game's `lives` variable dropped: a death) or `manual` (the rewind hotkey). |
@@ -131,6 +131,12 @@ field isn't one. `meta.toml`'s `[core.lock]` is stored as a plain table for the 
 | 1 | The first format. | |
 | 2 | game.toml's required `settle_frames` (docs/games.md, "Settle frames"): the recorder and the replayer settle after loading the start state. | A version 1 `game.toml` (its SHA-1 checked as stored) is read with `settle_frames = 0`, which is how it was recorded. |
 
+`[content]`'s `tracks` and `layout_sha1` (a disc, docs/games.md "Discs") didn't bump the
+version either: a recording of a disc is the same files with the same meaning, and every
+recording without a disc reads exactly as before. `sha1` became optional for it, and
+`meta.toml` must give either `sha1` or both `tracks` and `layout_sha1`. A build from before it
+refuses a disc's recording by the unknown `tracks` field (and its `game.toml` by
+`content.tracks`) rather than misreading it.
 `[branch]` and `[[rewind]]` didn't bump the version: they are optional, a recording without
 them reads exactly as before, and they don't change what any other file holds (a rewound
 recording is still one run from its start state, with every check in place). A build from

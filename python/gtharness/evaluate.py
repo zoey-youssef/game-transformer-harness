@@ -14,6 +14,7 @@ schema.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import multiprocessing
@@ -200,10 +201,16 @@ def content_sha1(config: _native.GameConfig, found: Path) -> str:
     config's own, or for an arcade set (`members`, found by name, with no SHA-1 of its own,
     since its hash depends on how it was packed) the archive's. An ``in_parent`` clone's path
     doesn't exist, so its parent archive's, as gth-record's `content_identity` pins it in a
-    recording (docs/recording-format.md)."""
+    recording (docs/recording-format.md). A disc has no SHA-1 of its own either: its identity
+    is the SHA-1 of its tracks' SHA-1s, each followed by a newline, in order, then the found
+    cue sheet's layout SHA-1 and a newline (docs/evaluation.md)."""
     content = tomllib.loads(config.content_toml)["content"]
     if "sha1" in content:
         return content["sha1"]
+    if "tracks" in content:
+        lines = "".join(f"{track['sha1']}\n" for track in content["tracks"])
+        lines += f"{_native.cue_layout_sha1(found)}\n"
+        return hashlib.sha1(lines.encode()).hexdigest()
     if config.content_in_parent:
         found = found.with_name(content["parents"][0]["file"])
     return file_hexdigest(found, "sha1")

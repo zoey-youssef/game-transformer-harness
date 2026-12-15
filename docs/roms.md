@@ -46,9 +46,11 @@ than by name.
 directory and its subdirectories: the file named `spec.file` if its size and SHA-1 match,
 else any file with that size and SHA-1, so renamed dumps are found. Only files of the right
 size are hashed. An archive described by `members` is found by name; its members are
-checked by the audit (below). Symlinked directories aren't followed. A subdirectory or file
-that can't be read is skipped; if the file isn't found elsewhere, the lookup fails with that
-error (the audit reports the file `unreadable`).
+checked by the audit (below). A disc (content with `tracks`, docs/games.md "Discs") is the
+cue sheet named `spec.file` or any other `.cue` whose `FILE` lines name the tracks, in
+order, beside it, each by size and SHA-1. Symlinked directories aren't followed. A
+subdirectory or file that can't be read is skipped; if the file isn't found elsewhere, the
+lookup fails with that error (the audit reports the file `unreadable`).
 
 The content's `parents` (an arcade clone's parent set) must be in the directory where the
 content was found, where the core looks for them: `GameConfig::missing_parents` checks them
@@ -65,6 +67,11 @@ read-only:
 
 - the content, found as above under the ROM directory (`--rom-dir`, else `GTH_ROM_DIR` or
   `rom_dir`), and its parents beside it;
+- for a disc, its cue sheet (`bad-hash` if it names another number of files than
+  `tracks`, or isn't a cue sheet) and each track, role `track`, beside it under the name its
+  `FILE` line gives (under `game.toml`'s name when the sheet is missing or bad), by size,
+  CRC-32 and SHA-1. A disc that isn't found is looked for by its sheet's name at the top of
+  the ROM directory, so a bad track there is reported with its hashes;
 - the BIOS files at their paths under `<data_dir>/system`;
 - every member of each archive, by size, CRC-32 and SHA-1. A member matches any entry with
   those, whatever its name (preferring its own name), since MAME's merged sets keep clone
@@ -89,7 +96,7 @@ prints a table, or with `--json` the report as JSON:
 
 ```json
 {"rom_dir": "...", "system_dir": "...", "games": {"<game-id>": {"status": "ok", "files": [
-  {"role": "content | parent | bios", "file": "<game.toml name>", "status": "ok",
+  {"role": "content | parent | bios | track", "file": "<game.toml name>", "status": "ok",
    "path": "...", "found": {"size": 0, "crc32": "...", "sha1": "..."},
    "md5": {"expected": "<game.toml's>", "found": "..."},
    "members": [{"name": "...", "status": "ok", "found_as": "<clone>/...", "found": {}}],
@@ -157,7 +164,9 @@ directory (the git-ignored `data/` in a checkout, or anywhere else):
 ```
 <data_dir>/
   system/                 BIOS files at their game.toml paths, checked by name and SHA-1
-                          (an archive by name); e.g. fbneo/pgm.zip
+                          (an archive by name); e.g. fbneo/pgm.zip; the Sega CD's
+                          bios_CD_U.bin, bios_CD_E.bin and bios_CD_J.bin, all three
+                          (docs/games.md, "Discs")
   cores/                  <core>_libretro.<so|dylib|dll>, unless core_path is given;
                           `gth cores fetch <data_dir>` puts the pinned builds here
   states/<game-id>/       reset savestates (game.toml `reset.state`, checked by SHA-1)

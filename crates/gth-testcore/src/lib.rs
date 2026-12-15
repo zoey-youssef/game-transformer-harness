@@ -679,6 +679,33 @@ fn bcd_increment(digits: &mut [u8]) {
     }
 }
 
+/// A disc, as a CD core reads one: the files its cue sheet's `FILE` lines name (quoted or
+/// not), beside it, read in order and joined. `None` if the sheet or a track can't be read
+/// or it names none. Its own parser, not gth-config's: the test core stands in for a CD
+/// core, which reads the sheet independently of the harness.
+fn read_disc(cue: &std::path::Path) -> Option<Vec<u8>> {
+    let sheet = std::fs::read_to_string(cue).ok()?;
+    let dir = cue.parent()?;
+    let mut tracks = Vec::new();
+    let mut any = false;
+    for line in sheet.lines() {
+        let Some((keyword, rest)) = line.trim().split_once(char::is_whitespace) else {
+            continue;
+        };
+        if !keyword.eq_ignore_ascii_case("FILE") {
+            continue;
+        }
+        let rest = rest.trim_start();
+        let name = match rest.strip_prefix('"') {
+            Some(quoted) => quoted.split_once('"')?.0,
+            None => rest.split_whitespace().next()?,
+        };
+        tracks.extend(std::fs::read(dir.join(name)).ok()?);
+        any = true;
+    }
+    any.then_some(tracks)
+}
+
 /// FNV-1a of the content, never 0 (0 turns the PRNG off).
 fn seed_from(content: &[u8]) -> u32 {
     let hash = content.iter().fold(0x811C_9DC5_u32, |hash, &byte| {
@@ -877,7 +904,7 @@ pub unsafe extern "C" fn retro_get_system_info(info: *mut retro_system_info) {
         info.write(retro_system_info {
             library_name: c"gth-testcore".as_ptr(),
             library_version: VERSION.as_ptr(),
-            valid_extensions: c"gthc".as_ptr(),
+            valid_extensions: c"gthc|cue".as_ptr(),
             need_fullpath: false,
             block_extract: false,
         });
@@ -1027,6 +1054,22 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
             unsafe { std::slice::from_raw_parts(info.data.cast::<u8>(), info.size) }
         }
         _ => &[],
+    };
+    // SAFETY: the caller guarantees `game` is null or valid.
+    let path = unsafe { game.as_ref() }
+        .filter(|info| !info.path.is_null())
+        // SAFETY: a non-null `path` is a C string, valid for this call.
+        .map(|info| unsafe { CStr::from_ptr(info.path) });
+    let disc;
+    let content = match path.and_then(|path| path.to_str().ok()) {
+        Some(path) if path.to_ascii_lowercase().ends_with(".cue") => {
+            let Some(tracks) = read_disc(std::path::Path::new(path)) else {
+                return false;
+            };
+            disc = tracks;
+            &disc[..]
+        }
+        _ => content,
     };
     let seed = if content.is_empty() {
         0

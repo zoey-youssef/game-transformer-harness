@@ -1594,3 +1594,155 @@ fn an_option_that_changes_only_the_frames_replays_without_frame_checks() {
     let error = replayer.run_to_end().err().unwrap();
     assert!(error.to_string().contains("RAM variable"), "{error}");
 }
+
+/// The testcore game as a disc (docs/games.md, "Discs"): `disc.cue` naming two tracks, written
+/// into `dir` with the hashes in its config. The test core seeds its PRNG with the tracks.
+fn disc(dir: &Path) -> (GameConfig, PathBuf) {
+    let tracks: [(&str, &[u8]); 2] = [
+        ("Disc (Track 1).bin", b"a data track"),
+        ("Disc (Track 2).bin", b"an audio track"),
+    ];
+    let mut game = testcore_game();
+    game.content.file = "disc.cue".into();
+    game.content.hashes = None;
+    game.content.parents.clear();
+    game.content.tracks = (tracks.iter())
+        .map(|(file, bytes)| {
+            std::fs::write(dir.join(file), bytes).unwrap();
+            gth_config::Track {
+                file: (*file).into(),
+                size: bytes.len() as u64,
+                sha1: gth_config::sha1_hex(bytes),
+                crc32: "00000000".into(),
+            }
+        })
+        .collect();
+    let cue = dir.join("disc.cue");
+    std::fs::write(
+        &cue,
+        "FILE \"Disc (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n\
+         FILE \"Disc (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n",
+    )
+    .unwrap();
+    // The config parses back: the disc kind is a valid game.toml.
+    let game = GameConfig::parse(&game.to_toml(), "disc").unwrap();
+    (game, cue)
+}
+
+#[test]
+fn a_disc_records_its_tracks_and_replays_only_on_them() {
+    let _serial = serial();
+    let dir = TempDir::new("record-disc");
+    let (game, cue) = disc(&dir.0);
+    assert_eq!(
+        gth_config::find_file(&dir.0, &game.content).unwrap(),
+        Some(cue.clone())
+    );
+    let mut core = load_testcore(&game, Some(&cue));
+    core.run_inputs(&game.reset_inputs().unwrap());
+    let path = dir.0.join("rec.gthrec");
+    let mut recorder = Recorder::create(&path, &mut core, &game, Some(&cue), info(30)).unwrap();
+    let mut rng = Rng(9);
+    while recorder.frames() < 600 {
+        recorder.run(&mut core, 3, rng.next() as u16).unwrap();
+    }
+    let path = recorder.finish(&mut core).unwrap();
+    drop(core);
+
+    let recording = Recording::open(&path).unwrap();
+    let content = recording.meta.content.as_ref().unwrap();
+    assert_eq!((content.file.as_str(), &content.sha1), ("disc.cue", &None));
+    let tracks: Vec<_> = (content.tracks.iter())
+        .map(|track| (track.file.as_str(), track.sha1.as_str()))
+        .collect();
+    assert_eq!(
+        tracks,
+        [
+            ("Disc (Track 1).bin", game.content.tracks[0].sha1.as_str()),
+            ("Disc (Track 2).bin", game.content.tracks[1].sha1.as_str()),
+        ]
+    );
+    let meta = std::fs::read_to_string(path.join("meta.toml")).unwrap();
+
+    let load = |cue: &Path| {
+        Replayer::load(
+            Recording::open(&path).unwrap(),
+            gth_test_support::testcore_path(),
+            Some(cue),
+            &std::env::temp_dir(),
+        )
+    };
+    assert_eq!(load(&cue).unwrap().run_to_end().unwrap(), 600);
+
+    // A renamed dump of the same disc replays: its own cue sheet names its own files.
+    let renamed = dir.0.join("renamed");
+    std::fs::create_dir(&renamed).unwrap();
+    for (i, track) in game.content.tracks.iter().enumerate() {
+        std::fs::copy(dir.0.join(&track.file), renamed.join(format!("t{i}.bin"))).unwrap();
+    }
+    let renamed_cue = renamed.join("Renamed.cue");
+    let layout = "FILE t0.bin BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n\
+         FILE t1.bin BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n";
+    std::fs::write(&renamed_cue, layout).unwrap();
+    assert_eq!(load(&renamed_cue).unwrap().run_to_end().unwrap(), 600);
+    assert_eq!(
+        content.layout_sha1.as_deref(),
+        Some(gth_config::cue_layout_sha1(&cue).unwrap().as_str())
+    );
+
+    // The same tracks in another layout (here a 2-second pregap before track 2): refused.
+    let pregap = layout.replace("AUDIO\n", "AUDIO\n    PREGAP 00:02:00\n");
+    std::fs::write(&renamed_cue, &pregap).unwrap();
+    let error = load(&renamed_cue).err().unwrap();
+    assert!(matches!(error, Error::Mismatch { .. }), "{error}");
+    assert!(
+        error
+            .to_string()
+            .contains("layout (its tracks, modes, indexes and gaps)"),
+        "{error}"
+    );
+    std::fs::write(&renamed_cue, layout).unwrap();
+
+    // Another track, a cue sheet naming another number of files, or no content: refused.
+    std::fs::write(renamed.join("t1.bin"), b"another audio track").unwrap();
+    let error = load(&renamed_cue).err().unwrap();
+    assert!(matches!(error, Error::Mismatch { .. }), "{error}");
+    assert!(error.to_string().contains("t1.bin has SHA-1"), "{error}");
+    std::fs::write(&renamed_cue, "FILE t0.bin BINARY\n  TRACK 01 MODE1/2352\n").unwrap();
+    let error = load(&renamed_cue).err().unwrap().to_string();
+    assert!(error.contains("layout"), "{error}");
+    let error = Replayer::load(
+        Recording::open(&path).unwrap(),
+        gth_test_support::testcore_path(),
+        None,
+        &std::env::temp_dir(),
+    )
+    .err()
+    .unwrap()
+    .to_string();
+    assert!(
+        error.contains("made with content disc.cue, and none was given"),
+        "{error}"
+    );
+
+    // The core reads the tracks: with one changed, it starts in another state.
+    std::fs::write(&renamed_cue, layout).unwrap();
+    let state = |cue: &Path| load_testcore(&game, Some(cue)).serialize().unwrap();
+    assert_ne!(state(&renamed_cue), state(&cue), "the tracks seed the game");
+
+    // meta.toml's content takes a SHA-1, or tracks and a layout: not both, not neither.
+    let both = meta.replacen("[content]\n", "[content]\nsha1 = \"0\"\n", 1);
+    let layout_sha1 = format!(
+        "layout_sha1 = \"{}\"\n",
+        content.layout_sha1.as_ref().unwrap()
+    );
+    assert!(meta.contains(&layout_sha1), "{meta}");
+    for bad in [both, meta.replacen(&layout_sha1, "", 1)] {
+        std::fs::write(path.join("meta.toml"), &bad).unwrap();
+        let error = Recording::open(&path).err().unwrap().to_string();
+        assert!(
+            error.contains("either sha1 or (for a disc) tracks and layout_sha1"),
+            "{error}"
+        );
+    }
+}

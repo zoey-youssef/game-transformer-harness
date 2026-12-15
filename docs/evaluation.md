@@ -326,7 +326,7 @@ policy seed, env seed and episode, with these fields in this order:
 | `format` | `1`; bumped whenever a results file's fields change. |
 | `protocol_sha1` | The SHA-1 of `protocol.toml`. |
 | `policy` | `spec` (`MODULE:NAME`), `kwargs`, and `seeds`: per policy seed (a string key, in the protocol's order), the `id` and `checkpoint_sha256` of the policy made for it. |
-| `games` | Per game, in the protocol's order: `core` and `content_sha1` (the content's SHA-1 from the game config; for an arcade set, whose config lists `members` instead, the SHA-1 of the archive found and played, which for an `in_parent` clone is its parent's archive, as in a recording). |
+| `games` | Per game, in the protocol's order: `core` and `content_sha1` (the content's SHA-1 from the game config; for an arcade set, whose config lists `members` instead, the SHA-1 of the archive found and played, which for an `in_parent` clone is its parent's archive, as in a recording; for a disc, whose config lists `tracks` instead, the SHA-1 of its tracks' SHA-1s, each followed by a newline, in order, then the found cue sheet's layout SHA-1 (docs/games.md, "Discs") and a newline). |
 | `recorded` | Whether episodes were recorded. |
 | `harness` | The build (`_native.build_info()`: git SHA, dirty flag, profile, rustc, target). |
 | `machine` | Platform, CPU, CPU count, Python (as in `gth bench`). |

@@ -19,6 +19,8 @@ pub enum Role {
     Content,
     Parent,
     Bios,
+    /// A disc's track, beside its cue sheet (the content).
+    Track,
 }
 
 /// The verdict on a file or an archive member, ordered from best to worst.
@@ -90,7 +92,7 @@ pub struct MemberAudit {
     pub error: Option<String>,
 }
 
-/// One file of a game: the content, a parent or a BIOS.
+/// One file of a game: the content, a parent, a BIOS or a disc's track.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FileAudit {
     pub role: Role,
@@ -124,7 +126,7 @@ pub struct GameAudit {
     /// The worst of its files' statuses: `Ok` when every file is, `Missing` when some are
     /// missing and none is bad or unreadable.
     pub status: Status,
-    /// The content first, then its parents, then the BIOS files.
+    /// The content first, then its parents or a disc's tracks, then the BIOS files.
     pub files: Vec<FileAudit>,
 }
 
@@ -151,7 +153,9 @@ impl GameConfig {
     /// Audits the game's files: the content found under `rom_dir` ([`find_file`]), its parents
     /// beside it and the BIOS files at their paths under `system_dir`, each archive member by
     /// size, CRC-32 and SHA-1. Content `in_parent` is audited inside its first parent's
-    /// archive. Content with the wrong hashes is found by name at the top of `rom_dir` only.
+    /// archive. A disc's cue sheet is found by its tracks, which are audited beside it under the
+    /// names it gives them. Content with the wrong hashes is found by name at the top of
+    /// `rom_dir` only.
     /// Fails only if `rom_dir` doesn't exist; a file that can't be read, or an I/O error while
     /// searching for one, is reported as [`Status::Unreadable`].
     pub fn audit(&self, rom_dir: &Path, system_dir: &Path) -> Result<GameAudit> {
@@ -188,6 +192,19 @@ impl GameConfig {
                     files.push(unreadable(Role::Parent, parent, &error));
                 }
             }
+        } else if content.is_disc() {
+            parents_dir = None;
+            match find_file(rom_dir, content) {
+                Ok(path) => files.extend(disc_audit(
+                    content,
+                    path.or_else(|| named(rom_dir, content)),
+                )),
+                Err(error) => {
+                    files.push(unreadable(Role::Content, content, &error));
+                    let tracks = content.tracks.iter().map(|track| track.spec());
+                    files.extend(tracks.map(|track| blank(Role::Track, &track, Status::Missing)));
+                }
+            }
         } else {
             match find_file(rom_dir, content) {
                 Ok(path) => {
@@ -218,6 +235,47 @@ impl GameConfig {
             .unwrap_or(Status::Ok);
         Ok(GameAudit { status, files })
     }
+}
+
+/// Audits a disc: its cue sheet at `cue` (`None`: missing), then each track beside it under
+/// the name the cue sheet's `FILE` line gives it, or, when the cue sheet is missing, doesn't
+/// parse or names another number of files, under its `game.toml` name.
+fn disc_audit(content: &FileSpec, cue: Option<PathBuf>) -> Vec<FileAudit> {
+    let mut sheet = blank(Role::Content, content, Status::Ok);
+    let mut named: Option<Vec<PathBuf>> = None;
+    match &cue {
+        None => sheet.status = Status::Missing,
+        Some(cue) => match crate::disc_tracks(cue) {
+            Ok(paths) if paths.len() == content.tracks.len() => named = Some(paths),
+            Ok(paths) => {
+                sheet.status = Status::BadHash;
+                sheet.error = Some(format!(
+                    "the cue sheet names {} files; game.toml lists {} tracks",
+                    paths.len(),
+                    content.tracks.len()
+                ));
+            }
+            Err(error) => {
+                sheet.status = match error {
+                    crate::Error::Io { .. } => Status::Unreadable,
+                    crate::Error::Invalid { .. } => Status::BadHash,
+                };
+                sheet.error = Some(error.to_string());
+            }
+        },
+    }
+    sheet.path = cue.clone();
+    let dir = cue.as_deref().map(dir_of);
+    let mut files = vec![sheet];
+    for (i, track) in content.tracks.iter().enumerate() {
+        let path = match (&named, &dir) {
+            (Some(paths), _) => Some(paths[i].clone()),
+            (None, Some(dir)) => Some(dir.join(&track.file)),
+            (None, None) => None,
+        };
+        files.push(file_audit(Role::Track, &track.spec(), path));
+    }
+    files
 }
 
 fn dir_of(path: &Path) -> PathBuf {
@@ -614,6 +672,104 @@ mod tests {
         let audit = plain_audit.audit(&roms, &dir.0).unwrap();
         assert_eq!((audit.status, &audit.files[0].md5), (Status::Ok, &None));
         assert!(!audit.to_json().contains("\"md5\""));
+    }
+
+    #[test]
+    fn a_disc_is_audited_track_by_track() {
+        let dir = TempDir::new("config-audit-disc");
+        let (roms, system) = (dir.0.join("roms"), dir.0.join("system"));
+        std::fs::create_dir_all(roms.join("cd/Renamed")).unwrap();
+        let (data, audio) = (random(4, 2352 * 3), random(5, 2352 * 2));
+        let track = |file: &str, bytes: &[u8]| {
+            let Found { size, crc32, sha1 } = found(bytes);
+            format!(
+                "{{ file = \"{file}\", size = {size}, sha1 = \"{sha1}\", crc32 = \"{crc32}\" }}"
+            )
+        };
+        let game_toml = config(
+            &format!(
+                "file = \"Game.cue\"\ntracks = [{}, {}]",
+                track("Game (Track 1).bin", &data),
+                track("Game (Track 2).bin", &audio)
+            ),
+            "",
+        );
+        let roles = |audit: &GameAudit| {
+            (audit.files.iter())
+                .map(|file| (file.role, file.file.clone(), file.status))
+                .collect::<Vec<_>>()
+        };
+        let audit = game_toml.audit(&roms, &system).unwrap();
+        assert_eq!(
+            roles(&audit),
+            [
+                (Role::Content, "Game.cue".into(), Status::Missing),
+                (Role::Track, "Game (Track 1).bin".into(), Status::Missing),
+                (Role::Track, "Game (Track 2).bin".into(), Status::Missing),
+            ]
+        );
+
+        // A renamed dump, found by its tracks; they are audited under the cue sheet's names.
+        let cue = roms.join("cd/Renamed/disc.cue");
+        std::fs::write(&cue, "FILE \"one.bin\" BINARY\nFILE \"two.bin\" BINARY\n").unwrap();
+        std::fs::write(roms.join("cd/Renamed/one.bin"), &data).unwrap();
+        std::fs::write(roms.join("cd/Renamed/two.bin"), &audio).unwrap();
+        let audit = game_toml.audit(&roms, &system).unwrap();
+        assert_eq!(audit.status, Status::Ok, "{audit:#?}");
+        assert_eq!(audit.files[0].path, Some(cue));
+        assert_eq!(audit.files[2].path, Some(roms.join("cd/Renamed/two.bin")));
+        assert!(audit.to_json().contains("\"role\":\"track\""));
+
+        // A bad dump at the expected name: the cue sheet is found by name, the bad track shown.
+        std::fs::remove_dir_all(roms.join("cd")).unwrap();
+        std::fs::write(
+            roms.join("Game.cue"),
+            "FILE \"Game (Track 1).bin\" BINARY\nFILE \"Game (Track 2).bin\" BINARY\n",
+        )
+        .unwrap();
+        std::fs::write(roms.join("Game (Track 1).bin"), &data).unwrap();
+        std::fs::write(roms.join("Game (Track 2).bin"), &data).unwrap();
+        let audit = game_toml.audit(&roms, &system).unwrap();
+        assert_eq!(audit.status, Status::BadHash);
+        assert_eq!(
+            (
+                audit.files[0].status,
+                audit.files[1].status,
+                audit.files[2].status
+            ),
+            (Status::Ok, Status::Ok, Status::BadHash)
+        );
+        assert_eq!(audit.files[2].found, Some(found(&data)));
+
+        // A cue sheet naming another number of files: its tracks are looked for by game.toml's
+        // names.
+        std::fs::write(roms.join("Game (Track 2).bin"), &audio).unwrap();
+        std::fs::write(
+            roms.join("Game.cue"),
+            "FILE \"Game (Track 1).bin\" BINARY\n",
+        )
+        .unwrap();
+        let audit = game_toml.audit(&roms, &system).unwrap();
+        assert_eq!(audit.files[0].status, Status::BadHash);
+        let error = audit.files[0].error.as_deref().unwrap();
+        assert!(
+            error.contains("names 1 files; game.toml lists 2"),
+            "{error}"
+        );
+        assert_eq!(
+            (audit.files[1].status, audit.files[2].status),
+            (Status::Ok, Status::Ok)
+        );
+        std::fs::write(roms.join("Game.cue"), "no FILE here").unwrap();
+        let audit = game_toml.audit(&roms, &system).unwrap();
+        assert_eq!(audit.files[0].status, Status::BadHash);
+        assert!(
+            audit.files[0]
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("no FILE line")
+        );
     }
 
     #[test]

@@ -214,7 +214,10 @@ The ids hold the known patterns of ppu's free test ROMs (`genesis-test-rom.rkt`'
 cores in tests and CI: video, input, RAM, core options and savestates, with no ROM.
 
 - **Content** is optional (`SET_SUPPORT_NO_GAME`). Content bytes, passed in memory
-  (`need_fullpath = false`, extension `gthc`), only seed the PRNG.
+  (`need_fullpath = false`, extensions `gthc` and `cue`), only seed the PRNG. A `.cue` path is a disc
+  (docs/games.md, "Discs"): the core reads the files its `FILE` lines name from beside it,
+  as a CD core does, and seeds the PRNG with their bytes joined in order, so a changed track
+  changes the game; loading fails if the sheet names none or one can't be read.
 - **Video**: 320x240 `XRGB8888` at 60 fps; `retro_load_game` fails if the host refuses the
   format. Each frame: the background's green is the low byte of the frame number (the number
   of `retro_run` calls since load or reset, so the first frame is 1) and its blue is the PRNG

@@ -758,7 +758,8 @@ def find_content(
     config: _native.GameConfig, game_id: str, rom_dir: str | os.PathLike[str] | None
 ) -> Path:
     """``config``'s content file, found by SHA-1 under ``rom_dir`` (default: `GTH_ROM_DIR` or
-    the user config file's ``rom_dir``), with its parent sets beside it (docs/roms.md). Raises
+    the user config file's ``rom_dir``), with its parent sets beside it; for a disc, the cue
+    sheet whose tracks match (docs/roms.md). Raises
     `ConfigError` naming ``game_id`` and what is missing."""
     roms = Path(rom_dir) if rom_dir is not None else _native.rom_dir()
     if roms is None:
@@ -772,6 +773,11 @@ def find_content(
             raise ConfigError(
                 f"{game_id}: the parent archive holding {config.content_file}"
                 f" (content.in_parent) isn't in {roms}"
+            )
+        if config.content_is_disc:
+            raise ConfigError(
+                f"{game_id}: the disc {config.content_file} (a cue sheet naming its tracks,"
+                f" each by SHA-1) isn't in {roms}"
             )
         raise ConfigError(f"{game_id}: {config.content_file} (by SHA-1) isn't in {roms}")
     parents = config.missing_parents(content)

@@ -83,7 +83,7 @@ fn reports_system_and_av_info() {
     let info = core.system_info();
     assert_eq!(info.library_name, "gth-testcore");
     assert_eq!(info.library_version, env!("CARGO_PKG_VERSION"));
-    assert_eq!(info.valid_extensions, "gthc");
+    assert_eq!(info.valid_extensions, "gthc|cue");
     let av = core.av_info();
     assert_eq!((av.base_width, av.base_height), (320, 240));
     assert_eq!((av.fps, av.sample_rate), (60.0, 48_000.0));

@@ -234,8 +234,9 @@ impl GameConfig {
         Ok(self.config.terminated(&ram)?)
     }
 
-    /// The content path under `rom_dir` (the file found by SHA-1, or for content `in_parent`
-    /// a path beside its parent archive), or `None`.
+    /// The content path under `rom_dir` (the file found by SHA-1, for a disc the cue sheet
+    /// whose tracks match, or for content `in_parent` a path beside its parent archive), or
+    /// `None`.
     fn find_content(&self, py: Python<'_>, rom_dir: PathBuf) -> errors::Result<Option<PathBuf>> {
         Ok(py.detach(|| self.config.find_content(&rom_dir))?)
     }
@@ -278,7 +279,13 @@ impl GameConfig {
         self.config.content.in_parent
     }
 
-    /// The `[content]` table as TOML, members and parents included (docs/games.md).
+    /// Whether the content is a disc: a cue sheet with `tracks` (docs/games.md, "Discs").
+    #[getter]
+    fn content_is_disc(&self) -> bool {
+        self.config.content.is_disc()
+    }
+
+    /// The `[content]` table as TOML, members, parents and tracks included (docs/games.md).
     #[getter]
     fn content_toml(&self) -> String {
         self.config.content_toml()
@@ -297,8 +304,16 @@ fn user_config_path() -> Option<PathBuf> {
     gth_config::user_config_path()
 }
 
+/// The SHA-1 of a cue sheet's layout: its tracks, modes, indexes and gaps, without names or
+/// comments (`gth_config::cue_layout`, docs/games.md "Discs").
+#[pyfunction]
+fn cue_layout_sha1(cue: PathBuf) -> errors::Result<String> {
+    Ok(gth_config::cue_layout_sha1(&cue)?)
+}
+
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<GameConfig>()?;
+    module.add_function(wrap_pyfunction!(cue_layout_sha1, module)?)?;
     module.add_function(wrap_pyfunction!(rom_dir, module)?)?;
     module.add_function(wrap_pyfunction!(user_config_path, module)?)?;
     Ok(())

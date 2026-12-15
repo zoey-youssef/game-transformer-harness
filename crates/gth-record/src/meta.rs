@@ -192,7 +192,26 @@ pub struct CoreMeta {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContentMeta {
-    /// The file name the core was given.
+    /// The file name the core was given (for a disc, its cue sheet).
+    pub file: String,
+    /// The SHA-1 of the file that identifies the content; `None` for a disc, which its
+    /// `tracks` identify.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha1: Option<String>,
+    /// A disc's tracks, the files its cue sheet names, in order; empty for other content.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<TrackMeta>,
+    /// A disc's layout: the SHA-1 of its cue sheet's tracks, modes, indexes and gaps
+    /// (`gth_config::cue_layout`); `None` for other content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout_sha1: Option<String>,
+}
+
+/// One track of a disc the core loaded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrackMeta {
+    /// The name the cue sheet gives it.
     pub file: String,
     pub sha1: String,
 }
@@ -235,6 +254,15 @@ impl Meta {
                 path,
                 format!("{} frames; the most is {MAX_FRAMES}", meta.frames),
             ));
+        }
+        if let Some(content) = &meta.content {
+            let disc = !content.tracks.is_empty();
+            if content.sha1.is_some() == disc || content.layout_sha1.is_some() != disc {
+                return Err(format_error(
+                    path,
+                    "content needs either sha1 or (for a disc) tracks and layout_sha1".to_string(),
+                ));
+            }
         }
         if let Some(credit) = &meta.credit {
             if credit.start == 0 {

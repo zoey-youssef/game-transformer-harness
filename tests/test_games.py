@@ -2,7 +2,9 @@
 variables, the score reward and the episode end (docs/games.md, docs/roms.md)."""
 
 import hashlib
+import json
 import tomllib
+import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -291,3 +293,102 @@ def test_savestate_reset(testcore, testcore_data: Path, testcore_path: Path, tmp
         assert info["ram"]["score"] == 11 and info["episode_frame"] == 2, "no script ran"
     finally:
         stated.close()
+
+
+def test_a_disc_is_found_played_recorded_and_audited(
+    testcore_data: Path, testcore_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    # The disc kind (docs/games.md, "Discs") on the test core, which reads a cue sheet's tracks.
+    from gtharness.cli import main
+    from gtharness.evaluate import content_sha1
+    from gtharness.record import Record, Replayer
+
+    tracks = {"Disc (Track 1).bin": b"data track", "Disc (Track 2).bin": b"audio track"}
+    games = tmp_path / "games"
+    (games / "disc").mkdir(parents=True)
+    before, rest = TESTCORE_TOML.read_text(encoding="utf-8").split("[content]")
+    after = rest.split("# The test core reads no BIOS", 1)[1]
+    listed = ",\n".join(
+        f'  {{ file = "{name}", size = {len(data)}, sha1 = "{hashlib.sha1(data).hexdigest()}",'
+        f' crc32 = "{zlib.crc32(data):08x}" }}'
+        for name, data in tracks.items()
+    )
+    content = f'[content]\nfile = "Disc.cue"\ntracks = [\n{listed},\n]\n\n# The test core'
+    (games / "disc" / "game.toml").write_text(before + content + after, encoding="utf-8")
+    config = _native.GameConfig.load(games / "disc" / "game.toml")
+    assert config.content_is_disc and not config.content_in_parent
+    options = {
+        "frameskip": 2,
+        "obs_size": (8, 8),
+        "action_format": "flat",
+        "reward": score_delta,
+        "sticky_prob": 0.0,
+        "max_episode_frames": None,
+        "credits": 1,
+        "noop_max": 0,
+        "later_episodes": "reload",
+        "maxpool": False,
+        "grayscale": False,
+        "core_path": testcore_path,
+        "games_dir": games,
+    }
+    with pytest.raises(ConfigError, match=r"the disc Disc\.cue \(a cue sheet naming its tracks"):
+        RetroEnv.from_game("disc", testcore_data, **options)
+
+    # A renamed dump, found by its tracks under the ROM directory.
+    roms = testcore_data.parent / "roms"
+    (roms / "cd").mkdir()
+    for i, data in enumerate(tracks.values()):
+        (roms / "cd" / f"t{i}.bin").write_bytes(data)
+    cue = roms / "cd" / "renamed.cue"
+    cue.write_text('FILE "t0.bin" BINARY\n  TRACK 01 MODE1/2352\nFILE "t1.bin" BINARY\n')
+    assert config.find_content(roms) == cue
+    record = Record(
+        directory=tmp_path / "rec",
+        recorder="scripted",
+        player="random",
+        license="CC0-1.0",
+        checks_every=10,
+    )
+    env = RetroEnv.from_game("disc", testcore_data, record=record, **options)
+    try:
+        env.reset()
+        for action in range(20):
+            env.step(action % env.config.n_actions)
+    finally:
+        env.close()
+    meta = tomllib.loads((env.recordings[0] / "meta.toml").read_text(encoding="utf-8"))
+    assert meta["content"]["file"] == "renamed.cue" and "sha1" not in meta["content"]
+    assert [track["sha1"] for track in meta["content"]["tracks"]] == [
+        hashlib.sha1(data).hexdigest() for data in tracks.values()
+    ]
+    game = _native.GameConfig.load(games / "disc" / "game.toml")
+    replay = Replayer(env.recordings[0], testcore_path, cue, tmp_path, 8, 8, None, 0, "area")
+    try:
+        while replay.step() is not None:
+            pass
+        assert replay.frame == replay.frames
+    finally:
+        replay.close()
+
+    # The layout: the sheet's FILE types and TRACK lines, normalised, without the names.
+    layout = hashlib.sha1(b"FILE BINARY\nTRACK 1 MODE1/2352\nFILE BINARY\n").hexdigest()
+    assert _native.cue_layout_sha1(cue) == meta["content"]["layout_sha1"] == layout
+    lines = "".join(f"{hashlib.sha1(data).hexdigest()}\n" for data in tracks.values())
+    expected = hashlib.sha1(f"{lines}{layout}\n".encode()).hexdigest()
+    assert content_sha1(game, cue) == expected
+
+    args = ["audit", str(testcore_data), "--games-dir", str(games), "--game", "disc", "--json"]
+    assert main(args) == 0
+    files = json.loads(capsys.readouterr().out)["games"]["disc"]["files"]
+    assert [(file["role"], file["file"], file["status"]) for file in files] == [
+        ("content", "Disc.cue", "ok"),
+        ("track", "Disc (Track 1).bin", "ok"),
+        ("track", "Disc (Track 2).bin", "ok"),
+        ("bios", "gth_testcore_bios.bin", "ok"),
+        ("bios", "gth/gth_testcore_bios.zip", "ok"),
+    ]
+    (roms / "cd" / "t1.bin").write_bytes(b"another track")
+    assert main(args[:-1]) == 1
+    out = capsys.readouterr().out
+    assert "disc: missing" in out and "track" in out

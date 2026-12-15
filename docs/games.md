@@ -4,8 +4,8 @@ Each game the harness runs has `games/<game-id>/game.toml`, parsed and validated
 `gth_config::GameConfig` (`crates/gth-config/src/game.rs`). A config that parses is one the
 harness can use: unknown fields, bad values and conditions on missing RAM variables are
 errors that name the field. `games/testcore/game.toml` (gth-testcore as a game) uses every
-table and RAM variable key (the other forms of `reset` and `content`, a savestate and
-`in_parent`, are tested with configs the tests write), and `RetroEnv.from_game`
+table and RAM variable key (the other forms of `reset` and `content`, a savestate,
+`in_parent` and a disc's `tracks`, are tested with configs the tests write), and `RetroEnv.from_game`
 (architecture.md, "Observations and RAM") builds an environment from a config.
 
 ## Adding a game
@@ -267,7 +267,7 @@ change (docs/recording-format.md, "Versioning").
 | `settle_frames` | yes | Frames the core runs after each savestate load before loading it again (below, "Settle frames"): 0 for most cores. |
 | `orientation` | yes | Clockwise degrees to turn the frame: 0, or 90 / 270 for vertical (tate) games. Decide by rendering a frame with text (attract mode) at 90 and 270 and keeping the one that reads upright; FBNeo draws its vertical games on their side, the upright screen's left at the top, which is 270 for every vertical game here (Psikyo, Toaplan GP9001, PGM). |
 | `crop` | no | `[x, y, width, height]` of the core's frame to keep, before rotation, in core pixels. Omitted: the whole frame. |
-| `[content]` | yes | The file the core loads, its `parents` and `in_parent` (below). |
+| `[content]` | yes | The file the core loads, its `parents` and `in_parent`, or a disc's cue sheet and `tracks` (below). |
 | `[[bios]]` | no | Files the core needs in the system directory, same form as `content`; `file` may be a relative path (`fbneo/pgm.zip`). |
 | `[buttons]` | yes | RetroPad button -> action slot (docs/actions.md). |
 | `[reset]` | yes | How an episode starts (below). |
@@ -372,6 +372,55 @@ under the system directory, for cores that look in a subdirectory: FBNeo reads i
 from `system/fbneo/`, so DOJ's PGM BIOS is `file = "fbneo/pgm.zip"`. Paths use `/`, and no
 component may be `.`, `..` or contain `\` or `:`, so a path can't leave the system
 directory.
+
+### Discs
+
+A CD game (Sega CD, and the PC Engine CD next: nothing here is specific to one system) is a
+cue sheet and the track files it names, dumped as Redump does (one `.bin` per track, plus the
+`.cue`). Its `[content]` names the cue sheet and lists the tracks in the sheet's order,
+with no hashes for the sheet itself: dumping tools write different headers (`REM`,
+`CATALOG`), so the tracks are what identify the disc.
+
+```toml
+[content]
+file = "Robo Aleste (USA).cue"   # the cue sheet the core loads (need_fullpath)
+tracks = [                       # one per FILE line, in order: name, size, SHA-1, CRC-32
+  { file = "Robo Aleste (USA) (Track 01).bin", size = 14932848, sha1 = "...", crc32 = "..." },
+  { file = "Robo Aleste (USA) (Track 02).bin", size = 54712224, sha1 = "...", crc32 = "..." },
+]
+```
+
+- **Lookup** (`gth_config::find_file`, docs/roms.md): the expected name first, else any
+  `.cue` under the ROM directory whose `FILE` lines name, in order, one file beside it per
+  track with that track's size and SHA-1, whatever the names, so a renamed dump with its own
+  sheet is found. Sizes are compared before anything is hashed, and SHA-1s of files of
+  1 MiB or more are cached per process (path, size and modification time), since a disc's
+  tracks run to hundreds of MB and are hashed by the lookup, the recorder and the replayer.
+- **Rules**: the file ends in `.cue`; a disc has no `members`, `parents` or `in_parent`, and
+  only the content can be one; track names are plain file names (the sheet's `FILE` lines
+  too: a track must be beside its sheet), each listed once.
+- **Layout**: the sheet's `TRACK`, `INDEX`, `PREGAP` and `POSTGAP` lines and its `FILE`
+  types decide how a core reads the tracks (modes, pregaps), so the same tracks under
+  another layout play with other timing. A recording stores the SHA-1 of the layout,
+  normalised (`gth_config::cue_layout`: one line per entry, upper case, single spaces,
+  numbers without leading zeros) and without the names, comments, `REM`, `CATALOG`,
+  `FLAGS` or other lines in which dumping tools differ; a replay refuses a sheet with
+  another layout. The game config doesn't pin a layout: the lookup and the audit check only
+  the tracks.
+- **Recordings** store each track's SHA-1 and the layout's (docs/recording-format.md,
+  "meta.toml"); a replay refuses a disc whose sheet names other tracks or has another
+  layout.
+- **CHD** (one compressed file) isn't a disc kind yet: Genesis Plus GX loads `.chd` (its
+  Makefile builds with `HAVE_CHD`), but its identity would need the per-track hashes
+  decoded from the CHD. Use cue/bin.
+
+The Sega CD BIOS (Genesis Plus GX) is three files in the system directory, one per region:
+`bios_CD_U.bin` (USA), `bios_CD_E.bin` (Europe) and `bios_CD_J.bin` (Japan). Put all three
+there (docs/roms.md, "Data directory"), as `gpgx-dump.sh` in ppu does; the core boots the
+one for the region it detects on the disc (`genesis_plus_gx_region_detect`, auto by
+default). A game's `[[bios]]` lists only its own region's, the one it can't boot without,
+and the game pins that region with the core option, so the BIOS it boots doesn't depend on
+detection.
 
 ### Buttons
 

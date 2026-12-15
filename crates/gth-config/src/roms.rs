@@ -1,9 +1,11 @@
 //! Finding the user's files: the ROM directory (from `GTH_ROM_DIR` or the user config file)
 //! and files in it by SHA-1 (docs/roms.md, "Finding files").
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::Deserialize;
 use sha1::{Digest, Sha1};
@@ -58,7 +60,7 @@ fn rom_dir_from(env: Option<OsString>, config: Option<&Path>) -> Result<Option<P
     Ok(user.rom_dir.map(|dir| base.join(dir)))
 }
 
-fn io_error(path: &Path, source: std::io::Error) -> Error {
+pub(crate) fn io_error(path: &Path, source: std::io::Error) -> Error {
     Error::Io {
         path: path.display().to_string(),
         source,
@@ -74,9 +76,33 @@ pub fn sha1_hex(data: &[u8]) -> String {
     hex(&Sha1::digest(data))
 }
 
-/// The SHA-1 of a file, as 40 lowercase hex digits.
+/// Files at least this large have their SHA-1s cached ([`sha1_file`]): a disc's tracks are
+/// hundreds of MB, hashed by every lookup, recording and replay.
+const CACHED_SHA1_BYTES: u64 = 1 << 20;
+
+/// A file's identity for the SHA-1 cache: its path, size and modification time.
+type FileKey = (PathBuf, u64, std::time::SystemTime);
+
+static SHA1_CACHE: Mutex<BTreeMap<FileKey, String>> = Mutex::new(BTreeMap::new());
+
+/// The SHA-1 of a file, as 40 lowercase hex digits. Files of 1 MiB or more are hashed once
+/// per process for each path, size and modification time, so a file rewritten in place keeps
+/// its cached hash only if both stay the same.
 pub fn sha1_file(path: &Path) -> Result<String> {
-    digest_file::<Sha1>(path)
+    let meta = std::fs::metadata(path).map_err(|error| io_error(path, error))?;
+    let key = match meta.modified() {
+        Ok(modified) if meta.len() >= CACHED_SHA1_BYTES => {
+            (path.to_path_buf(), meta.len(), modified)
+        }
+        _ => return digest_file::<Sha1>(path),
+    };
+    let cache = || SHA1_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(sha1) = cache().get(&key) {
+        return Ok(sha1.clone());
+    }
+    let sha1 = digest_file::<Sha1>(path)?;
+    cache().insert(key, sha1.clone());
+    Ok(sha1)
 }
 
 /// The SHA-256 of a file, as 64 lowercase hex digits (core builds, `cores.lock`).
@@ -107,10 +133,14 @@ fn matches(path: &Path, hashes: &Hashes) -> Result<bool> {
     Ok(size == hashes.size && sha1_file(path)? == hashes.sha1)
 }
 
-/// Whether `path` is the file `spec` describes: same size and SHA-1, or for an archive, same
-/// file name (its members are checked by [`GameConfig::audit`](crate::GameConfig::audit)).
+/// Whether `path` is the file `spec` describes: same size and SHA-1; for an archive, same
+/// file name (its members are checked by [`GameConfig::audit`](crate::GameConfig::audit));
+/// for a disc, a cue sheet naming its tracks beside it, each with its size and SHA-1.
 /// `false` if it doesn't exist.
 pub fn check_file(path: &Path, spec: &FileSpec) -> Result<bool> {
+    if spec.is_disc() {
+        return crate::disc::matches_disc(path, spec);
+    }
     if !path.is_file() {
         return Ok(false);
     }
@@ -121,10 +151,11 @@ pub fn check_file(path: &Path, spec: &FileSpec) -> Result<bool> {
 }
 
 /// Finds the file `spec` describes under `dir`, searching subdirectories too: by size and
-/// SHA-1, whatever its name (files of the right size are hashed, the expected name first),
-/// or, for an archive, by name. `None` if it isn't there. A subdirectory or file that can't be
-/// read is skipped; if the file isn't found elsewhere, that I/O error is returned, since the
-/// file may be what couldn't be read.
+/// SHA-1, whatever its name (files of the right size are hashed, the expected name first);
+/// for an archive, by name; for a disc, any cue sheet whose tracks match ([`check_file`]).
+/// `None` if it isn't there. A subdirectory or file that can't be read is skipped; if the
+/// file isn't found elsewhere, that I/O error is returned, since the file may be what
+/// couldn't be read.
 pub fn find_file(dir: &Path, spec: &FileSpec) -> Result<Option<PathBuf>> {
     if !dir.is_dir() {
         return Err(invalid(
@@ -256,6 +287,7 @@ mod tests {
             members: Vec::new(),
             parents: Vec::new(),
             in_parent: false,
+            tracks: Vec::new(),
         }
     }
 
@@ -414,6 +446,41 @@ episode = { terminate = "1" }
     }
 
     #[test]
+    fn large_files_hash_once_per_size_and_time() {
+        let dir = TempDir::new("config-sha1-cache");
+        let path = dir.0.join("track.bin");
+        let set_time = |secs| {
+            let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(time).unwrap();
+        };
+        let big = vec![7u8; CACHED_SHA1_BYTES as usize];
+        std::fs::write(&path, &big).unwrap();
+        set_time(1_000_000);
+        assert_eq!(sha1_file(&path).unwrap(), sha1_hex(&big));
+        // Same size and time: the cached hash, though the bytes differ (the cache's limit).
+        let mut other = big.clone();
+        other[0] = 8;
+        std::fs::write(&path, &other).unwrap();
+        set_time(1_000_000);
+        assert_eq!(sha1_file(&path).unwrap(), sha1_hex(&big));
+        // Another time, or another size: hashed again.
+        set_time(1_000_001);
+        assert_eq!(sha1_file(&path).unwrap(), sha1_hex(&other));
+        other.push(0);
+        std::fs::write(&path, &other).unwrap();
+        set_time(1_000_001);
+        assert_eq!(sha1_file(&path).unwrap(), sha1_hex(&other));
+        // Small files are never cached.
+        std::fs::write(&path, b"abc").unwrap();
+        set_time(1_000_000);
+        assert_eq!(sha1_file(&path).unwrap(), ABC);
+        std::fs::write(&path, b"abd").unwrap();
+        set_time(1_000_000);
+        assert_ne!(sha1_file(&path).unwrap(), ABC);
+    }
+
+    #[test]
     fn finds_archives_by_name() {
         let dir = TempDir::new("config-archive");
         std::fs::create_dir_all(dir.0.join("arcade")).unwrap();
@@ -424,6 +491,7 @@ episode = { terminate = "1" }
             members: Vec::new(),
             parents: Vec::new(),
             in_parent: false,
+            tracks: Vec::new(),
         };
         let found = find_file(&dir.0, &archive).unwrap();
         assert_eq!(found, Some(dir.0.join("arcade/set.zip")));

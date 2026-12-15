@@ -27,7 +27,7 @@ pub use gth_sprites::{
 };
 pub use meta::{
     BranchMeta, ContentMeta, CoreMeta, CreditMeta, FORMAT_VERSION, Meta, OLDEST_FORMAT_VERSION,
-    RecorderKind, RewindCause, RewindMeta, StartMeta,
+    RecorderKind, RewindCause, RewindMeta, StartMeta, TrackMeta,
 };
 pub use recorder::{Recorder, RecordingInfo};
 pub use replay::{Recording, Replayer, Stopped};
@@ -96,6 +96,40 @@ fn format_error(path: &Path, reason: impl Into<String>) -> Error {
         path: path.to_owned(),
         reason: reason.into(),
     }
+}
+
+/// What identifies the content the core loads from `content`: for a disc (`game`'s content
+/// has `tracks`), the SHA-1 of each file its cue sheet names and of the sheet's layout; else
+/// the SHA-1 of the [`content_identity`] file.
+fn content_meta(game: &gth_config::GameConfig, content: &Path) -> Result<ContentMeta> {
+    let name = |path: &Path| {
+        (path.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    if game.content.is_disc() {
+        let tracks = (gth_config::disc_tracks(content)?.iter())
+            .map(|track| {
+                Ok(TrackMeta {
+                    file: name(track),
+                    sha1: gth_config::sha1_file(track)?,
+                })
+            })
+            .collect::<Result<_>>()?;
+        return Ok(ContentMeta {
+            file: name(content),
+            sha1: None,
+            tracks,
+            layout_sha1: Some(gth_config::cue_layout_sha1(content)?),
+        });
+    }
+    let file = content_identity(game, content);
+    Ok(ContentMeta {
+        file: name(&file),
+        sha1: Some(gth_config::sha1_file(&file)?),
+        tracks: Vec::new(),
+        layout_sha1: None,
+    })
 }
 
 /// The file whose SHA-1 identifies the content the core loads from `content`: that file, or
