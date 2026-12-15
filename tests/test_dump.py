@@ -1159,6 +1159,22 @@ def test_pce_test_rom_splits_where_ppus_check_expects(core, tmp_path: Path):
     assert [y for y in changes.tolist() if y > 100] == [108, 116, 124, 132, 140]
 
 
+def assert_equals_gpgx_dump(ours: Path, theirs: Path):
+    """The dump ``ours`` against ppu's, which is the frame's end: ours with the writes since the
+    display started, and the last line's registers."""
+    assert (ours / "screenshot.png").read_bytes() == (theirs / "screenshot.png").read_bytes()
+    writes = {"vram": "vram-writes", "cram": "palette-writes", "vsram": "vsram-writes"}
+    for name, log in writes.items():
+        words = np.frombuffer((ours / f"{name}.bin").read_bytes(), dtype=">u2").copy()
+        rows = np.frombuffer((ours / f"{log}.bin").read_bytes(), dtype="<u2").reshape(-1, 4)
+        for _, _, index, value in rows.tolist():
+            words[index] = value
+        assert words.tobytes() == (theirs / f"{name}.bin").read_bytes(), (ours.name, name)
+    last = (ours / "line-registers.bin").read_bytes()[-64:]
+    registers = np.frombuffer(last, dtype="<u2")[:24].astype(np.uint8).tobytes()
+    assert registers == (theirs / "registers.bin").read_bytes(), ours.name
+
+
 def test_a_genesis_frame_equals_gpgx_dump_byte_for_byte(rom, core, tmp_path: Path):
     """A lightening-force recording's frames against ppu's gpgx-dump.sh, which dumps the
     frame's end, run from the recording's start state, saved raw from our fork (docs/dump.md,
@@ -1188,15 +1204,55 @@ def test_a_genesis_frame_equals_gpgx_dump_byte_for_byte(rom, core, tmp_path: Pat
         dump.dump_replay(recording, frame, ours, data, rom_dir=content.parent,
                          core_path=library)  # fmt: skip
         subprocess.run([script, content, state, str(frame), theirs], check=True)
-        assert (ours / "screenshot.png").read_bytes() == (theirs / "screenshot.png").read_bytes()
-        # ppu's are the frame's end: ours with the writes since the display started.
-        writes = {"vram": "vram-writes", "cram": "palette-writes", "vsram": "vsram-writes"}
-        for name, log in writes.items():
-            words = np.frombuffer((ours / f"{name}.bin").read_bytes(), dtype=">u2").copy()
-            rows = np.frombuffer((ours / f"{log}.bin").read_bytes(), dtype="<u2").reshape(-1, 4)
-            for _, _, index, value in rows.tolist():
-                words[index] = value
-            assert words.tobytes() == (theirs / f"{name}.bin").read_bytes(), (frame, name)
-        last = (ours / "line-registers.bin").read_bytes()[-64:]
-        registers = np.frombuffer(last, dtype="<u2")[:24].astype(np.uint8).tobytes()
-        assert registers == (theirs / "registers.bin").read_bytes(), frame
+        assert_equals_gpgx_dump(ours, theirs)
+
+
+@pytest.mark.parametrize(
+    ("start", "frames", "modes", "rendering"),
+    [
+        (120, (1, 9, 24), {"2M"}, True),  # the BIOS's logo: the ASIC draws
+        (745, (1, 20, 60), {"1M", "2M"}, False),  # the disc's boot
+        (3800, (1, 20), {"2M"}, False),  # stage 1
+    ],
+)
+def test_a_sega_cd_frame_equals_gpgx_dump_byte_for_byte(
+    start: int, frames: tuple[int, ...], modes: set[str], rendering: bool, rom, core,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+):  # fmt: skip
+    """robo-aleste's word RAM and ASIC state too, in both word RAM modes, from a raw state
+    ``start`` frames after power-on as above."""
+    script = ppu_dir() / "tools" / "dump" / "gpgx-frame" / "gpgx-dump.sh"
+    content, library = rom("robo-aleste"), core("robo-aleste")
+    data = library.parent.parent
+    config = _native.GameConfig.load(GAMES_DIR / "robo-aleste" / "game.toml")
+    missing = config.missing_bios(data / "system")
+    if missing:
+        pytest.skip(f"{missing} not in {data / 'system'} (docs/roms.md)")
+    monkeypatch.setenv("PPU_DUMP_BIOS", str(data / "system" / "bios_CD_U.bin"))
+    masks = [mask for mask, count in config.reset_inputs for _ in range(count)]
+    game = _native.Core(library, content, data / "system", config.core_options,
+                        config.settle_frames, 1, 1, None, 0, "area", False, False)  # fmt: skip
+    try:
+        game.run_inputs([(mask, 1) for mask in masks[:start]])
+        state = tmp_path / "start.state"
+        state.write_bytes(game.serialize())
+        game.start_recording(tmp_path / "rec.gthrec", config, "robo-aleste", None,
+                             "scripted", "test", "CC0-1.0", 10)  # fmt: skip
+        game.run_inputs([(0, max(frames))])  # gpgx-dump.sh gives no input
+        recording = game.finish_recording()
+    finally:
+        game.close()
+    assert recording is not None
+    seen, gron = set(), False
+    for frame in frames:
+        ours, theirs = tmp_path / f"ours{frame}", tmp_path / f"theirs{frame}"
+        dump.dump_replay(recording, frame, ours, data, rom_dir=content.parent,
+                         core_path=library)  # fmt: skip
+        subprocess.run([script, content, state, str(frame), theirs], check=True)
+        assert_equals_gpgx_dump(ours, theirs)
+        for name in ("wordram.bin", "asic.bin"):
+            assert (ours / name).read_bytes() == (theirs / name).read_bytes(), (frame, name)
+        mode, stamps = struct.unpack_from(">2H", (ours / "asic.bin").read_bytes())
+        seen.add("1M" if mode & 4 else "2M")
+        gron |= bool(stamps & 0x8000)
+    assert (seen, gron) == (modes, rendering)

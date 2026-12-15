@@ -532,6 +532,9 @@ forks' pins move with it.
     fork. It then runs `gpgx-dump.sh` from that state, which builds ppu's upstream core the
     first time. The entry is a content-only stub. Move the check to TF3 or Truxton once one is
     capture-ready.
+  - The same for Sega CD, with `wordram.bin` and `asic.bin` compared whole: `games/robo-aleste`
+    while the ASIC draws the BIOS's logo, as the disc boots (the only frames in 1M mode, up to
+    stage 1) and in stage 1. It needs the BIOS files too ([roms.md](roms.md)).
 
 ## Native glue
 
