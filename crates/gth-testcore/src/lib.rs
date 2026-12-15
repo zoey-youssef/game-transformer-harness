@@ -67,6 +67,9 @@ const LINE_LOG_KEY: &CStr = c"gth_testcore_line_log";
 /// `pce_fast_initial_scanline`, which `gth dump` reads to place the frame's rows. The frame
 /// stays 320x240 whatever its value.
 const INITIAL_SCANLINE_KEY: &CStr = c"gth_testcore_initial_scanline";
+/// Core option `gth_testcore_log`: at load, one line of each level through the host's log
+/// callback, called unchecked as PCE Fast does; the load fails if the host declines it.
+const LOG_KEY: &CStr = c"gth_testcore_log";
 /// Bytes of VRAM, the same under both systems.
 const VRAM_SIZE: usize = 0x10000;
 
@@ -789,6 +792,29 @@ unsafe fn environment<T>(cmd: c_uint, data: *mut T) -> bool {
     unsafe { callback(cmd, data.cast()) }
 }
 
+/// `gth_testcore_log`'s lines: a message of each level, with arguments to format. `false` if
+/// the host declines the log interface.
+fn log_each_level() -> bool {
+    let mut callback = retro_log_callback { log: None };
+    // SAFETY: GET_LOG_INTERFACE takes a `retro_log_callback *`; `callback` outlives the call.
+    let answered = unsafe { environment(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &mut callback) };
+    let (true, Some(log)) = (answered, callback.log) else {
+        return false;
+    };
+    for (level, name) in [
+        (RETRO_LOG_DEBUG, c"debug"),
+        (RETRO_LOG_INFO, c"info"),
+        (RETRO_LOG_WARN, c"warning"),
+        (RETRO_LOG_ERROR, c"error"),
+    ] {
+        let format = c"gth-testcore %s, level %d of %.1f\n";
+        // SAFETY: a printf-style callback, whose arguments match the format: a C string, an
+        // int and a double.
+        unsafe { log(level, format.as_ptr(), name.as_ptr(), level, 3.0f64) };
+    }
+    true
+}
+
 /// The core options' values.
 #[derive(Clone, Copy)]
 struct Options {
@@ -909,6 +935,10 @@ pub unsafe extern "C" fn retro_set_environment(callback: retro_environment_t) {
         retro_variable {
             key: INITIAL_SCANLINE_KEY.as_ptr(),
             value: c"PCE Fast's initial scanline, for gth dump; 3|0".as_ptr(),
+        },
+        retro_variable {
+            key: LOG_KEY.as_ptr(),
+            value: c"Log one line of each level at load; off|on".as_ptr(),
         },
         retro_variable {
             key: std::ptr::null(),
@@ -1105,6 +1135,9 @@ pub extern "C" fn retro_cheat_set(_index: c_uint, _enabled: bool, _code: *const 
 /// `game` is null or points to a valid `retro_game_info` whose `data` holds `size` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
+    if read_option(LOG_KEY) == Some(b"on") && !log_each_level() {
+        return false;
+    }
     let mut format = RETRO_PIXEL_FORMAT_XRGB8888;
     // SAFETY: SET_PIXEL_FORMAT takes a `const retro_pixel_format *`; `format` outlives it.
     if !unsafe { environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &mut format) } {

@@ -670,6 +670,7 @@ dependencies = [
 name = "gth-core"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "gth-config",
  "gth-frame",
  "gth-libretro-sys",

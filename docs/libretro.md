@@ -36,9 +36,8 @@ and cores fall back to `SET_VARIABLES`. Cheats and `retro_load_game_special` are
 4. Add new structs to the layout test (`struct_layouts_match_c`), with sizes and offsets worked
    out by hand from the C declaration.
 
-C-variadic functions (the log callback) can be called from Rust but not defined, so a host
-that wants core logs needs a small C shim; until then it answers `GET_LOG_INTERFACE` with
-`false`.
+C-variadic functions (the log callback) can be called from stable Rust but not defined, so the
+host's is a small C file ("Core logs" below).
 
 ## Host
 
@@ -57,7 +56,7 @@ which cores read as "not supported"):
 | `SET_MEMORY_MAPS` | copies the descriptors; `read_mapped` reads a region as contiguous from `start` (mirrors aren't resolved) |
 | `GTH_ENVIRONMENT_SET_AREA_INTERFACE` | copies the core's `get_area` (below, "Named areas"); `false` for another `version` |
 | `SET_INPUT_DESCRIPTORS`, `SET_SUPPORT_NO_GAME` | `true`, ignored |
-| `GET_LOG_INTERFACE` | `false` (no C shim, see above) |
+| `GET_LOG_INTERFACE` | a callback that prints warnings and errors ("Core logs" below) |
 
 RAM variables (docs/games.md) are read with `Core::read_ram`, from a core memory
 (`retro_get_memory_data`) or the memory map, and fail with `Error::Ram` naming the variable
@@ -72,6 +71,19 @@ stereo samples for `Core::take_audio` (gth-play plays them). Content is read int
 `need_fullpath`, and stays alive until the game is unloaded; an unreadable file is
 `Error::Content`. A `need_fullpath` core gets only the path, which needn't exist: FBNeo
 loads a clone in a merged set from `<dir>/<clone>.zip` through its parent's zip.
+
+### Core logs
+
+`gth-core`'s `src/log.c` (compiled by its `build.rs`) is the log callback every core gets. It
+prints warnings and errors on stderr, as the core worded them, and drops debug and info lines.
+The host never declines `GET_LOG_INTERFACE`: PCE Fast calls the callback without checking that it
+has one, so without it any disc crashes the process while loading.
+
+A message isn't a failure. These come with loads that succeed, and are harmless:
+
+- FBNeo, on every load: `Frontend doesn't support RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT` and
+  `hiscore.dat requires this feature to work in a runahead context`.
+- PCE Fast, for a cue sheet with a `CATALOG` line: `Unsupported CUE sheet directive: "CATALOG"`.
 
 ### Named areas
 
@@ -285,6 +297,9 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   (Genesis and Sega CD: register 7 is $21 and the first hscroll $50; PCE: BXR $155, BYR $AA), and
   writes after line 100 is drawn change CRAM or palette word 5 from $FF, VSRAM word 1 from $3333
   and VRAM word $10 from $2222, which a write after line 50 had changed from $1111.
+- **Log**: with the `gth_testcore_log` core option `on` (default `off`, read at load), the load
+  logs one line of each level, with arguments to format, through the host's callback ("Core
+  logs"), and fails if the host gives none.
 - **Input**: port 0 joypad, queried per button (not with `RETRO_DEVICE_ID_JOYPAD_MASK`).
 - **Audio**: 800 silent stereo frames per `retro_run`, through the batch callback.
 - **RAM**: `RETRO_MEMORY_SYSTEM_RAM` is 256 bytes, also registered with `SET_MEMORY_MAPS` at

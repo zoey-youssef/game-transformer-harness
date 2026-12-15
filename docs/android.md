@@ -383,10 +383,10 @@ build) and play 20 seconds.
 - **On the Mac**: the core-bundled APK is built and installed locally, below.
 - **Checking the Android-only Rust without an NDK**: `rustup target add
   aarch64-linux-android`, then
-  `ZSTD_SYS_USE_PKG_CONFIG=1 PKG_CONFIG_ALLOW_CROSS=1 cargo clippy --target aarch64-linux-android -p gth-android -- -D warnings`
-  (with `brew install zstd pkg-config`). It type-checks and lints, which needs no linker;
-  the pkg-config variables only stop `zstd-sys` from compiling C for a target the Mac has no
-  compiler for. Give it its own `CARGO_TARGET_DIR`.
+  `CC_aarch64_linux_android=true AR_aarch64_linux_android=true cargo clippy --target aarch64-linux-android -p gth-android -- -D warnings`.
+  It type-checks and lints, which needs no linker and no compiled C: the variables run `true`
+  in place of the compiler the Mac lacks for that target, for the C in `zstd-sys` and
+  `gth-core`. Give it its own `CARGO_TARGET_DIR`, since it holds no usable libraries.
 - **JVM unit tests** (`./gradlew testDebugUnitTest`) run with `android/app` as the working
   directory: `LicencesTest` reads `../../cores.lock` and `src/main/assets/licences/` from
   there. The ones for plain-Kotlin files (no Android classes) also

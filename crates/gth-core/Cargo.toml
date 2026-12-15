@@ -18,5 +18,8 @@ gth-libretro-sys = { path = "../gth-libretro-sys" }
 libloading.workspace = true
 thiserror.workspace = true
 
+[build-dependencies]
+cc = "1.11.3"
+
 [dev-dependencies]
 gth-test-support = { path = "../gth-test-support" }

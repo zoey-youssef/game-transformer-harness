@@ -12,6 +12,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use gth_frame::PixelFormat;
 use gth_libretro_sys::*;
 
+unsafe extern "C" {
+    /// `src/log.c`: prints a core's warnings and errors on stderr and drops the rest. It takes
+    /// no lock, so a core may call it at any time, from any thread.
+    fn gth_core_log(level: retro_log_level, format: *const c_char, ...);
+}
+
 /// What the callbacks read and write. Cleared when a core is unloaded.
 pub(crate) struct Host {
     /// Answer to `GET_SYSTEM_DIRECTORY` (BIOS files).
@@ -341,9 +347,15 @@ pub(crate) unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> b
             host.get_area = interface.get_area;
             host.get_area.is_some()
         }
-        // No C shim for the variadic log callback yet (docs/libretro.md): cores then log to
-        // stderr or not at all.
-        RETRO_ENVIRONMENT_GET_LOG_INTERFACE => false,
+        // Never declined: PCE Fast calls the callback without checking that it got one.
+        RETRO_ENVIRONMENT_GET_LOG_INTERFACE => {
+            let callback = retro_log_callback {
+                log: Some(gth_core_log),
+            };
+            // SAFETY: `retro_log_callback *` (out).
+            unsafe { data.cast::<retro_log_callback>().write(callback) };
+            true
+        }
         _ => false,
     }
 }
@@ -693,14 +705,13 @@ mod tests {
     }
 
     #[test]
-    fn declines_the_log_interface_and_unknown_commands() {
+    fn gives_a_log_callback_and_declines_unknown_commands() {
         let _claim = claim();
         let mut log = retro_log_callback { log: None };
-        // SAFETY: GET_LOG_INTERFACE takes a `retro_log_callback *`; it is declined untouched.
-        assert!(!unsafe {
-            environment(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, (&raw mut log).cast())
-        });
-        assert!(log.log.is_none());
+        // SAFETY: GET_LOG_INTERFACE takes a `retro_log_callback *`.
+        assert!(unsafe { environment(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, (&raw mut log).cast()) });
+        // What it prints is tested from Python, which can capture stderr (tests/test_env.py).
+        assert!(log.log.is_some());
         // SAFETY: an unknown command is declined without reading `data`.
         assert!(!unsafe { environment(0xFFFF, std::ptr::null_mut()) });
     }

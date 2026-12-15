@@ -542,6 +542,22 @@ def test_gymnasium_check_env(
         check_env(env, skip_render_check=True)
 
 
+def test_a_core_logs_its_warnings_and_errors_on_stderr(
+    testcore_path: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+):
+    """The host gives every core a log callback (docs/libretro.md, "Core logs"): the load fails
+    here without one, and PCE Fast crashes on a disc. Debug and info lines are dropped."""
+    options = {"gth_testcore_log": "on"}
+    core = _native.Core(
+        testcore_path, None, tmp_path, options, 0, 8, 8, None, 0, "area", False, False
+    )
+    core.close()
+    assert capfd.readouterr().err.splitlines() == [
+        "gth-testcore warning, level 2 of 3.0",
+        "gth-testcore error, level 3 of 3.0",
+    ]
+
+
 def test_native_core_info(testcore_path: Path, tmp_path: Path):
     core = _native.Core(testcore_path, None, tmp_path, {}, 0, 8, 8, None, 0, "area", False, False)
     try:
