@@ -43,6 +43,7 @@ library_version = "v1.7.4 9607ddf"
 
 [cores.genesis_plus_gx.artifacts]
 aarch64-apple-darwin = "dd3fafaf6fa8597e07b41e39eb884c5c0baaeb2b260c1f4d5252b8190d38d6c1"
+aarch64-linux-android = "19237784364cfdaa02847c1c540d9f460102a794ad05719f9865618bb3e436ab"
 x86_64-pc-windows-msvc = "5a45a19ef381138f7b92f767c84f5271e6ede14195d269bd590805950763e9ea"
 x86_64-unknown-linux-gnu = "bc89df5a3e9752584e04e082dea9421b2a7f50c8b11f3a605ef96e819bda8147"
 
@@ -64,5 +65,6 @@ library_version = "1.63 f0e2f0d"
 
 [cores.snes9x.artifacts]
 aarch64-apple-darwin = "49297512f9dde68c5c69293cf0df8caf362e2fd6b4dae0062345d025c837c736"
+aarch64-linux-android = "34098f8f5b97d18a3c8384b4a83228cc329fcfe805c41ffd9b099ea58a5e571a"
 x86_64-pc-windows-msvc = "c8767d22be4e06855aab58dccaea24378d35725ad867bff657c560d3af203043"
 x86_64-unknown-linux-gnu = "36ebca0b31f52cd7c55bed3e2e01ade822ff5bcf4a04768dc74913c27c475bfd"
