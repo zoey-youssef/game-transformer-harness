@@ -6,7 +6,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
 
-use gth_core::{Core, Error};
+use gth_core::{AvEnable, Core, Error};
 use gth_libretro_sys::*;
 use gth_test_support::{TempDir, serial};
 
@@ -152,6 +152,69 @@ fn audio_is_kept_only_while_captured() {
     core.take_audio(&mut audio);
     assert_eq!(audio.len(), 2 * 2 * 800);
     assert_eq!(core.audio_frames(), 4 * 800, "counted either way");
+}
+
+#[test]
+fn av_enable_tells_the_core_what_is_used_of_a_frame() {
+    let _serial = serial();
+    let mut core = load_settled(None, &[], 2).unwrap();
+    assert!(!core.asks_av_enable(), "settle frames don't count as a run");
+    core.run_frames(1, A);
+    assert!(core.asks_av_enable());
+    assert_eq!(core.av_enable(), None);
+    let first = (ram(&mut core), core.serialize().unwrap());
+    let (drawn, audio) = (frame_hash(&core), core.audio_frames());
+
+    let hidden = AvEnable {
+        video: false,
+        audio: true,
+    };
+    core.set_av_enable(Some(hidden));
+    assert_eq!(core.av_enable(), Some(hidden));
+    core.run_frames(1, START);
+    assert_eq!(
+        frame_hash(&core),
+        drawn,
+        "no picture drawn: the last one stays"
+    );
+    assert_eq!(core.audio_frames(), audio + 800);
+
+    core.set_av_enable(Some(AvEnable {
+        video: true,
+        audio: false,
+    }));
+    core.run_frames(1, START);
+    assert_ne!(frame_hash(&core), drawn);
+    assert_eq!(core.audio_frames(), audio + 800, "no sound made");
+    let skipped = (ram(&mut core), core.serialize().unwrap());
+
+    core.reset();
+    core.set_av_enable(None);
+    core.run_frames(1, A);
+    assert!((ram(&mut core), core.serialize().unwrap()) == first);
+    core.run_frames(2, START);
+    assert!(
+        (ram(&mut core), core.serialize().unwrap()) == skipped,
+        "the game ran the same"
+    );
+}
+
+#[test]
+fn av_enable_is_never_answered_while_saving_or_loading() {
+    let _serial = serial();
+    let mut core = load(None);
+    core.run_frames(2, A);
+    let unset = core.serialize().unwrap();
+    for (video, audio) in [(true, true), (false, true), (true, false), (false, false)] {
+        core.set_av_enable(Some(AvEnable { video, audio }));
+        // The test core refuses the state if it is answered, before and after a run.
+        core.unserialize(&unset).unwrap();
+        core.reset();
+        core.run_frames(2, A);
+        core.serialize().unwrap();
+        core.unserialize(&unset).unwrap();
+        assert!(core.serialize().unwrap() == unset);
+    }
 }
 
 #[test]

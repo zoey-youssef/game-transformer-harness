@@ -5,7 +5,7 @@
 //! lock [`HOST`] for each call and never panic: they are `extern "C"`, so a panic would abort
 //! the process.
 
-use std::ffi::{CStr, CString, c_char, c_uint, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -43,6 +43,12 @@ pub(crate) struct Host {
     /// The samples since the last `Core::take_audio`, interleaved stereo, when the caller
     /// plays them (`Core::set_audio_capture`); `None` (headless) counts and drops them.
     pub audio: Option<Vec<i16>>,
+    /// The answer to `GET_AUDIO_VIDEO_ENABLE` (`Core::set_av_enable`); `None` declines it.
+    pub av_enable: Option<AvEnable>,
+    /// Whether the core asked `GET_AUDIO_VIDEO_ENABLE` during a run: it may act on the answer.
+    pub av_enable_asked: bool,
+    /// Whether a `retro_run` is in progress.
+    pub running: bool,
     /// Core options from `SET_VARIABLES` with their current values.
     pub options: Vec<CoreOption>,
     /// Values the caller chose (`Core::load`), applied when the core declares its options.
@@ -59,6 +65,28 @@ pub(crate) struct PreviousFrame {
     pub width: usize,
     pub height: usize,
     pub format: PixelFormat,
+}
+
+/// What a core is told the frontend will use of the frames it runs
+/// ([`Core::set_av_enable`](crate::Core::set_av_enable)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AvEnable {
+    /// The frames will be shown; otherwise the core may skip drawing them.
+    pub video: bool,
+    /// The sound will be played; otherwise the core may skip making it.
+    pub audio: bool,
+}
+
+impl AvEnable {
+    fn flags(self) -> c_int {
+        let video = if self.video { RETRO_AV_ENABLE_VIDEO } else { 0 };
+        let audio = if self.audio {
+            RETRO_AV_ENABLE_AUDIO
+        } else {
+            RETRO_AV_ENABLE_HARD_DISABLE_AUDIO
+        };
+        video | audio
+    }
 }
 
 pub(crate) struct CoreOption {
@@ -91,6 +119,9 @@ impl Host {
         buttons: 0,
         audio_frames: 0,
         audio: None,
+        av_enable: None,
+        av_enable_asked: false,
+        running: false,
         options: Vec::new(),
         option_overrides: Vec::new(),
         regions: Vec::new(),
@@ -307,6 +338,20 @@ pub(crate) unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> b
                 None => false,
             }
         }
+        RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE => {
+            // Cores also ask while saving and loading states, where bit 2 of the answer picks
+            // the state's format: declined there, always, so the setting can't change a state.
+            if !host.running {
+                return false;
+            }
+            host.av_enable_asked = true;
+            let Some(enable) = host.av_enable else {
+                return false;
+            };
+            // SAFETY: `int *` (out).
+            unsafe { data.cast::<c_int>().write(enable.flags()) };
+            true
+        }
         RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION => {
             // SAFETY: `unsigned *` (out). 0: the core falls back to `SET_VARIABLES`.
             unsafe { data.cast::<c_uint>().write(0) };
@@ -454,6 +499,19 @@ mod tests {
                 return claim;
             }
             std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn av_enable_flags_never_ask_for_fast_savestates() {
+        // libretro.h's bits: 0 video, 1 audio, 2 fast savestates, 3 no sound at all.
+        for (video, audio, flags) in [
+            (true, true, 0b0011),
+            (false, true, 0b0010),
+            (true, false, 0b1001),
+            (false, false, 0b1000),
+        ] {
+            assert_eq!(AvEnable { video, audio }.flags(), flags);
         }
     }
 

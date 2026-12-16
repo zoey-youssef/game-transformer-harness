@@ -11,6 +11,6 @@ mod rng;
 
 pub use crate::core::{AvInfo, Core, SystemInfo};
 pub use error::{Error, Result};
-pub use host::MemoryRegion;
+pub use host::{AvEnable, MemoryRegion};
 pub use ramsearch::{Candidate, RamSearch};
 pub use rng::Rng;

@@ -292,6 +292,27 @@ impl Core {
         Ok(())
     }
 
+    /// What the core is told will be used of the frames it runs, `(video, audio)`, or None
+    /// (after loading) to decline its question (`gth_core::Core::set_av_enable`).
+    #[getter]
+    fn get_av_enable(&self) -> errors::Result<Option<(bool, bool)>> {
+        let core = self.core.as_ref().ok_or_else(closed)?;
+        Ok(core.av_enable().map(|enable| (enable.video, enable.audio)))
+    }
+
+    #[setter]
+    fn set_av_enable(&mut self, enable: Option<(bool, bool)>) -> errors::Result<()> {
+        let enable = enable.map(|(video, audio)| gth_core::AvEnable { video, audio });
+        self.core()?.set_av_enable(enable);
+        Ok(())
+    }
+
+    /// Whether the core has asked, while running a frame, what will be used of it.
+    #[getter]
+    fn asks_av_enable(&self) -> errors::Result<bool> {
+        Ok(self.core.as_ref().ok_or_else(closed)?.asks_av_enable())
+    }
+
     /// Bytes per observation pixel: 1 under `grayscale`, else 3.
     #[getter]
     fn channels(&self) -> usize {

@@ -52,6 +52,7 @@ which cores read as "not supported"):
 | `GET_SAVE_DIRECTORY` | a fresh temporary directory per `Core`, removed when it drops, so NVRAM, high scores and memory cards never carry over between loads or race between processes |
 | `SET_VARIABLES`, `GET_VARIABLE`, `SET_VARIABLE` | each option starts at the value `Core::load` was given for it (a game's `core_options`), or else its default (the first listed value); the core may set one. `Core::load` fails if a given option isn't declared or its value isn't listed |
 | `GET_VARIABLE_UPDATE` | always `false`: the host never changes options |
+| `GET_AUDIO_VIDEO_ENABLE` | `false` unless `Core::set_av_enable` is set and a `retro_run` is in progress: then whether the frame's picture and sound will be used. Never answered while saving or loading, where the answer picks the state's format in some cores. Only the cost split sets it (docs/performance.md, "Cost split") |
 | `GET_CORE_OPTIONS_VERSION` | 0 |
 | `SET_MEMORY_MAPS` | copies the descriptors; `read_mapped` reads a region as contiguous from `start` (mirrors aren't resolved) |
 | `GTH_ENVIRONMENT_SET_AREA_INTERFACE` | copies the core's `get_area` (below, "Named areas"); `false` for another `version` |
@@ -241,7 +242,9 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   (`2|1|4` pixels, default 2) per frame, clamped to the screen. With the `gth_testcore_dupe`
   core option `on` (default `off`) and a host that answers `GET_CAN_DUPE`, a frame with no
   button held sends no new picture (`NULL`, repeat the previous one), as cores do on static
-  screens.
+  screens. The core asks `GET_AUDIO_VIDEO_ENABLE` every frame: with video off it draws nothing
+  and sends `NULL` too, and with audio off it sends no samples. It also asks in
+  `retro_serialize` and `retro_unserialize`, and refuses the state if it is answered.
   With the `gth_testcore_lag` core option `on` (default `off`), the background's red is the
   low 7 bits of the previous frame's number (drawn or repeated; 0 when none has run since
   load), which savestates don't hold: like FBNeo's Toaplan drivers, which draw with the

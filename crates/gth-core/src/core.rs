@@ -10,7 +10,7 @@ use gth_frame::FrameRef;
 use gth_libretro_sys::*;
 use libloading::Library;
 
-use crate::host::{self, Claim, MemoryRegion, PreviousFrame};
+use crate::host::{self, AvEnable, Claim, MemoryRegion, PreviousFrame};
 use crate::rng::Rng;
 use crate::{Error, Result};
 
@@ -550,6 +550,31 @@ impl Core {
         host::host().audio = capture.then(Vec::new);
     }
 
+    /// What the core is told will be used of the frames it runs from now on
+    /// (`GET_AUDIO_VIDEO_ENABLE`), so it may skip drawing or making sound. `None`, the setting
+    /// after loading, declines the question, as a frontend that doesn't know it does: the core
+    /// then draws and makes everything, unless it was told otherwise before: after frames whose
+    /// sound wasn't used, `genesis_plus_gx` keeps the sound off when the question is declined.
+    /// Answer with everything used for a frame first, before `None` and before anything that
+    /// runs settle frames (a load or reset), which always decline. Not every core asks
+    /// ([`asks_av_enable`](Self::asks_av_enable)), and one that does may keep other state
+    /// than when it draws or sounds (docs/performance.md, "Cost split"), so only the cost
+    /// split sets it. It never changes a savestate's format.
+    pub fn set_av_enable(&mut self, enable: Option<AvEnable>) {
+        host::host().av_enable = enable;
+    }
+
+    /// [`set_av_enable`](Self::set_av_enable)'s setting.
+    pub fn av_enable(&self) -> Option<AvEnable> {
+        host::host().av_enable
+    }
+
+    /// Whether the core has asked what will be used of a frame while running one since it was
+    /// loaded: `false` means [`set_av_enable`](Self::set_av_enable) does nothing for it.
+    pub fn asks_av_enable(&self) -> bool {
+        host::host().av_enable_asked
+    }
+
     /// Appends the samples the core produced since the last call to `out`, interleaved
     /// stereo at [`AvInfo::sample_rate`], and forgets them. Appends nothing unless capture is
     /// on ([`set_audio_capture`](Self::set_audio_capture)).
@@ -566,16 +591,19 @@ impl Core {
     pub fn run_frames(&mut self, frames: u32, buttons: u16) {
         host::host().buttons = buttons;
         for _ in 0..frames {
-            if self.keep_previous_frame {
-                host::host().frame_pending = true;
+            {
+                let mut host = host::host();
+                host.frame_pending = self.keep_previous_frame;
+                host.running = true;
             }
             // SAFETY: the game is loaded, and `&mut self` makes this the only call into the
             // core. The host isn't locked here, so the callbacks can lock it.
             unsafe { (self.api.run)() };
-            if self.keep_previous_frame {
-                // A run without a video call shows the last frame again.
-                host::host().advance_frame(false);
-            }
+            let mut host = host::host();
+            host.running = false;
+            // A run without a video call shows the last frame again (nothing to do unless the
+            // previous frame is kept).
+            host.advance_frame(false);
         }
         self.frames_run += u64::from(frames);
         if frames > 0 {

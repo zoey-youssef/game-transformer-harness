@@ -1065,6 +1065,17 @@ pub extern "C" fn retro_run() {
             && options_changed)
             .then(read_options);
 
+    // What the host will use of this frame; unanswered, all of it.
+    let mut enable = RETRO_AV_ENABLE_VIDEO | RETRO_AV_ENABLE_AUDIO;
+    let mut can_dupe = false;
+    // SAFETY: GET_AUDIO_VIDEO_ENABLE takes an `int *` and GET_CAN_DUPE a `bool *`; both outlive
+    // the calls.
+    unsafe {
+        environment(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &mut enable);
+        environment(RETRO_ENVIRONMENT_GET_CAN_DUPE, &mut can_dupe);
+    }
+    let unseen = can_dupe && enable & RETRO_AV_ENABLE_VIDEO == 0;
+
     let pixels = {
         let mut guard = lock(&GAME);
         let Some(game) = guard.as_mut() else { return };
@@ -1072,7 +1083,7 @@ pub extern "C" fn retro_run() {
             (game.step, game.dupe, game.lag) = (options.step, options.dupe, options.lag);
         }
         game.update(buttons);
-        let pixels = if game.dupe && buttons == 0 {
+        let pixels = if unseen || game.dupe && buttons == 0 {
             std::ptr::null()
         } else {
             game.render(buttons);
@@ -1090,10 +1101,20 @@ pub extern "C" fn retro_run() {
         // `retro_deinit`), none of which a host may call from inside its video callback.
         unsafe { video(pixels.cast(), WIDTH as c_uint, HEIGHT as c_uint, WIDTH * 4) };
     }
-    if let Some(audio) = callbacks.audio_batch {
+    if let Some(audio) = callbacks.audio_batch
+        && enable & RETRO_AV_ENABLE_AUDIO != 0
+    {
         // SAFETY: SILENCE holds SAMPLE_RATE / FPS interleaved stereo frames and is 'static.
         unsafe { audio(SILENCE.as_ptr(), SAMPLE_RATE / FPS) };
     }
+}
+
+/// Whether the host answers `GET_AUDIO_VIDEO_ENABLE` now. It mustn't while a state is saved or
+/// loaded: some cores pick the state's format by the answer, so this one refuses the state.
+fn answers_av_enable() -> bool {
+    let mut enable = 0;
+    // SAFETY: GET_AUDIO_VIDEO_ENABLE takes an `int *`; `enable` outlives the call.
+    unsafe { environment(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &mut enable) }
 }
 
 #[unsafe(no_mangle)]
@@ -1105,6 +1126,9 @@ pub extern "C" fn retro_serialize_size() -> usize {
 /// `data` is valid for writes of `len` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn retro_serialize(data: *mut c_void, len: usize) -> bool {
+    if answers_av_enable() {
+        return false;
+    }
     let guard = lock(&GAME);
     let Some(game) = guard.as_ref() else {
         return false;
@@ -1122,6 +1146,9 @@ pub unsafe extern "C" fn retro_serialize(data: *mut c_void, len: usize) -> bool 
 /// `data` is valid for reads of `len` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn retro_unserialize(data: *const c_void, len: usize) -> bool {
+    if answers_av_enable() {
+        return false;
+    }
     let mut guard = lock(&GAME);
     let Some(game) = guard.as_mut() else {
         return false;

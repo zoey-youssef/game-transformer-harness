@@ -111,6 +111,9 @@ pub const RETRO_ENVIRONMENT_GET_LOG_INTERFACE: c_uint = 27;
 pub const RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY: c_uint = 31;
 /// `const retro_memory_map *` (in). The host copies the descriptors (not the memory).
 pub const RETRO_ENVIRONMENT_SET_MEMORY_MAPS: c_uint = 36 | RETRO_ENVIRONMENT_EXPERIMENTAL;
+/// `int *` (out): what the frontend will use of the frames being run, the
+/// `RETRO_AV_ENABLE_*` flags.
+pub const RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE: c_uint = 47 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 /// `unsigned *` (out). A host that answers 0 gets the legacy `SET_VARIABLES` from cores
 /// instead of the core options v1/v2 structs, which this crate doesn't define.
 pub const RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: c_uint = 52;
@@ -126,6 +129,13 @@ pub const RETRO_ENVIRONMENT_PRIVATE: c_uint = 0x20000;
 pub const GTH_ENVIRONMENT_SET_AREA_INTERFACE: c_uint = RETRO_ENVIRONMENT_PRIVATE | 0x4754;
 /// The `gth_area_interface::version` this crate describes.
 pub const GTH_AREA_INTERFACE_VERSION: c_uint = 1;
+
+// `GET_AUDIO_VIDEO_ENABLE`'s flags (libretro.h's bits 0, 1 and 3; bit 2 asks for "fast
+// savestates", another state format in some cores, and the host never sets it).
+pub const RETRO_AV_ENABLE_VIDEO: c_int = 1 << 0;
+pub const RETRO_AV_ENABLE_AUDIO: c_int = 1 << 1;
+/// The core needn't emulate sound at all, now or for later frames.
+pub const RETRO_AV_ENABLE_HARD_DISABLE_AUDIO: c_int = 1 << 3;
 
 // Memory descriptor flags (`retro_memory_descriptor::flags`).
 pub const RETRO_MEMDESC_CONST: u64 = 1 << 0;

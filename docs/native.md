@@ -120,6 +120,10 @@ path, so the env imports it from `_native` directly.
   the episode condition on them, returning `(ram, terminated)`: one call per step for both.
   `check_ram(config)` raises if a variable isn't in the core's memory (`RetroEnv` calls it
   once after loading). `run_inputs(inputs)` plays a reset script.
+- `av_enable` is what the core is told will be used of the frames it runs, `(video, audio)`, or
+  None (the default) to decline its question; `asks_av_enable` is whether it has asked. For
+  the cost split only: some cores keep other state when they skip work (docs/performance.md,
+  "Cost split").
 - `area(name)` copies a named state area (docs/libretro.md, "Named areas"), such as Psikyo's
   `Palette` or owner plane, or returns None; `RetroEnv.area` passes it on. Like `memory(id)`,
   it is for labels and tests, never a policy's input.
