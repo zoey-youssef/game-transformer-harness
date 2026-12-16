@@ -129,6 +129,12 @@ pub const RETRO_ENVIRONMENT_PRIVATE: c_uint = 0x20000;
 pub const GTH_ENVIRONMENT_SET_AREA_INTERFACE: c_uint = RETRO_ENVIRONMENT_PRIVATE | 0x4754;
 /// The `gth_area_interface::version` this crate describes.
 pub const GTH_AREA_INTERFACE_VERSION: c_uint = 1;
+/// `const gth_control_interface *` (in): the core's named settings and counters (docs/
+/// libretro.md, "Controls"). The host copies the struct; the functions stay valid until the
+/// core is unloaded.
+pub const GTH_ENVIRONMENT_SET_CONTROL_INTERFACE: c_uint = RETRO_ENVIRONMENT_PRIVATE | 0x4755;
+/// The `gth_control_interface::version` this crate describes.
+pub const GTH_CONTROL_INTERFACE_VERSION: c_uint = 1;
 
 // `GET_AUDIO_VIDEO_ENABLE`'s flags (libretro.h's bits 0, 1 and 3; bit 2 asks for "fast
 // savestates", another state format in some cores, and the host never sets it).
@@ -206,6 +212,22 @@ pub type gth_get_area_t = Option<
 pub struct gth_area_interface {
     pub version: c_uint,
     pub get_area: gth_get_area_t,
+}
+
+/// Reads the control named `name` (a NUL-terminated string); `false` when there is none.
+pub type gth_get_control_t =
+    Option<unsafe extern "C" fn(name: *const c_char, value: *mut i64) -> bool>;
+
+/// Sets the control named `name`; `false`, changing nothing, when there is none, it can't be
+/// set (a counter) or it doesn't take `value`.
+pub type gth_set_control_t = Option<unsafe extern "C" fn(name: *const c_char, value: i64) -> bool>;
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct gth_control_interface {
+    pub version: c_uint,
+    pub get_control: gth_get_control_t,
+    pub set_control: gth_set_control_t,
 }
 
 /// A printf-style logger. Rust can call it but can't define one (C-variadic definitions are
@@ -348,5 +370,8 @@ mod tests {
         assert_eq!(size_of::<retro_log_printf_t>(), 8);
         assert_eq!(offset_of!(gth_area_interface, get_area), 8);
         assert_eq!(size_of::<gth_area_interface>(), 16);
+        assert_eq!(offset_of!(gth_control_interface, get_control), 8);
+        assert_eq!(offset_of!(gth_control_interface, set_control), 16);
+        assert_eq!(size_of::<gth_control_interface>(), 24);
     }
 }

@@ -235,9 +235,13 @@ fn a_plane_out_of_step_with_the_list_is_corrupt() {
     let _serial = serial();
     let mut core = load("on");
     let mut stream = SpriteStream::bind(SpriteHw::Testcore, &mut core).unwrap();
+    assert!(core.area("gth_testcore owner plane").is_none());
     stream.bind_masks(&mut core).unwrap();
-    core.run_frames(1, 0);
     let mut plane = vec![7];
+    // Asked for, but no frame drawn since: refused, never an empty plane.
+    let error = stream.read_mask(&mut core, &[], &mut plane).unwrap_err();
+    assert!(error.to_string().contains("code 0xffff"), "{error}");
+    core.run_frames(1, 0);
     let error = stream.read_mask(&mut core, &[], &mut plane).unwrap_err();
     assert!(matches!(error, Error::Corrupt { .. }), "{error}");
     assert!(

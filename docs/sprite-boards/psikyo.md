@@ -42,6 +42,9 @@ Our fork's `Psikyo owner plane` area (docs/cores.md, "Forks", `59f8620`) is the 
 plane for sprite masks (docs/recording-format.md, "Sprite masks"): `PLOTPIXEL` writes the
 owner code beside each colour write. Codes: 0 where only the backdrop clear reached, 1 + the
 entry's index for a sprite, `tilemap0` 0xFF00 and `tilemap1` 0xFF01 for the tilemap layers.
+The renderers keep it only on request, since it costs each drawn frame about 15 us on an M4:
+binding with masks turns on the core's `owner plane` control (docs/libretro.md, "Controls").
+Builds from before that control keep it always, and both bind.
 
 On two 7,200-frame random-play captures of Gunbird, 8.7% of the listed sprites with the
 visible flag show no pixel (`visible_px` 0), and no sprite without it shows one. A one-off

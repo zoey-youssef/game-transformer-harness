@@ -58,6 +58,10 @@ const MARKER: usize = 4;
 /// The owner plane's area name: per pixel of the last drawn frame, a native-endian u16 code
 /// of what drew it, as our FBNeo fork's Psikyo owner plane (docs/libretro.md, "Test core").
 const OWNER_AREA: &CStr = c"gth_testcore owner plane";
+/// The control that offers [`OWNER_AREA`], 0 (the default) or 1, as our FBNeo fork's.
+const OWNER_CONTROL: &CStr = c"owner plane";
+/// What the plane holds from [`OWNER_CONTROL`] being turned on until a frame is drawn.
+const OWNER_NOT_DRAWN: u16 = 0xFFFF;
 /// Owner codes: the background, then the square and the button cells as two "tilemap
 /// layers"; a marker's code is 1 + its index in the list.
 const OWNER_BACKDROP: u16 = 0;
@@ -168,8 +172,11 @@ struct Game {
     /// Boxed, as `sprites` is.
     drawn: Box<[u8; SPRITES_SIZE]>,
     /// Who drew each pixel of the last drawn frame (`OWNER_*`, or 1 + a marker's index),
-    /// exposed with `sprites_on`; boxed, as the sprite list is, so the area stays put.
+    /// exposed with `sprites_on` once [`OWNER_CONTROL`] is on; boxed, as the sprite list is, so
+    /// the area stays put.
     owner: Box<[u16]>,
+    /// [`OWNER_CONTROL`]: expose `owner`.
+    owner_on: bool,
     /// The fake video memory of `gth_testcore_video`, if on; derived from the frame number.
     video: Option<Video>,
     pixels: Vec<u32>,
@@ -605,6 +612,7 @@ impl Game {
             sprites: Box::new([0; SPRITES_SIZE]),
             drawn: Box::new([0; SPRITES_SIZE]),
             owner: vec![OWNER_BACKDROP; WIDTH * HEIGHT].into_boxed_slice(),
+            owner_on: false,
             video: Video::new(options.video, options.line_log),
             pixels: vec![0; WIDTH * HEIGHT],
         };
@@ -1265,6 +1273,13 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
         };
         // SAFETY: the command takes a `const gth_area_interface *`, which the host copies.
         unsafe { environment(GTH_ENVIRONMENT_SET_AREA_INTERFACE, &mut interface) };
+        let mut controls = gth_control_interface {
+            version: GTH_CONTROL_INTERFACE_VERSION,
+            get_control: Some(get_control),
+            set_control: Some(set_control),
+        };
+        // SAFETY: the command takes a `const gth_control_interface *`, which the host copies.
+        unsafe { environment(GTH_ENVIRONMENT_SET_CONTROL_INTERFACE, &mut controls) };
     }
     let descriptor = retro_memory_descriptor {
         flags: RETRO_MEMDESC_SYSTEM_RAM,
@@ -1322,7 +1337,7 @@ unsafe extern "C" fn get_area(
         (game.sprites.as_ptr().cast(), SPRITES_SIZE)
     } else if name == DRAWN_AREA && game.expose_drawn {
         (game.drawn.as_ptr().cast(), SPRITES_SIZE)
-    } else if name == OWNER_AREA {
+    } else if name == OWNER_AREA && game.owner_on {
         (game.owner.as_ptr().cast(), size_of_val(&*game.owner))
     } else {
         return false;
@@ -1333,6 +1348,49 @@ unsafe extern "C" fn get_area(
         data.write(ptr);
         size.write(len);
     }
+    true
+}
+
+/// The harness's controls: [`OWNER_CONTROL`], while a game is loaded.
+///
+/// # Safety
+/// `name` is a C string and `value` is writable, as gth-libretro-sys documents.
+unsafe extern "C" fn get_control(name: *const c_char, value: *mut i64) -> bool {
+    // SAFETY: the caller passes a C string.
+    if name.is_null() || value.is_null() || unsafe { CStr::from_ptr(name) } != OWNER_CONTROL {
+        return false;
+    }
+    let guard = lock(&GAME);
+    let Some(game) = guard.as_ref() else {
+        return false;
+    };
+    // SAFETY: the caller's out-pointer.
+    unsafe { value.write(i64::from(game.owner_on)) };
+    true
+}
+
+/// Sets a control [`get_control`] knows.
+///
+/// # Safety
+/// `name` is a C string.
+unsafe extern "C" fn set_control(name: *const c_char, value: i64) -> bool {
+    // SAFETY: the caller passes a C string.
+    if name.is_null() || unsafe { CStr::from_ptr(name) } != OWNER_CONTROL {
+        return false;
+    }
+    let mut guard = lock(&GAME);
+    let Some(game) = guard.as_mut() else {
+        return false;
+    };
+    let on = match value {
+        0 => false,
+        1 => true,
+        _ => return false,
+    };
+    if on && !game.owner_on {
+        game.owner.fill(OWNER_NOT_DRAWN);
+    }
+    game.owner_on = on;
     true
 }
 
@@ -1384,6 +1442,8 @@ pub extern "C" fn retro_get_memory_size(id: c_uint) -> usize {
 
 // The exports have the types the host will load them as.
 const _: gth_get_area_t = Some(get_area);
+const _: gth_get_control_t = Some(get_control);
+const _: gth_set_control_t = Some(set_control);
 const _: retro_set_environment_fn = retro_set_environment;
 const _: retro_set_video_refresh_fn = retro_set_video_refresh;
 const _: retro_set_audio_sample_fn = retro_set_audio_sample;

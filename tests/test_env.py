@@ -122,6 +122,13 @@ def test_area_copies_a_named_state_area(testcore_path: Path, tmp_path: Path):
     text = config().to_toml() + '\n[core_options]\ngth_testcore_sprites = "on"\n'
     game = _native.GameConfig.parse(text, "test config")
     with retro_env(testcore_path, tmp_path, game) as env:
+        assert env.control("owner plane") == 0
+        assert env.area("gth_testcore owner plane") is None, "only on request"
+        env.set_control("owner plane", 1)
+        assert env.control("owner plane") == 1
+        assert env.control("no such control") is None
+        with pytest.raises(ValueError, match="no such control"):
+            env.set_control("no such control", 1)
         obs, _ = env.reset(seed=0)
         area = env.area("gth_testcore owner plane")
         assert area is not None

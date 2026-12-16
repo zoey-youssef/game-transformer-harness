@@ -249,9 +249,10 @@ impl SpriteStream {
         })
     }
 
-    /// Finds the board's owner plane in `core`, for [`SpriteStream::read_mask`], and returns
-    /// what its codes mean. Fails with [`Error::Unavailable`] if the board has none or the
-    /// core doesn't give it (a fork build older than the plane: docs/cores.md, "Forks").
+    /// Asks `core` to keep the board's owner plane, for [`SpriteStream::read_mask`] after the
+    /// next frame, and returns what its codes mean. Fails with [`Error::Unavailable`] if the
+    /// board has none or the core doesn't give it (a fork build older than the plane:
+    /// docs/cores.md, "Forks").
     pub fn bind_masks(&mut self, core: &mut Core) -> Result<&MaskCodes> {
         let unavailable = |core: &Core, reason: String| Error::Unavailable {
             hw: self.hw.name(),
@@ -264,6 +265,14 @@ impl SpriteStream {
                 "the board's decoder has no owner plane for sprite masks".into(),
             ));
         };
+        // A core without the control is one that always keeps its plane, or has none: the area
+        // says which.
+        if core.control(OWNER_PLANE).is_some() && !core.set_control(OWNER_PLANE, 1) {
+            return Err(unavailable(
+                core,
+                format!("the core refuses to keep its owner plane (control \"{OWNER_PLANE}\")"),
+            ));
+        }
         let found = area(core, mask.name, self.mask_len() * 2).map(|_| ());
         found.map_err(|r| unavailable(core, r))?;
         Ok(&self.mask.insert(mask).codes)
@@ -280,7 +289,8 @@ impl SpriteStream {
     /// [`ReadTiming`]), whose indices the sprite codes are:
     /// a code that is neither one of them nor another [`MaskCodes`] code fails with
     /// [`Error::Corrupt`] (a plane out of step with the list). The plane is what the frame
-    /// drew: a frame the core didn't draw (repeated) leaves the one before.
+    /// drew: a frame the core didn't draw (repeated) leaves the one before, and until the core
+    /// draws one after [`SpriteStream::bind_masks`] the plane holds a code no board has.
     ///
     /// # Panics
     /// If [`SpriteStream::bind_masks`] hasn't succeeded.
@@ -385,6 +395,10 @@ fn core_name(core: &Core) -> String {
     let info = core.system_info();
     format!("{} {}", info.library_name, info.library_version)
 }
+
+/// The control that turns a core's owner plane on (docs/libretro.md, "Controls"): keeping it
+/// costs time, so cores that have the control don't until asked.
+const OWNER_PLANE: &str = "owner plane";
 
 /// Why a stub board's `bind` fails: its decoder is a later task's (docs/sprite-boards/).
 pub(crate) const NOT_WRITTEN: &str = "decoder not written";

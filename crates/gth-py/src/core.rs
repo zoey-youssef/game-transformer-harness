@@ -514,6 +514,25 @@ impl Core {
         Ok(self.core()?.area(name).map(|area| PyBytes::new(py, area)))
     }
 
+    /// The core's setting or counter `name` (docs/libretro.md, "Controls"), or `None` if it has
+    /// none.
+    fn control(&mut self, name: &str) -> errors::Result<Option<i64>> {
+        Ok(self.core()?.control(name))
+    }
+
+    /// Sets the core's setting `name`; `ValueError` if the core has no such setting or refuses
+    /// `value`.
+    fn set_control(&mut self, name: &str, value: i64) -> errors::Result<()> {
+        if !self.core()?.set_control(name, value) {
+            return Err(PyValueError::new_err(format!(
+                "the core has no setting {name:?} that takes {value} (docs/libretro.md, \
+                 \"Controls\")"
+            ))
+            .into());
+        }
+        Ok(())
+    }
+
     /// The core's name, version and content extensions, sorted by key.
     fn system_info(&mut self) -> errors::Result<BTreeMap<&'static str, String>> {
         let info = self.core()?.system_info();

@@ -339,6 +339,8 @@ def test_owner_planes_recolour_the_frames(game_id, rom, core, tmp_path):
         planes.append(plane)
 
     try:
+        if env.control("owner plane") is not None:  # a core that keeps the plane on request
+            env.set_control("owner plane", 1)
         env.reset()
         read_areas()  # the reset's observation is the first sample's
         for _ in range(MASK_FRAMES):

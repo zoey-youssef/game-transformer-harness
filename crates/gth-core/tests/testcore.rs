@@ -1114,6 +1114,40 @@ fn named_areas_come_from_the_core_s_interface() {
     assert!(core.areas(["gth_testcore sprites", "missing"]).is_none());
 }
 
+/// The test core's one control (docs/libretro.md, "Controls"): registered with its areas, it
+/// refuses what it doesn't know, and turning it on makes an area appear that a lookup before
+/// didn't find.
+#[test]
+fn controls_come_from_the_core_s_interface() {
+    let _serial = serial();
+    let mut core = load(None);
+    assert_eq!(core.control("owner plane"), None);
+    assert!(!core.set_control("owner plane", 1));
+    drop(core);
+
+    let mut core = load_with(None, &[("gth_testcore_sprites", "on")]).unwrap();
+    let plane = "gth_testcore owner plane";
+    assert_eq!(core.control("owner plane"), Some(0));
+    assert!(core.area(plane).is_none(), "only on request");
+    assert!(!core.set_control("owner plane", 2));
+    assert!(!core.set_control("no such control", 1));
+    assert!(!core.set_control("nul\0in name", 1));
+    assert_eq!(core.control("no such control"), None);
+    assert_eq!(core.control("owner plane"), Some(0), "nothing changed");
+
+    assert!(core.set_control("owner plane", 1));
+    assert_eq!(core.control("owner plane"), Some(1));
+    let not_drawn = core.area(plane).expect("turned on");
+    assert!(not_drawn.iter().all(|byte| *byte == 0xFF), "no frame yet");
+    core.run_frames(1, 0);
+    assert!(core.area(plane).unwrap().contains(&0));
+    assert!(core.set_control("owner plane", 0));
+    assert!(core.area(plane).is_none());
+    drop(core);
+    let mut core = load_with(None, &[("gth_testcore_sprites", "on")]).unwrap();
+    assert_eq!(core.control("owner plane"), Some(0), "per load");
+}
+
 /// The kept previous frame's green: its frame number's low byte.
 fn previous_green(core: &Core) -> u32 {
     core.with_frames(|_, previous| {

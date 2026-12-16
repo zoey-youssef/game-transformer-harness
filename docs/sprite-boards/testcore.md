@@ -28,7 +28,8 @@ after-frame path (`SpriteStream::after_frame`, the exporter's alignment) runs in
 ## Owner plane
 
 `gth_testcore owner plane`: 0 for the background, 1 + its index for a marker, `square` 0xFF00
-and `buttons` 0xFF01 (a held button's cell) standing in for tilemap layers.
+and `buttons` 0xFF01 (a held button's cell) standing in for tilemap layers. Like Psikyo's, the
+core offers it only once its `owner plane` control is on.
 
 ## Tests
 

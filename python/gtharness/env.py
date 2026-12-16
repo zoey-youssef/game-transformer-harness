@@ -601,9 +601,19 @@ class RetroEnv(gym.Env[Observation, Action]):
 
     def area(self, name: str) -> bytes | None:
         """A copy of the core's state area ``name`` (docs/libretro.md, "Named areas"), or None
-        if it has none: a board's palette or owner plane, for labels and tests, never for a
-        policy."""
+        if it has none: a board's palette or owner plane (which `set_control` turns on), for
+        labels and tests, never for a policy."""
         return self._core.area(name)
+
+    def control(self, name: str) -> int | None:
+        """The core's setting or counter ``name`` (docs/libretro.md, "Controls"), or None if it
+        has none."""
+        return self._core.control(name)
+
+    def set_control(self, name: str, value: int) -> None:
+        """Sets the core's setting ``name`` for as long as this environment lives. Raises
+        ``ValueError`` if the core has no such setting or refuses ``value``."""
+        self._core.set_control(name, value)
 
     def system_info(self) -> dict[str, str]:
         """The core's library name, version and content extensions."""

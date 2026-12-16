@@ -56,6 +56,7 @@ which cores read as "not supported"):
 | `GET_CORE_OPTIONS_VERSION` | 0 |
 | `SET_MEMORY_MAPS` | copies the descriptors; `read_mapped` reads a region as contiguous from `start` (mirrors aren't resolved) |
 | `GTH_ENVIRONMENT_SET_AREA_INTERFACE` | copies the core's `get_area` (below, "Named areas"); `false` for another `version` |
+| `GTH_ENVIRONMENT_SET_CONTROL_INTERFACE` | copies the core's `get_control` and `set_control` (below, "Controls"); `false` for another `version` |
 | `SET_INPUT_DESCRIPTORS`, `SET_SUPPORT_NO_GAME` | `true`, ignored |
 | `GET_LOG_INTERFACE` | a callback that prints warnings and errors ("Core logs" below) |
 
@@ -106,15 +107,43 @@ The host copies the struct. `get_area` returns the one area with that name, `fal
 or several; in FBNeo the areas are what `BurnAcb` sees in a scan with neither `ACB_READ` nor
 `ACB_WRITE` (like `CheevosInit`'s, which copies nothing), named by `ScanVar`/`BurnArea::szName`:
 the ones a savestate holds, plus our fork's `Psikyo owner plane`, which the Psikyo driver
-offers only to such a scan. No savestate holds that one, since the renderer rebuilds it every
-drawn frame (docs/cores.md, "Forks"). The command changes nothing else, and a frontend that doesn't
-know it answers `false`, so the fork stays a drop-in core.
+offers only to such a scan, and only once asked to keep it ("Controls", below). No savestate
+holds that one, since the renderer rebuilds it every drawn frame (docs/cores.md, "Forks"). The
+command changes nothing else, and a frontend that doesn't know it answers `false`, so the fork
+stays a drop-in core.
 
 `Core::area(name)` and `Core::areas([names])` give the bytes, borrowed from the `Core` like
 `Core::memory`; `None` when the core gave no interface (`Core::has_areas`), has no such area or
 several. Each name is looked up once per load and its address cached, so use only areas whose
 storage is fixed while the game is loaded (allocated at init, or static), not a pointer a
 driver moves between banks.
+
+### Controls
+
+A fork's own settings and counters, for what a core option doesn't fit: a tool turns them on for
+one run, they change no game and no savestate, and recordings don't list them. Our FBNeo fork
+and the test core hand them over at `retro_load_game` with a second private command,
+`GTH_ENVIRONMENT_SET_CONTROL_INTERFACE` (`RETRO_ENVIRONMENT_PRIVATE | 0x4755`):
+
+```c
+struct gth_control_interface {
+    unsigned version;  /* 1 */
+    bool (*get_control)(const char *name, int64_t *value);
+    bool (*set_control)(const char *name, int64_t value);
+};
+```
+
+Both answer `false` for a name they don't know, and `set_control` also for a counter or a value
+the setting doesn't take. Every load starts at the defaults. `Core::control(name)` reads one
+(`None`: no such control) and `Core::set_control(name, value)` sets one, returning whether the
+core took it; in Python `Core` and `RetroEnv` have both, and `set_control` raises `ValueError`
+instead.
+
+| Control | Core | Values |
+|---|---|---|
+| `owner plane` | FBNeo (Psikyo games), test core | 1 keeps the board's owner plane and offers its area, 0 (default) neither. Until a frame is drawn after turning it on, the plane holds `0xFFFF`, a code no board has, so reading it too early fails instead of giving empty masks. `SpriteStream::bind_masks` turns it on, so sprite-mask exports need nothing more; code that reads the area itself (`RetroEnv.area`) turns it on first |
+| `wait loops` | FBNeo | 1 (default) skips the 68000's known wait loops, 0 runs them, 2 runs them and compares with what the skip would have done (docs/cores.md, "Wait loops") |
+| `wait loops known`, `wait loop skips`, `wait loop passes`, `wait loop mismatches` | FBNeo | counters since the load: loops known for the loaded program, skips made (or compared), the loop passes they stood for, and the differences found |
 
 `Core::reset` restores a savestate taken right after loading, so every reset starts from the
 same state. `retro_reset` is the console's reset button, and many cores keep RAM or NVRAM
@@ -267,8 +296,8 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   byte, then 9 entries of x, y (i16) and width, height (u8), little-endian. As with Psikyo's
   lists, reading it between frames gives what the next frame draws. The second area, `gth_testcore
   owner plane`, is an owner plane like our FBNeo fork's Psikyo one (docs/recording-format.md,
-  "Sprite masks"): 320 x 240 native-endian u16 codes of what drew each pixel of the last drawn
-  frame, 0 for the background, `0xFF00` for the square, `0xFF01` for a held button's cell and
+  "Sprite masks"), offered once the `owner plane` control (above, "Controls") is on: 320 x 240
+  native-endian u16 codes of what drew each pixel of the last drawn frame, 0 for the background, `0xFF00` for the square, `0xFF01` for a held button's cell and
   1 + its index in the list for a marker, which a later marker covers where they overlap
   (the square's marker and a lives marker do when the square is near the top left). A
   repeated frame (`gth_testcore_dupe`) leaves it as the frame it repeats drew it. With the

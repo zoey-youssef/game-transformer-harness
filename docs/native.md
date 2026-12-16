@@ -127,6 +127,9 @@ path, so the env imports it from `_native` directly.
 - `area(name)` copies a named state area (docs/libretro.md, "Named areas"), such as Psikyo's
   `Palette` or owner plane, or returns None; `RetroEnv.area` passes it on. Like `memory(id)`,
   it is for labels and tests, never a policy's input.
+- `control(name)` reads one of the core's settings or counters (docs/libretro.md, "Controls"),
+  or returns None; `set_control(name, value)` sets one, and raises `ValueError` if the core has
+  no such setting or refuses the value. `RetroEnv` passes both on.
 - `native_frame()` returns the last frame the core drew as a new `uint8[height, width, 3]`
   RGB8 array at the core's own size, with no crop, rotation or resize (`gth_frame::to_rgb8`,
   which expands 5- and 6-bit channels as `v << 3 | v >> 2` and `v << 2 | v >> 4`):

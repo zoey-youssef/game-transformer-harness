@@ -57,6 +57,9 @@ pub(crate) struct Host {
     pub regions: Vec<MemoryRegion>,
     /// The core's named-area lookup (`GTH_ENVIRONMENT_SET_AREA_INTERFACE`), if it gave one.
     pub get_area: gth_get_area_t,
+    /// The core's settings and counters (`GTH_ENVIRONMENT_SET_CONTROL_INTERFACE`), if it gave
+    /// any.
+    pub controls: Option<(gth_get_control_t, gth_set_control_t)>,
 }
 
 /// A frame and its geometry, as [`Host`] keeps the current one.
@@ -126,6 +129,7 @@ impl Host {
         option_overrides: Vec::new(),
         regions: Vec::new(),
         get_area: None,
+        controls: None,
     };
 
     /// A black frame of `width` x `height` in the current format, reusing the buffer; the
@@ -391,6 +395,17 @@ pub(crate) unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> b
             }
             host.get_area = interface.get_area;
             host.get_area.is_some()
+        }
+        GTH_ENVIRONMENT_SET_CONTROL_INTERFACE => {
+            // SAFETY: `const gth_control_interface *` (in), which we copy.
+            let Some(interface) = (unsafe { data.cast::<gth_control_interface>().as_ref() }) else {
+                return false;
+            };
+            if interface.version != GTH_CONTROL_INTERFACE_VERSION {
+                return false;
+            }
+            host.controls = Some((interface.get_control, interface.set_control));
+            true
         }
         // Never declined: PCE Fast calls the callback without checking that it got one.
         RETRO_ENVIRONMENT_GET_LOG_INTERFACE => {

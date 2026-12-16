@@ -890,6 +890,34 @@ impl Core {
         (found && !data.is_null() && size > 0).then_some((data as usize, size))
     }
 
+    /// The core's setting or counter `name` (docs/libretro.md, "Controls"), or `None` if the
+    /// core gives no controls or none with that name. Our FBNeo fork has some; stock cores
+    /// don't.
+    pub fn control(&mut self, name: &str) -> Option<i64> {
+        let (get_control, _) = host::host().controls?;
+        let name = CString::new(name).ok()?;
+        let mut value = 0;
+        // SAFETY: a C string and an out-pointer, valid for the call; `&mut self` makes this
+        // the only call into the core. The host lock is released, so the core may call back.
+        unsafe { get_control?(name.as_ptr(), &mut value) }.then_some(value)
+    }
+
+    /// Sets the core's setting `name` until the core is dropped, and says whether the core took
+    /// it: `false`, changing nothing, when it has no such setting or refuses `value`. A setting
+    /// may add or remove areas ([`area`](Self::area)), which are looked up again after it.
+    #[must_use = "a core that refuses the setting goes on without it"]
+    pub fn set_control(&mut self, name: &str, value: i64) -> bool {
+        let Some((_, Some(set_control))) = host::host().controls else {
+            return false;
+        };
+        let Ok(name) = CString::new(name) else {
+            return false;
+        };
+        self.areas_found.clear();
+        // SAFETY: a C string, valid for the call; otherwise as in `control`.
+        unsafe { set_control(name.as_ptr(), value) }
+    }
+
     /// The memory map regions the core registered (`SET_MEMORY_MAPS`); empty if none.
     pub fn memory_regions(&self) -> Vec<MemoryRegion> {
         host::host().regions.clone()
