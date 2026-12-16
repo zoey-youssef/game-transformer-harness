@@ -218,6 +218,34 @@ fn av_enable_is_never_answered_while_saving_or_loading() {
 }
 
 #[test]
+fn skips_option_keeps_other_state_for_frames_not_drawn_or_heard() {
+    let _serial = serial();
+    let mut core = load_with(None, &[("gth_testcore_skips", "on")]).unwrap();
+    let start = core.serialize().unwrap();
+    let mut run = |video, audio| {
+        core.unserialize(&start).unwrap();
+        core.set_av_enable(Some(AvEnable { video, audio }));
+        core.run_frames(3, A);
+        core.set_av_enable(None);
+        // The state holds what was counted, so it survives a round trip.
+        let state = core.serialize().unwrap();
+        core.unserialize(&state).unwrap();
+        assert!(core.serialize().unwrap() == state);
+        core.run_frames(1, A);
+        (frame_hash(&core), ram(&mut core), state)
+    };
+    let normal = run(true, true);
+    assert!(run(true, true) == normal);
+    let undrawn = run(false, true);
+    assert!(undrawn.0 != normal.0 && undrawn.2 != normal.2);
+    assert_eq!((normal.1[9], undrawn.1[9]), (0, 3));
+    let silent = run(true, false);
+    assert!(silent.0 == normal.0 && silent.1 == normal.1 && silent.2 != normal.2);
+    // Its fault: declined straight after "off" (the last frame of that run), it stays off.
+    assert!(run(true, true).2 != normal.2);
+}
+
+#[test]
 fn savestate_round_trip_reproduces_frames_and_ram() {
     let _serial = serial();
     let content = std::env::temp_dir().join(format!("gth-core-test-{}.gthc", std::process::id()));

@@ -245,6 +245,12 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   screens. The core asks `GET_AUDIO_VIDEO_ENABLE` every frame: with video off it draws nothing
   and sends `NULL` too, and with audio off it sends no samples. It also asks in
   `retro_serialize` and `retro_unserialize`, and refuses the state if it is answered.
+  With the `gth_testcore_skips` core option `on` (default `off`), it keeps other state for what it
+  skips, as some real cores do: byte 9 of RAM counts the frames not drawn, and each adds 16 to
+  the background's green; the last byte of a savestate counts those without sound, which
+  neither RAM nor the picture shows. It also has `genesis_plus_gx`'s fault: once told that
+  sound is off, a declined question leaves it off (and still counting) and makes it forget that
+  it was told, so a later "sound on" doesn't help. Only "sound on" straight after "off" does.
   With the `gth_testcore_lag` core option `on` (default `off`), the background's red is the
   low 7 bits of the previous frame's number (drawn or repeated; 0 when none has run since
   load), which savestates don't hold: like FBNeo's Toaplan drivers, which draw with the
@@ -313,8 +319,8 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   first, which goes up by 1 on every frame A is held and wraps after 99999999. Bytes 4-7 are
   the last PRNG output (xorshift32 seeded with FNV-1a of the content, little-endian; zero
   without content). Byte 8 is a lives counter for rewind tests: +1 (wrapping) on every frame
-  Select is held, then -1 (stopping at 0) on every frame L is held. The rest stays zero. No
-  save RAM.
+  Select is held, then -1 (stopping at 0) on every frame L is held. Byte 9 is
+  `gth_testcore_skips`' (above). The rest stays zero. No save RAM.
 - **Savestates**: 276 bytes, the frame number, square position, PRNG state and system RAM. The
   options are not saved, and a state that is short or puts the square off screen is
   refused. `retro_reset` is a soft reset, like a console's reset button: the frame number and

@@ -15,6 +15,7 @@ alone, whose call boundary costs well under a microsecond (``call_us``).
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import functools
 import hashlib
 import json
@@ -34,7 +35,7 @@ from typing import Any
 
 import numpy as np
 
-from gtharness import _native, cores
+from gtharness import _native, cores, costsplit
 from gtharness._args import add_data_dir, add_games_dir, add_rom_dir
 from gtharness._isolated import run as run_isolated
 from gtharness.env import GAMES_DIR, RetroEnv, core_library, find_content
@@ -161,6 +162,19 @@ def game_target(
     )
     path = _core_path(data_dir, game.core)
     return Target(game_id, game.core, path, content, data_dir / "system", toml)
+
+
+def split_target(
+    game_id: str,
+    data_dir: Path,
+    rom_dir: str | os.PathLike[str] | None,
+    games_dir: Path = GAMES_DIR,
+) -> Target:
+    """`game_target` with the game's own config: its reset script, RAM variables and reward,
+    which the cost split times (`costsplit`)."""
+    target = game_target(game_id, data_dir, rom_dir, games_dir)
+    toml = (games_dir / game_id / "game.toml").read_text(encoding="utf-8")
+    return dataclasses.replace(target, config_toml=toml)
 
 
 def content_target(core: str, content: Path, data_dir: Path) -> Target:
@@ -773,8 +787,20 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="content with no game config yet, on core CORE (repeatable)",
     )
     parser.add_argument(
-        "--out", type=Path, required=True, help="directory for the determinism recordings"
+        "--out",
+        type=Path,
+        help="directory for the determinism recordings (required without --split)",
     )
+    parser.add_argument(
+        "--split",
+        action="store_true",
+        help="measure only what a step costs part by part (emulating, drawing, sound, resizing,"
+        " RAM reads, hand-over), under each game's own config. It uses one"
+        " --frameskip, --obs-size, --steps, --rounds, --maxpool, --grayscale and --json, and"
+        " ignores the other measurements' options",
+    )
+    parser.add_argument("--maxpool", action="store_true", help="--split: max-pool observations")
+    parser.add_argument("--grayscale", action="store_true", help="--split: gray observations")
     parser.add_argument("--frameskip", type=int, nargs="+", default=[1, 2, 4])
     parser.add_argument("--obs-size", type=int, nargs=2, default=[256, 256])
     parser.add_argument("--steps", type=int, default=1000, help="steps per timed batch")
@@ -806,7 +832,8 @@ def main(args: argparse.Namespace) -> int:
         print(line, file=sys.stderr, flush=True)
 
     try:
-        targets = [game_target(g, args.data_dir, args.rom_dir, args.games_dir) for g in args.game]
+        find = split_target if args.split else game_target
+        targets = [find(g, args.data_dir, args.rom_dir, args.games_dir) for g in args.game]
         for spec in args.content:
             core, sep, path = spec.partition("=")
             if not sep or not core or not path:
@@ -821,12 +848,20 @@ def main(args: argparse.Namespace) -> int:
                 "--frameskip, --processes, --steps, --rounds, --savestate-repeats and "
                 "--obs-size take integers >= 1"
             )
+        if args.split and len(args.frameskip) != 1:
+            raise ConfigError("--split takes one --frameskip")
+        if not args.split and (args.maxpool or args.grayscale):
+            raise ConfigError("--maxpool and --grayscale go with --split")
+        if not args.split and args.out is None:
+            raise ConfigError("--out is required without --split")
         if not args.seconds > 0:
             raise ConfigError("--seconds takes a time > 0")
         if not all(spin >= 0 for spin in args.spin_wait):
             raise ConfigError("--spin-wait takes times >= 0")
         if args.determinism_frames < 4 or args.determinism_frames % 4:
             raise ConfigError("--determinism-frames takes a positive multiple of 4 (frameskip 4)")
+        if args.split:
+            return _main_split(args, targets, report)
         settings = Settings(
             frameskips=args.frameskip,
             obs_size=(args.obs_size[0], args.obs_size[1]),
@@ -860,3 +895,30 @@ def main(args: argparse.Namespace) -> int:
         or t["savestate"]["reload_first_difference"] is not None
     ]
     return 1 if failed else 0
+
+
+def _main_split(
+    args: argparse.Namespace, targets: list[Target], report: Callable[[str], None]
+) -> int:
+    """``gth bench --split`` (`costsplit`). A core that keeps other state when it skips work
+    is a result, not a failure, so the exit status is 0."""
+    settings = costsplit.SplitSettings(
+        frameskip=args.frameskip[0],
+        obs_size=(args.obs_size[0], args.obs_size[1]),
+        maxpool=args.maxpool,
+        grayscale=args.grayscale,
+        steps=args.steps,
+        rounds=args.rounds,
+    )
+    info = machine()
+    if info["harness"]["profile"] != "release":
+        report("gth bench: warning: a debug build of _native (maturin develop --release)")
+    results = []
+    for target in targets:
+        report(f"{target.name}: cost split")
+        results.append(costsplit.split(target, settings))
+    if args.json:
+        run = {"machine": info, "settings": asdict(settings), "split": results}
+        args.json.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
+    print(costsplit.markdown(results, settings))
+    return 0

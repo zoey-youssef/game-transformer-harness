@@ -35,6 +35,7 @@ The Python package `gtharness` (in `python/gtharness/`) orchestrates:
 | `capture.py` | `gth capture`: scripted captures, a game recorded from its reset with an input script (docs/recording-format.md, "Scripted captures") |
 | `vecenv.py` | `ProcessVecEnv`, gymnasium's vector API over N environments in N spawned processes (`Isolated`), their actions, observations, rewards, episode flags and `episode_frame`, `credit` and RAM infos in one block of shared memory ("Vector env", below); `peak_rss` |
 | `bench.py` | `gth bench`: speed, savestate and determinism benchmarks of real cores (docs/performance.md) |
+| `costsplit.py` | `gth bench --split`: what one step costs, part by part, and whether a core keeps the same state when it skips drawing or sound (docs/performance.md, "Cost split") |
 | `protocol.py` | Evaluation protocols: `load`, `EvalProtocol` and its canonical text and SHA-1 (docs/evaluation.md) |
 | `evaluate.py` | `gth evaluate`: a policy played under a protocol, one process per game and seed pair, and `check_results`, the results schema (docs/evaluation.md, "Running an evaluation") |
 | `reference.py` | `gth reference-scores`: human reference scores, read by replay from human recordings of one credit (docs/evaluation.md, "Human reference") |

@@ -90,6 +90,67 @@ the file's size and hashes. Actions are uniformly random flat actions
   still checks the emulation frame by frame, but less of the input path than ten minutes of
   play would.
 
+### Cost split
+
+`gth bench --split` measures only where one agent step's time goes, for any game and core, with
+the settings a training run uses:
+
+```sh
+uv run gth bench data --game gunbird --split --frameskip 4 --obs-size 160 112 \
+    --maxpool --grayscale --json runs/split.json
+```
+
+It plays each game under its own config, unlike the rest of the benchmark, since reading the
+game's RAM is one of the parts (`--content` targets have none). It writes no recordings, so
+`--out` isn't needed. Each part is the difference between two loops over the same `--steps`
+random steps from the same state, the median of `--rounds` rounds, in the process's CPU time
+(`python/gtharness/costsplit.py`):
+
+| Column | What it is |
+|---|---|
+| Step | the whole `env.step` |
+| Emulate | running the core, no observation |
+| of it drawing, of it sound | what emulating saves when the core is told no frame will be seen, or no sound heard |
+| Resize | making the observation: max-pool, crop, turn, gray, resize |
+| Reads | RAM variables, the reward and Python |
+| Hand-over | wall-clock time a `ProcessVecEnv` step of one environment spends outside the environment's own step |
+| Hiding unseen frames saves | what the native step saves when the core is told its first frames won't be seen: all but the last, or the last two with `--maxpool` |
+| Spread | the widest range of a loop's rounds, over its median: parts smaller than this share of the step are noise |
+
+Drawing and sound use libretro's `GET_AUDIO_VIDEO_ENABLE` (docs/libretro.md, "Host"), which
+`fbneo`, `genesis_plus_gx` and `snes9x` ask; for the others they are `n/a`, and a sampling
+profiler has to tell. **The signal isn't free of consequences**: a core may keep other state when
+it skips work. So the command also reports whether the observations, the system RAM and the
+savestates after every step equal the normal run's, for:
+
+- **hidden frames**: the frames no observation shows (n/a when a step has none to hide);
+- **no sound**;
+- **nothing**: the normal run again. If it differs, the core doesn't repeat itself after a state
+  load (it may need settle frames, docs/games.md), and the other rows say nothing about skipping;
+- **nothing, after those**: the normal run once more, after the others. If only this one differs,
+  skipping left something behind that loading a state doesn't clear.
+
+A normal run tells the core that everything is used, rather than declining its question as
+training does. Once told there is no sound, `genesis_plus_gx` keeps the sound chip off when the
+question is declined, so a later normal run would be timed partly silent. One such frame also
+runs before each state load, because a load's settle frames always decline.
+
+"Same" there is evidence for those steps of that game, not proof for the core. RAM is n/a for a
+core that exposes none.
+
+The CPU clock has to be fine enough for the loops. The command measures how often it moves, and
+when a loop lasts under 100 of its ticks it prints n/a for every CPU time and how many `--steps`
+to try. This matters on Windows, where the clock moves about every 15.6 ms (Python reports 100
+ns), so each loop has to take about 1.6 s: the default 1000 steps are enough at 1.6 ms a step.
+
+How far to trust the drawing and sound columns:
+
+- A part marked `~` is approximate: skipping the work changed the game's RAM, so the two loops
+  didn't play the same game.
+- The columns show what the core saves, not what the work costs. `snes9x` still makes the sound
+  when told nobody will hear it and only throws the finished samples away, so its sound cost is
+  unmeasured: about 0 there doesn't mean sound is free.
+
 ## Results
 
 ### Apple M4 Mac, 2026-11-26
@@ -287,6 +348,38 @@ What they show:
   processes run freely, and 9 reach 57-76%. Every step waits for the slowest environment,
   and with more processes than performance cores the slowest is on an efficiency core;
   free-running processes don't wait for each other.
+
+### Cost split, Apple M4 Mac, 2026-12-16
+
+`gth bench --split --frameskip 4 --obs-size 160 112 --maxpool --grayscale`, 1000 steps, 5
+rounds, spread at most 2%, with another job on the machine (load 2.5 to 3); `snes9x` built locally
+from its pinned commit. CPU µs per step of 4 frames; the hand-over is wall-clock µs.
+
+| Game | Core | Step | Emulate | of it drawing | of it sound | Resize | Reads | Hand-over | Hiding unseen frames saves |
+|---|---|---|---|---|---|---|---|---|---|
+| `gunbird` | `fbneo` | 1931 | 1830 | 394 | 105 | 98 | 3 | 52 | 205 |
+| `gunhed` | `mednafen_pce_fast` | 799 | 600 | n/a | n/a | 190 | 9 | 48 | n/a |
+| `zanac` | `fceumm` | 729 | 663 | n/a | n/a | 66 | -0 | 45 | n/a |
+| `lightening-force` | `genesis_plus_gx` | 1175 | 951 | 197 | ~251 | 222 | 2 | 37 | 94 |
+| F-Zero (no game config) | `snes9x` | 1549 | 1368 | 469 | not measured | 181 | -1 | 40 | 229 |
+| Donkey Kong Country (no game config) | `snes9x` | 1542 | 1363 | 623 | not measured | 180 | -1 | 39 | 310 |
+
+`~`: approximate, since without sound the game's RAM changed. `snes9x`'s sound isn't measured: the
+command printed 1 and 2 µs, what throwing its finished samples away saves (above).
+
+What skipping changed, against the normal run, for the cores that ask. The normal run repeated,
+at once and after the others, was the same for all four:
+
+| Game | Frames nobody sees | No sound |
+|---|---|---|
+| `gunbird` | nothing | savestate |
+| `lightening-force` | savestate (the VDP's sprite-collision flag, which a game can read) | observations, RAM, savestate |
+| F-Zero | nothing | nothing (the sound was still made) |
+| Donkey Kong Country | one observation of 1000 | nothing (the sound was still made) |
+
+So neither can be turned on for every core as it is: hiding frames is exact on these runs of
+`gunbird` and F-Zero, and not on Genesis. Resizing is a larger share on the consoles, whose
+frames are cheaper to emulate.
 
 ### TheaterPC
 

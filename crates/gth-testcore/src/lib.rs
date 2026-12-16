@@ -24,6 +24,11 @@ const RNG_OUT: usize = 4;
 /// RAM offset of a lives counter for rewind tests: Select held adds one, L held takes one
 /// (stopping at zero); nothing else changes it.
 const LIVES: usize = 8;
+/// RAM offset of the frames not drawn, with `gth_testcore_skips`.
+const UNDRAWN: usize = 9;
+/// Offset in a savestate's RAM (its last byte, zero in RAM itself) of the frames run without
+/// sound, with `gth_testcore_skips`.
+const SILENT: usize = RAM_SIZE - 1;
 /// frame (u64), x, y (i32), rng (u32), RAM; all little-endian.
 const STATE_SIZE: usize = 8 + 4 + 4 + 4 + RAM_SIZE;
 const SAMPLE_RATE: usize = 48_000;
@@ -33,6 +38,9 @@ static SILENCE: [i16; 2 * SAMPLE_RATE / FPS] = [0; 2 * SAMPLE_RATE / FPS];
 const STEP_KEY: &CStr = c"gth_testcore_step";
 const DUPE_KEY: &CStr = c"gth_testcore_dupe";
 const LAG_KEY: &CStr = c"gth_testcore_lag";
+/// Core option `gth_testcore_skips`: keep other state when the host says a frame won't be seen
+/// or heard, as some real cores do, for `gth bench --split` to find.
+const SKIPS_KEY: &CStr = c"gth_testcore_skips";
 const SPRITES_KEY: &CStr = c"gth_testcore_sprites";
 /// The sprite list's area name (`GTH_ENVIRONMENT_SET_AREA_INTERFACE`) with
 /// `gth_testcore_sprites = "on"`: the list the next frame draws.
@@ -130,6 +138,17 @@ struct Game {
     /// Core option `gth_testcore_lag`: draw the background's red from `previous`, as FBNeo's
     /// Toaplan drivers draw with the palette they computed after the previous frame.
     lag: bool,
+    /// Core option `gth_testcore_skips`: count the frames not drawn in RAM ([`UNDRAWN`]), which
+    /// moves the background's green, and those without sound in `silent`.
+    skips: bool,
+    /// Counted with `skips`, and only in savestates ([`SILENT`]): neither RAM nor the picture
+    /// shows it.
+    silent: u8,
+    /// With `skips`: sound is off, as the host last answered. Declining doesn't turn it back on
+    /// but forgets that it is off (`told_silent`), so the next answer "sound on" does only if it
+    /// comes straight after: the fault of `genesis_plus_gx`.
+    muted: bool,
+    told_silent: bool,
     /// The low 7 bits of the previous frame's number, set after each frame (drawn or not) and
     /// 0 at load: state the core derives while running and its savestates don't hold.
     previous: u8,
@@ -576,6 +595,10 @@ impl Game {
             step: options.step,
             dupe: options.dupe,
             lag: options.lag,
+            skips: options.skips,
+            silent: 0,
+            muted: false,
+            told_silent: false,
             previous: 0,
             sprites_on: options.sprites != SpriteList::Off,
             expose_drawn: options.sprites == SpriteList::Drawn,
@@ -654,7 +677,8 @@ impl Game {
         }
     }
 
-    /// Background: green is the frame number's low byte, blue the PRNG's, and with the lag
+    /// Background: green is the frame number's low byte (plus 16 per frame not drawn, with
+    /// `skips`), blue the PRNG's, and with the lag
     /// option red is `previous` (below 0x80, so never a button cell's 0xFF).
     fn render(&mut self, buttons: u16) {
         let red = if self.lag {
@@ -662,7 +686,8 @@ impl Game {
         } else {
             0
         };
-        let background = red << 16 | u32::from(self.frame as u8) << 8 | u32::from(self.rng as u8);
+        let green = (self.frame as u8).wrapping_add(self.ram[UNDRAWN].wrapping_mul(16));
+        let background = red << 16 | u32::from(green) << 8 | u32::from(self.rng as u8);
         self.pixels.fill(background);
         self.owner.fill(OWNER_BACKDROP);
         let cell = WIDTH / 16;
@@ -708,6 +733,7 @@ impl Game {
         state.extend_from_slice(&self.y.to_le_bytes());
         state.extend_from_slice(&self.rng.to_le_bytes());
         state.extend_from_slice(&self.ram[..]);
+        state[STATE_SIZE - RAM_SIZE + SILENT] = self.silent;
         state
     }
 
@@ -729,6 +755,7 @@ impl Game {
         (self.x, self.y) = (x, y);
         self.rng = u32::from_le_bytes(*rng);
         *self.ram = *ram;
+        self.silent = std::mem::take(&mut self.ram[SILENT]);
         self.buffer_sprites();
         self.fill_video();
         Some(())
@@ -828,6 +855,7 @@ struct Options {
     step: i32,
     dupe: bool,
     lag: bool,
+    skips: bool,
     sprites: SpriteList,
     video: VideoSystem,
     line_log: LineLog,
@@ -860,7 +888,7 @@ fn read_option(key: &CStr) -> Option<&'static [u8]> {
     Some(unsafe { CStr::from_ptr(variable.value) }.to_bytes())
 }
 
-/// The options, with the defaults (step 2, dupe, lag, sprites and video off) for any the host
+/// The options, with the defaults (step 2, the others off) for any the host
 /// doesn't have. Dupe is also off if the host can't repeat frames (`GET_CAN_DUPE`).
 fn read_options() -> Options {
     let step = match read_option(STEP_KEY) {
@@ -874,6 +902,7 @@ fn read_options() -> Options {
         unsafe { environment(RETRO_ENVIRONMENT_GET_CAN_DUPE, &mut can_dupe) } && can_dupe;
     let dupe = can_dupe && read_option(DUPE_KEY) == Some(b"on");
     let lag = read_option(LAG_KEY) == Some(b"on");
+    let skips = read_option(SKIPS_KEY) == Some(b"on");
     let sprites = match read_option(SPRITES_KEY) {
         Some(b"on") => SpriteList::Buffered,
         Some(b"after") => SpriteList::Drawn,
@@ -895,6 +924,7 @@ fn read_options() -> Options {
         step,
         dupe,
         lag,
+        skips,
         sprites,
         video,
         line_log,
@@ -923,6 +953,10 @@ pub unsafe extern "C" fn retro_set_environment(callback: retro_environment_t) {
         retro_variable {
             key: LAG_KEY.as_ptr(),
             value: c"Draw red from the previous frame, which states don't hold; off|on".as_ptr(),
+        },
+        retro_variable {
+            key: SKIPS_KEY.as_ptr(),
+            value: c"Keep other state for frames the host won't show or play; off|on".as_ptr(),
         },
         retro_variable {
             key: SPRITES_KEY.as_ptr(),
@@ -1070,10 +1104,10 @@ pub extern "C" fn retro_run() {
     let mut can_dupe = false;
     // SAFETY: GET_AUDIO_VIDEO_ENABLE takes an `int *` and GET_CAN_DUPE a `bool *`; both outlive
     // the calls.
-    unsafe {
-        environment(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &mut enable);
+    let answered = unsafe {
         environment(RETRO_ENVIRONMENT_GET_CAN_DUPE, &mut can_dupe);
-    }
+        environment(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &mut enable)
+    };
     let unseen = can_dupe && enable & RETRO_AV_ENABLE_VIDEO == 0;
 
     let pixels = {
@@ -1081,8 +1115,19 @@ pub extern "C" fn retro_run() {
         let Some(game) = guard.as_mut() else { return };
         if let Some(options) = options {
             (game.step, game.dupe, game.lag) = (options.step, options.dupe, options.lag);
+            game.skips = options.skips;
         }
         game.update(buttons);
+        if game.skips {
+            let undrawn = &mut game.ram[UNDRAWN];
+            *undrawn = undrawn.wrapping_add(unseen.into());
+            let unheard = enable & RETRO_AV_ENABLE_AUDIO == 0;
+            if answered && game.told_silent != unheard {
+                game.muted = unheard;
+            }
+            game.told_silent = unheard;
+            game.silent = game.silent.wrapping_add(game.muted.into());
+        }
         let pixels = if unseen || game.dupe && buttons == 0 {
             std::ptr::null()
         } else {

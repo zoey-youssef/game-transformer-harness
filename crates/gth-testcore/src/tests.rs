@@ -82,6 +82,8 @@ unsafe extern "C" fn environment_cb(cmd: c_uint, data: *mut c_void) -> bool {
             let key = unsafe { CStr::from_ptr(variable.key) };
             variable.value = if key == STEP_KEY {
                 host.step.as_ptr()
+            } else if key == SKIPS_KEY {
+                c"off".as_ptr()
             } else if key == LAG_KEY {
                 host.lag.as_ptr()
             } else if key == DUPE_KEY {
