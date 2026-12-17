@@ -384,6 +384,12 @@ To find the loops of another 68000 game:
    what the skip would have left, logs the first differences and counts them in `wait loop
    mismatches`. It must stay 0 while `wait loop skips` grows. Then compare the same recordings
    with the control at 1 and 0, every frame's picture, RAM and savestate.
+6. Add the game to the test below, with its count.
+
+`tests/test_psikyo.py` does step 5 in short on Gunbird with the user's ROM: 4,000 frames of scripted
+play with the control at 1, 0 and 2, the same picture, RAM and savestates each time, no mismatch, and
+the exact count of skips, so a bump after which a loop is no longer recognised fails too. It skips
+on a build without the skip.
 
 Gunbird's two loops passed over all 34 of its recordings: 2,672,490 skips in 246,141 frames, no
 mismatch. The checking mode does find wrong entries: it reported a counter left out, a wrong counter

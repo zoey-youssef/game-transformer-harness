@@ -31,6 +31,9 @@ loses every ship, on a continue, through the attract demo (never play) and throu
 game to the ending, with every step's `[reward]`; their searches still narrow to the config's
 addresses.
 
+Our fork's skip of Gunbird's wait loops (docs/cores.md, "Wait loops") is checked against the same
+play with every pass run.
+
 Skips without the ROM or the pinned core, as on CI (docs/testing.md); an FBNeo build without
 the fork's commits isn't the pinned one, so it skips too."""
 
@@ -1109,3 +1112,54 @@ def test_gunbird_s_later_resets_skip_the_script(rom, core):
                 env.step(0)
     finally:
         env.close()
+
+
+# How often the fork skips passes of Gunbird's two wait loops over WAIT_LOOP_FRAMES of the test's
+# input after the reset. The emulation is deterministic, so this is exact: one loop that is no
+# longer recognised changes it, where "more than 0" would pass on the other loop alone. A bump that
+# changes it needs the check in docs/cores.md, "Wait loops", step 5.
+WAIT_LOOP_FRAMES = 4000
+WAIT_LOOP_SKIPS = 43_749
+
+
+def _play_with_wait_loops(rom, core, mode: int) -> tuple[list[bytes], dict[str, int]]:
+    """Every frame's picture, RAM and (each tenth) savestate of scripted play with the core's
+    control ``wait loops`` at ``mode``, and its counters for that play."""
+    names = ("wait loop skips", "wait loop mismatches")
+    env, _, _ = _gunbird_env(rom, core, credits=1)
+    try:
+        if env.control("wait loops") is None:
+            pytest.skip("this FBNeo build doesn't skip wait loops")
+        assert env.control("wait loops known") == 2
+        env.set_control("wait loops", mode)
+        env.reset(seed=0)
+        before = [env.control(name) for name in names]
+        masks = env.config.joypad_table()
+        rng = random.Random(0)
+        seen = []
+        for frame in range(WAIT_LOOP_FRAMES):
+            if frame % 4 == 0:
+                mask = rng.choice(masks)
+            env._core.run_inputs([(mask, 1)])
+            digest = hashlib.sha256(env._core.native_frame().tobytes() + env._core.memory(2))
+            if frame % 10 == 0:
+                digest.update(env._core.serialize())
+            seen.append(digest.digest())
+        counts = {n: env.control(n) - b for n, b in zip(names, before, strict=True)}
+        return seen, counts
+    finally:
+        env.close()
+
+
+def test_skipping_gunbird_s_wait_loops_changes_nothing(rom, core):
+    """With the loops skipped (1), run in full (0), and run in full while the core compares each
+    pass it would have skipped with what the skip would have left (2)."""
+    skipped, counts = _play_with_wait_loops(rom, core, 1)
+    full, full_counts = _play_with_wait_loops(rom, core, 0)
+    checked, checked_counts = _play_with_wait_loops(rom, core, 2)
+    assert full_counts == {"wait loop skips": 0, "wait loop mismatches": 0}
+    assert checked_counts == {"wait loop skips": WAIT_LOOP_SKIPS, "wait loop mismatches": 0}
+    assert counts == checked_counts
+    for frames in (skipped, checked):
+        first = next((i for i, (a, b) in enumerate(zip(frames, full, strict=True)) if a != b), None)
+        assert first is None, f"frame {first} differs from the full run's"
