@@ -61,6 +61,8 @@ by frame, then by the search scripts.
 | `lives` | 0x328 | `le`, 1 byte | `searches/lives.toml`: no input after the start, against the HUD (3, 2, 1, 0) |
 | `x` | 0x2d8 | `sle`, 2 bytes (a 68k word) | `searches/x.toml`: moves along x and across, over every view; `tests/test_psikyo.py` checks a 1-frame press moves it by 2 |
 | `y` | 0x2dc | `sle`, 2 bytes | `searches/y.toml`, the same along y; a death trace (it drops to -16 when the ship is hit, before `lives` falls, and climbs back to 64 as the next flies in) |
+| `power` | 0x32e | `le`, 1 byte | `searches/power.toml`, which narrows to this byte: a P picked up, then the ship lost; written through a savestate, the shot changes |
+| `bombs` | 0x32c | `le`, 1 byte | `searches/bombs.toml`, the same: two bombs dropped, then the ship lost; written through a savestate, the HUD's bomb icons change |
 | `stage` | 0x26c | `le`, 1 byte | RAM dumps of a 172000-frame session with the ship kept alive, through both loops' 14 bosses to the ending, against the screen; rerun by `tests/test_psikyo.py` (below) |
 | `playing` | 0x274, `equals = 1` | `le`, 1 byte (the game's mode) | the same dumps, and a GAME OVER's: the mode against the screen |
 | `game_over` | 0x328, `equals = 0` | the `lives` byte | as `lives` |
@@ -83,6 +85,21 @@ What the values mean:
   0x33c/0x33e are copies offset by a few pixels, and 0xf4e8, 0xf4f0 and 0xf4f2 follow too:
   the searches keep them all; the object's own word is the one that drops to -16 when the
   ship is hit.
+- `power` is the shot's level, 0 to 3: 0 for a new ship, one more for each P picked up. Written
+  through a savestate, Marion's shot at levels 0 to 3 is 1, 2, 3 and 4 shots wide, the last
+  two with stars that fly at enemies. Level 3 doesn't last: the
+  word at 0x31c counts down from 900, one a frame while the ship is firing (not while it
+  isn't), and at 0 the level goes back to 2. A P picked up at level 3 scores 2000 and raises
+  the count again. Below level 3 the count means nothing (a lost ship leaves it as it was).
+- `bombs` is the stock: 2 for a new ship (whatever the last one had left), one less as a bomb
+  goes off, one more for each B picked up.
+- Both can also fall by one with no ship lost and no bomb dropped: the ship loses a level and a
+  P appears where it is, or at level 0 a bomb, and a B appears. So a fall of `bombs` isn't
+  always a bomb used. An enemy's body was at the ship in the 6 cases looked at on screen (of 10
+  in the recordings below), so touching one is the likely cause; it wasn't tested by itself.
+- A lost ship's `power` and `bombs` stay until the next one flies in, 60 game frames after the
+  hit, and the last ship's through the continue screen and after it (where they may change with no
+  meaning), until a continue sets them to 0 and 2. Read them only while `lives` isn't 0.
 - `stage` counts the stages cleared: 0 in the first, +1 as each next stage starts, when play
   resumes after the boss's explosion and (in loop 1) the stage-clear scenes, a few hundred
   frames after the kill; no byte goes up at the kill itself. Gunbird has 7 stages a loop and
@@ -113,6 +130,63 @@ What the values mean:
   gets there: `lives == 0` ends it (or a continue refills `lives`) first. No sticky byte marks
   the clear: the candidates seen at the last kill (0x26e, a boss-death flag) also blink at
   each stage's start and boss.
+
+## Items
+
+The items on screen are a table in the work RAM, for evaluation readouts only, as all RAM here.
+`[ram]` holds single values, so it isn't in `game.toml`: read it from the core's work RAM. 32
+slots of 0x2c bytes, from 0x37ec to 0x3d6c, with these 16-bit words (host-endian, so `le`):
+
+| Offset in the slot | Holds |
+|---|---|
+| +0x00, +0x02 | x: a signed word of pixels, then the fraction |
+| +0x04, +0x06 | y, the same: pixels from the bottom, as the ship's `y` |
+| +0x08, +0x0c | the speed along x and along y, a frame: signed longs, high word first, 16 bits of fraction |
+| +0x20, +0x22 | a long, high word first: the address of the item's pictures, which says its kind |
+| +0x24 | 0xffff when the slot is free (its other words then keep the last item's values) |
+
+| Kind | Item | Picked up |
+|---|---|---|
+| 0x3551c | P | `power` +1, or 2000 points at level 3 |
+| 0x35534 | B | `bombs` +1 |
+| 0x3554c | coin lying on the ground, which scrolls with it | 200 points |
+| 0x35564 | coin in the air, in groups | 200 points |
+
+A slot can be filled again on the very frame its item goes, and then never reads 0xffff between
+the two: to follow an item, end it also when the slot's kind changes or its position jumps (an
+item moves a few pixels a frame).
+
+A P or a B drifts about the screen for a while (30 seconds at most in the recordings below), then
+leaves it. Ps come from some enemies, from a ship that loses a level ("RAM variables" above), and
+from every lost ship:
+
+- **A ship lost with others left** leaves a P near where it was hit 11 frames after the hit, at
+  any level, and from level 3 a second at 21. `lives` falls 60 frames after the hit.
+- **The last ship** leaves one at 11 and one at 21 frames at any level, and sometimes more. Its
+  `lives` falls on the hit itself, so they appear after GAME OVER and can still be there after a
+  continue.
+
+These are the game's own frames, which the word at 0x212 counts: the emulator can run a few more
+when the game slows down.
+
+The byte at 0x326 is the ship's state: 17 while it plays, and 1 from a hit. But it is also 1 in
+the game's scenes, where no ship is lost: before a boss, and from a stage's clear until the next
+stage starts. So a hit is a change from 17 to 1 with `lives` falling 60 game frames later, or a
+change to 69, the last ship's.
+
+At a stage's clear, the ship can still pick items up for as long as `playing` is 1, with the usual
+effect. Whatever is left is wiped as the next stage starts, so an item that was there before
+`playing` went to 0 and isn't after it wasn't picked up. Read the table only while `playing` is 1:
+before a game it holds other things.
+
+Found in one recorded game, by looking for words that move smoothly and are near the ship when
+`power` goes up, and checked against the screen with a box drawn at each item.
+`tests/test_psikyo.py` checks these rules frame by frame, over a scripted session of about 40,000
+frames: each change of `power` and `bombs` has one of the causes above on the same frame, each item
+that goes is picked up with its effect, leaves at the screen's edge or is wiped as a stage starts,
+and each lost ship leaves its Ps.
+The same rules held in 33 other recordings, which aren't in the repo, so that check can't be
+rerun from it (333,000 frames in play, all five characters, 913 items picked up, 76 that left).
 
 ## Episode
 
@@ -178,4 +252,4 @@ deaths and GAME OVER at 1631, 2417 and 4485 and `playing` first at 800, and
 `test_ram_score_rises_and_lives_fall_and_the_episode_ends_at_game_over` pins credit 1's
 deaths with `game_over` going 1 only at GAME OVER.
 
-Not mapped: bombs and the shot's power level (no reward needs them yet), and credits.
+Not mapped: credits.

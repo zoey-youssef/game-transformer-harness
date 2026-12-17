@@ -29,7 +29,8 @@ Gunbird's against its lists' boxes at both read timings (conftest.py's `SpriteCo
 Their RAM variables (games/<id>/README.md) are checked on a scripted session that scores and
 loses every ship, on a continue, through the attract demo (never play) and through a whole
 game to the ending, with every step's `[reward]`; their searches still narrow to the config's
-addresses.
+addresses. Gunbird's item table, which `[ram]` can't hold, leads the ship to a power-up, and over
+a scripted session the items, the power and the bombs explain each other.
 
 Our fork's skip of Gunbird's wait loops (docs/cores.md, "Wait loops") is checked against the same
 play with every pass run.
@@ -37,6 +38,7 @@ play with every pass run.
 Skips without the ROM or the pinned core, as on CI (docs/testing.md); an FBNeo build without
 the fork's commits isn't the pinned one, so it skips too."""
 
+import collections
 import hashlib
 import itertools
 import random
@@ -548,6 +550,8 @@ RAM_PINS = {
 START_XY = {"x": 64, "y": 64}
 # Their RAM at the reset's end, the mode flags included (game.toml).
 START_RAM = {"score": 0, "lives": 3, "stage": 0, "playing": 1, "game_over": 0, "cleared": 0}
+# The variables only one of them maps, there too.
+EXTRA_START_RAM = {"gunbird": {"power": 0, "bombs": 2}, "s1945": {}}
 
 
 def _env(game_id, core_path, frameskip):
@@ -580,7 +584,7 @@ def test_the_reset_starts_a_game_with_the_ship_under_control(game_id, rom, core)
     env = _env(game_id, core(game_id), frameskip=1)
     try:
         _, info = env.reset()
-        assert info["ram"] == {**START_RAM, **START_XY}
+        assert info["ram"] == {**START_RAM, **START_XY, **EXTRA_START_RAM[game_id]}
         _, reward, terminated, truncated, info = env.step(RIGHT)
         for _ in range(20):  # the ship answers a few frames late
             assert (reward, terminated, truncated) == (0.0, False, False)
@@ -611,7 +615,7 @@ def test_ram_score_rises_and_lives_fall_and_the_episode_ends_at_game_over(game_i
     pins = RAM_PINS[game_id]
     try:
         _, info = env.reset()
-        assert info["ram"] == {**START_RAM, **START_XY}
+        assert info["ram"] == {**START_RAM, **START_XY, **EXTRA_START_RAM[game_id]}
         search = _native.RamSearch(env._core, "system_ram", _native.ram_search_views())
 
         scores, deaths, total = {}, [], 0.0
@@ -736,6 +740,225 @@ def test_position_search_scripts_keep_the_configs_word(game_id, axis, rom, core)
     assert (variable["offset"], "le2") in words, sorted(words)
     # At the pin: 5 (Gunbird) or 6 (Strikers 1945) aligned words, the ship's and its copies.
     assert len({offset for offset, view in words if view == "le2" and offset % 2 == 0}) <= 6, words
+
+
+@pytest.mark.parametrize("name", ["power", "bombs"])
+def test_gunbird_s_power_and_bomb_searches_find_the_configs_address(name, rom, core):
+    """games/gunbird/searches/{power,bombs}.toml narrow to the config's byte alone."""
+    rom("gunbird")
+    found = _search("gunbird", core("gunbird"), f"{name}.toml")
+    variable = tomllib.loads((GAMES_DIR / "gunbird" / "game.toml").read_text())["ram"][name]
+    assert [(c["memory"], c["offset"], c["size"], c["encoding"]) for c in found] == [
+        (variable["memory"], variable["offset"], variable["size"], variable["encoding"])
+    ]
+
+
+# Gunbird's table of items (games/gunbird/README.md, "Items"), in 16-bit words.
+ITEMS, ITEM_WORDS, ITEM_SLOTS = 0x37EC // 2, 0x2C // 2, 32
+ITEM_P, ITEM_B = 0x3551C, 0x35534
+ITEM_COINS = (0x3554C, 0x35564)
+
+
+def _gunbird_items(env):
+    """{slot: (kind, x, y)} of the items on screen."""
+    ram = np.frombuffer(env._core.memory(2), dtype="<i2")
+    table = ram[ITEMS : ITEMS + ITEM_SLOTS * ITEM_WORDS].reshape(ITEM_SLOTS, ITEM_WORDS)
+    return {
+        slot: (int(w[16]) << 16 | int(w[17]) & 0xFFFF, int(w[0]), int(w[2]))
+        for slot, w in enumerate(table)
+        if w[18] != -1
+    }
+
+
+def _moved_on(item, now):
+    """Whether a slot that held ``item`` a frame ago holds another now (``now``, None if free): a
+    slot is often free for a frame or more, but an item can take it on the very frame it empties.
+    An item moves a few pixels a frame at most, the scroll included."""
+    return now is None or now[0] != item[0] or max(abs(now[1] - item[1]), abs(now[2] - item[2])) > 6
+
+
+def _at_ship(item, ram, reach=30):
+    return abs(item[1] - ram["x"]) <= reach and abs(item[2] - ram["y"]) <= reach
+
+
+GUNBIRD_SHIP_STATE, GUNBIRD_LEVEL_3_COUNT, GUNBIRD_CLOCK = 0x326, 0x31C, 0x212
+GUNBIRD_PLAYS, GUNBIRD_HIT, GUNBIRD_LAST_HIT = 17, 1, 69
+GUNBIRD_ITEM_FRAMES = 40_000
+GUNBIRD_ITEM_SEED = 35
+# What the session holds at the pin, so that each rule is put to the test.
+GUNBIRD_ITEM_PINS = {
+    **{"P": 103, "B": 5, "coin": 9},  # picked up
+    **{"picked up in a scene": 2, "refilled": 2},  # while the ship is in a scene; slot reused
+    **{"left": 8, "wiped": 2},  # gone at the screen's edge, or as a stage starts
+    **{"lost": 68, "lost at level 3": 6, "level 3 ran out": 3, "bomb": 28},
+    **{"touched at a level": 11, "touched at level 0": 4},  # a P or a B appears at the ship
+}
+
+
+def test_gunbird_s_power_bombs_and_items_explain_each_other(rom, core):
+    """games/gunbird/README.md, "RAM variables" and "Items", over a scripted session
+    (`_gunbird_item_session`), with a seed whose session holds every case the README names. The
+    rules hold for other seeds too: 0 to 39 were run at the pin."""
+    rom("gunbird")
+    env = _env("gunbird", core("gunbird"), frameskip=1)
+    try:
+        assert _gunbird_item_session(env, GUNBIRD_ITEM_SEED) == GUNBIRD_ITEM_PINS
+    finally:
+        env.close()
+
+
+def _gunbird_word(work, offset):
+    return int.from_bytes(work[offset : offset + 2], "little")
+
+
+def _past_the_edge(item):
+    return not (-8 < item[1] < 232 and -8 < item[2] < 328)
+
+
+def _took_effect(item, before, ram):
+    """Whether the frame's change of RAM holds what picking up ``item`` does."""
+    points = ram["score"] - before["score"]
+    if item[0] == ITEM_P:
+        return ram["power"] > before["power"] or (before["power"] == 3 and points >= 2000)
+    return ram["bombs"] > before["bombs"] if item[0] == ITEM_B else points >= 200
+
+
+def _gunbird_item_session(env, seed):
+    """Plays Gunbird frame by frame from the reset, with seeded moves (half the time towards an
+    item) and bombs, and checks on each frame in play that every change of `power` and `bombs` has
+    its cause and every item that goes has its effect or leaves at the screen's edge; what is left
+    at a stage's clear is wiped as the next stage starts. A ship lost leaves a P 11 frames after the
+    hit, and from level 3 a second at 21; the last leaves one at each, whatever its level. These
+    are the game's own frames, fewer than the emulator's when the game slows down. The lives
+    byte is put back to 3 through a savestate until the last ships. Returns how often each
+    case came."""
+    rng = random.Random(seed)
+    up, down, left, right, shot, bomb = (1 << b for b in (4, 5, 6, 7, 0, 8))
+    seen = collections.Counter()
+    born_at, hit, losses, last_hit = [], None, [], None
+    env.reset()
+    ram, _ = env._core.read_ram(env._config)
+    work = env._core.memory(2)
+    items = _gunbird_items(env)
+    goal = move = 0
+    for frame in itertools.count(1):
+        if frame % 20 == 1:
+            goal, move = rng.random() < 0.5, rng.choice([0, up, down, left, right])
+        buttons = move
+        near = [i for i in items.values() if i[0] in (ITEM_P, ITEM_B)] or list(items.values())
+        if goal and near:
+            _, x, y = min(near, key=lambda i: abs(i[1] - ram["x"]) + abs(i[2] - ram["y"]))
+            buttons = right if x > ram["x"] + 4 else left if x < ram["x"] - 4 else 0
+            buttons |= up if y > ram["y"] + 4 else down if y < ram["y"] - 4 else 0
+        buttons |= shot if frame % 6 < 3 else 0
+        buttons |= bomb if frame % 900 < 4 else 0
+        before, before_items, before_work = ram, items, work
+        env._core.run_inputs([(buttons, 1)])
+        ram, _ = env._core.read_ram(env._config)
+        items, work = _gunbird_items(env), env._core.memory(2)
+        state, was = work[GUNBIRD_SHIP_STATE], before_work[GUNBIRD_SHIP_STATE]
+        now = _gunbird_word(work, GUNBIRD_CLOCK)
+        gone = [i for slot, i in before_items.items() if _moved_on(i, items.get(slot))]
+        born = [
+            i
+            for slot, i in items.items()
+            if slot not in before_items or _moved_on(before_items[slot], i)
+        ]
+        born_at += [now] * sum(i[0] == ITEM_P for i in born)
+        assert {i[0] for i in born} <= {ITEM_P, ITEM_B, *ITEM_COINS}, (frame, born)
+        if last_hit is not None:
+            if now == last_hit + 25:
+                break
+            continue
+        if was == GUNBIRD_PLAYS and state in (GUNBIRD_HIT, GUNBIRD_LAST_HIT):
+            if state == GUNBIRD_LAST_HIT:
+                assert (before["lives"], ram["lives"]) == (1, 0), (frame, ram)
+                last_hit = now
+                continue
+            # Or a scene, before a boss or from a stage's clear on: then no loss follows.
+            hit = (now, ram["power"])
+        if ram["playing"] and not before["playing"]:  # the next stage starts
+            assert all(_moved_on(i, items.get(slot)) for slot, i in before_items.items()), frame
+            seen["wiped"] += len(before_items)
+        if ram["playing"] and before["playing"]:
+            # An item can leave beside a ship at the screen's edge: there its effect tells.
+            left_screen = [
+                i
+                for i in gone
+                if _past_the_edge(i) and not (_at_ship(i, before) and _took_effect(i, before, ram))
+            ]
+            picked = [i for i in gone if i not in left_screen]
+            assert all(_at_ship(i, before) for i in picked), (frame, picked, before)
+            seen["left"] += len(left_screen)
+            seen["picked up in a scene"] += len(picked) if was == GUNBIRD_HIT else 0
+            seen["refilled"] += sum(slot in items for slot, i in before_items.items() if i in gone)
+            ps = sum(i[0] == ITEM_P for i in picked)
+            bs = sum(i[0] == ITEM_B for i in picked)
+            coins = len(picked) - ps - bs
+            seen.update(P=ps, B=bs, coin=coins)
+            raised = min(3, before["power"] + ps) - before["power"]
+            assert ram["score"] - before["score"] >= 2000 * (ps - raised) + 200 * coins
+            if ram["lives"] < before["lives"]:  # 60 frames after the hit
+                assert now == hit[0] + 60 and not picked, (frame, hit)
+                losses.append(hit)
+                assert (ram["power"], ram["bombs"]) == (0, 2), (frame, ram)
+                seen["lost"] += 1
+            else:
+                power = ram["power"] - before["power"] - raised
+                bombs = ram["bombs"] - before["bombs"] - bs
+                count = _gunbird_word(before_work, GUNBIRD_LEVEL_3_COUNT)
+                if power:
+                    touched = any(i[0] == ITEM_P and _at_ship(i, ram) for i in born)
+                    ran_out = before["power"] == 3 and count <= 1
+                    assert power == -1 and touched != ran_out, (frame, before, ram, born)
+                    seen["touched at a level" if touched else "level 3 ran out"] += 1
+                if bombs:
+                    dropped = any(i[0] == ITEM_B and _at_ship(i, ram) for i in born)
+                    assert bombs == -1 and (dropped or buttons & bomb), (frame, before, ram)
+                    assert not dropped or before["power"] == 0, (frame, before)
+                    seen["touched at level 0" if dropped else "bomb"] += 1
+        if frame < GUNBIRD_ITEM_FRAMES and ram["lives"] == 1:
+            poke_work_ram(env, 0x328, 3)
+            ram = {**ram, "lives": 3}
+        assert frame < GUNBIRD_ITEM_FRAMES + 20_000, "the last ship isn't lost"
+    for at, level in losses:
+        assert at + 11 in born_at and (level < 3 or at + 21 in born_at), (at, level)
+    assert {last_hit + 11, last_hit + 21} <= set(born_at), (last_hit, born_at[-4:])
+    seen["lost at level 3"] = sum(level == 3 for _, level in losses)
+    return dict(seen)
+
+
+def test_gunbird_s_item_table_leads_the_ship_to_a_power_up(rom, core):
+    """games/gunbird/README.md, "Items": bombs the first enemies from the reset, which leaves a P,
+    and steers for it by the table alone. The P's slot is free again on the frame `power` goes
+    up, with the ship at it."""
+    rom("gunbird")
+    env = _env("gunbird", core("gunbird"), frameskip=1)
+    up, down, left, right = (1 << b for b in (4, 5, 6, 7))  # RetroPad bits
+    try:
+        _, info = env.reset()
+        assert _gunbird_items(env) == {}
+        env._core.run_inputs([(1 << 8, 8)])  # the bomb (A)
+        ram, _ = env._core.read_ram(env._config)
+        assert (ram["bombs"], ram["power"]) == (info["ram"]["bombs"] - 1, 0)
+        for _ in range(400):
+            before = _gunbird_items(env)
+            powerups = [(x, y) for kind, x, y in before.values() if kind == ITEM_P]
+            buttons = 0
+            if powerups:
+                (x, y), *_ = powerups
+                buttons |= right if x > ram["x"] + 4 else left if x < ram["x"] - 4 else 0
+                buttons |= up if y > ram["y"] + 4 else down if y < ram["y"] - 4 else 0
+            env._core.run_inputs([(buttons, 1)])
+            ram, _ = env._core.read_ram(env._config)
+            if ram["power"]:
+                break
+            assert len(_gunbird_items(env)) >= len(before)
+        assert ram["power"] == 1 and len(powerups) == 1, (ram, before)
+        assert ITEM_P not in {kind for kind, _, _ in _gunbird_items(env).values()}
+        assert abs(x - ram["x"]) <= 24 and abs(y - ram["y"]) <= 28, (x, y, ram)
+    finally:
+        env.close()
 
 
 def _psikyo_env(game_id, rom, core, credits, record=None, **overrides):

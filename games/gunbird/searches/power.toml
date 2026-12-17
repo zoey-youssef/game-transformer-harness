@@ -1,0 +1,38 @@
+# The shot's power level: from the reset (level 0), bomb the first enemies, one of which drops a
+# P, fly into it (level 1), then sit still until the ship is lost (level 0 again).
+# gth ram-search gunbird data games/gunbird/searches/power.toml
+space = "system_ram"
+views = ["le1"]
+
+[[step]]                  # the reset's end
+expect = "equals"
+value = 0
+
+[[step]]
+press = ["a"]
+frames = 8
+
+[[step]]                  # the bomb goes off and the P drifts about
+frames = 80
+expect = "equals"
+value = 0
+
+[[step]]
+press = ["right", "up"]
+frames = 44
+
+[[step]]                  # into the P
+press = ["up"]
+frames = 40
+expect = "equals"
+value = 1
+
+[[step]]
+frames = 60
+expect = "equals"
+value = 1
+
+[[step]]
+frames = 400              # hit and lost: the next ship starts at level 0
+expect = "equals"
+value = 0

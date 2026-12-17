@@ -101,6 +101,23 @@ offset = 0x2dc
 size = 2
 encoding = "sle"
 
+# The ship's shot and bombs, for evaluation readouts ONLY, as x and y are: no reward reads them
+# (picking up a power-up is never paid for), and no observation ever includes them. The items on
+# screen are a table of 32 slots, which [ram] can't hold: games/gunbird/README.md, "Items".
+# Found by searches/power.toml and searches/bombs.toml.
+[ram.power]
+memory = "system_ram"
+offset = 0x32e
+size = 1                  # the shot's level: 0 for a new ship, +1 a P picked up, at most 3
+encoding = "le"           # (which lasts for a while, then goes back to 2); it can also fall
+                          # by one with no ship lost (README, "RAM variables")
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x32c
+size = 1                  # the bombs left: 2 for a new ship, +1 a B picked up; a fall isn't
+encoding = "le"           # always a bomb used (README, "RAM variables")
+
 [reset]
 # Coin and start a one-player game, take the default character on the select screen, and stop
 # where the ship first answers the d-pad (games/gunbird/README.md, "Reset"). Coin and start are

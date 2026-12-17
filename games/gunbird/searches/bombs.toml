@@ -1,0 +1,31 @@
+# The bomb stock: from the reset, which starts a game with 2 (the HUD's bottom left shows one icon
+# each), press the bomb twice, then sit still until the ship is lost: the next one has 2 again.
+# gth ram-search gunbird data games/gunbird/searches/bombs.toml
+space = "system_ram"
+views = ["le1"]
+
+[[step]]                  # the reset's end
+expect = "equals"
+value = 2
+
+[[step]]
+press = ["a"]
+frames = 8
+expect = "equals"
+value = 1
+
+[[step]]                  # the bomb goes off; a press during it does nothing
+frames = 150
+expect = "equals"
+value = 1
+
+[[step]]
+press = ["a"]
+frames = 8
+expect = "equals"
+value = 0
+
+[[step]]                  # hit and lost; the next ship is in play
+frames = 800
+expect = "equals"
+value = 2
