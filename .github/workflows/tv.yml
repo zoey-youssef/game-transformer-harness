@@ -2,8 +2,12 @@ name: TV player
 
 # crates/gth-tv (docs/tv.md) has a workspace and lock of its own, so its GPU libraries cost
 # ci.yml nothing. It runs when the player, a crate it uses or what its tests read changes.
+# A tag gth-tv-v<version> (the owner's only) releases the package that the same run built,
+# installed and started (docs/tv.md, "Installing").
 on:
   push:
+    branches: ['**']
+    tags: ['gth-tv-v*']
     paths:
       - ".github/workflows/tv.yml"
       - "crates/**"
@@ -14,7 +18,9 @@ on:
       - "Cargo.lock"
       - "Cargo.toml"
       - "rust-toolchain.toml"
+      - "cores.lock"
       - "scripts/check-tv-lock.py"
+      - "scripts/package-tv.py"
   workflow_dispatch:
 
 permissions:
@@ -22,7 +28,7 @@ permissions:
 
 concurrency:
   group: tv-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -77,3 +83,134 @@ jobs:
         timeout-minutes: 10
         env:
           GTH_TV_RUN_PROGRAM: 1
+
+  package:
+    name: package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates/gth-tv
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: The tag is the owner's and names the version
+        if: github.ref_type == 'tag'
+        env:
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          [ "$ACTOR" = "$OWNER" ] && [ "$GITHUB_REF_NAME" = "gth-tv-v$version" ] || {
+            echo "$GITHUB_REF_NAME by $ACTOR: expected gth-tv-v$version by $OWNER" >&2
+            exit 1
+          }
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/gth-tv -> ../../target/tv
+
+      - uses: astral-sh/setup-uv@v10.4.0  # no major tag after v7: bump by hand
+        with:
+          version: "0.13.10"  # as in ci.yml; bump both together
+
+      - name: Build and pack
+        run: |
+          cargo build --release --locked
+          uv run --no-project --python 3.12 python ../../scripts/package-tv.py \
+            ../../target/tv/release/gth-tv.exe ../../target/dist
+
+      # Windows PowerShell, which every Windows 11 has, not the runner's newer pwsh. Twice: the
+      # second time is an update, which must keep the settings.
+      - name: Install it and update it
+        shell: powershell
+        run: |
+          $package = (Get-Item ../../target/dist/gth-tv-*-windows.zip).FullName
+          $options = @{
+            Package = $package
+            Root = "$env:RUNNER_TEMP\tv"
+            Data = "$env:RUNNER_TEMP\tv data"
+          }
+          ./install.ps1 @options -Player 'CI' -License 'CC0-1.0'
+          $before = Get-Content -Raw "$env:RUNNER_TEMP\tv\gth-tv.toml"
+          ./install.ps1 @options
+          $after = Get-Content -Raw "$env:RUNNER_TEMP\tv\gth-tv.toml"
+          if ($before -ne $after) { throw 'the update changed the settings' }
+          Get-ChildItem "$env:RUNNER_TEMP\tv", "$env:RUNNER_TEMP\tv\cores"
+          if (-not (Test-Path ([Environment]::GetFolderPath('Desktop') + '\TV player.lnk'))) {
+            throw 'no icon on the desktop'
+          }
+
+      # A core that can't be moved, as one in use can't: the program has been swapped by then, and
+      # must be swapped back.
+      - name: An update that fails halfway leaves the old version
+        shell: powershell
+        run: |
+          $root = "$env:RUNNER_TEMP\tv"
+          $package = (Get-Item ../../target/dist/gth-tv-*-windows.zip).FullName
+          Set-Content "$root\app\old.txt" 'the old one'
+          $core = (Get-ChildItem "$root\cores" -File)[0].FullName
+          $open = [IO.File]::Open($core, 'Open', 'Read', 'Read')
+          $failed = $false
+          try {
+            ./install.ps1 -Package $package -Root $root -Data "$env:RUNNER_TEMP\tv data"
+          } catch {
+            $failed = $true
+            "As expected: $_"
+          } finally {
+            $open.Close()
+          }
+          if (-not $failed) { throw 'the update did not fail' }
+          if (-not (Test-Path "$root\app\old.txt") -or -not (Test-Path "$root\app\gth-tv.exe") -or
+              -not (Test-Path $core)) {
+            throw 'the old version is not back'
+          }
+
+      - name: Start what was installed
+        timeout-minutes: 5
+        run: |
+          home="$(cygpath "$RUNNER_TEMP")/tv"
+          # The first question, the list of games for a while, and the end.
+          printf '60\n2 b\n240\n' > "$RUNNER_TEMP/drive.txt"
+          "$home/app/gth-tv.exe" --setup "$(cygpath -w "$home/gth-tv.toml")" \
+            --window 640x360 --drive "$RUNNER_TEMP/drive.txt"
+          cat "$home/gth-tv.log"
+          grep -q 'turn_chosen = true' "$home/remembered.toml"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gth-tv
+          path: target/dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: release
+    if: github.ref_type == 'tag'
+    needs: [check, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: gth-tv
+          path: dist
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false \
+            --title "TV player ${GITHUB_REF_NAME#gth-tv-v}" \
+            --notes "The TV player for Windows. How to install it: docs/tv.md, \"Installing\"." \
+            dist/*.zip crates/gth-tv/install.ps1

@@ -20,6 +20,7 @@ use std::thread::JoinHandle;
 use gth_config::RetroButton;
 use gth_play::input::clean_opposites;
 use gth_tv::app::App;
+use gth_tv::cores;
 use gth_tv::drive::Drive;
 use gth_tv::setup::Setup;
 use winit::application::ApplicationHandler;
@@ -38,6 +39,10 @@ gth-tv [--setup PATH] [--window WIDTHxHEIGHT] [--drive PATH]
   --setup   the player's settings (default: gth-tv.toml beside the program)
   --window  a window of this size instead of the full screen
   --drive   buttons from a file instead of a controller; ends with the file
+
+gth-tv --cores LOCK TARGET
+  lists the core builds cores.lock pins for a target: file, download and SHA-256, for the
+  installer
 ";
 
 static LOG: OnceLock<Mutex<File>> = OnceLock::new();
@@ -97,7 +102,14 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let args = Args::parse(std::env::args().skip(1))?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [flag, lock, target] = &args[..]
+        && flag == "--cores"
+    {
+        print!("{}", cores::downloads(Path::new(lock), target)?);
+        return Ok(());
+    }
+    let args = Args::parse(args.into_iter())?;
     let setup = match args.setup {
         Some(path) => path,
         None => (std::env::current_exe().map_err(|error| error.to_string())?)

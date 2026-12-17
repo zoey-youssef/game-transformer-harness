@@ -5,6 +5,7 @@
 
 pub mod app;
 pub mod controls;
+pub mod cores;
 pub mod drive;
 pub mod games;
 pub mod gpu;

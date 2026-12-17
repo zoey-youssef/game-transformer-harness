@@ -65,6 +65,34 @@ at first, 10 ms more after each gap, 100 at most (`lag::Cushion`). A device that
 TV's does when it's switched off, is opened again within 2 seconds, on another thread, so that no
 frame waits for it.
 
+## Installing
+
+On the PC, in the player's own account, in PowerShell:
+
+```powershell
+$url = 'https://github.com/zoey-youssef/game-transformer-harness/releases/download/gth-tv-v0.1.0/install.ps1'
+& ([scriptblock]::Create((Invoke-RestMethod $url)))
+```
+
+`crates/gth-tv/install.ps1` fetches the newest release and the pinned cores, checks every
+SHA-256, puts both in place together or not at all, asks for the player's name and the recordings'
+licence, and puts an icon on the desktop. Running it again updates; settings, recordings and ROMs
+stay. Its options are described in the script; `-ShareWith ACCOUNT` lets
+another account of the PC read and write the data.
+
+- **`%LOCALAPPDATA%\gth-tv`** has what runs: `app\` (replaced by each update), `cores\`,
+  `gth-tv.toml`, `remembered.toml` and the log. Only the player's account can write there.
+- **`D:\gth-tv`** (`-Data`) has `recordings\`, `roms\`, `system\` (BIOS files) and
+  `practice\`. ROMs are the player's own: nothing here contains, downloads or copies one.
+
+`scripts/package-tv.py` makes the release's zip: the program, the game configs, `cores.lock`, the
+list of core builds (`gth-tv --cores`) and the licences of everything in the program. The cores
+themselves come from their own releases (docs/cores.md). CI packs it on every push, installs it,
+updates it and starts it. **To release**, bump `version` in `crates/gth-tv/Cargo.toml` and push
+the tag `gth-tv-v<version>` on main: the same run then publishes it.
+
+The program isn't signed, so Windows' Smart App Control, where it's on, would block it.
+
 ## Controllers
 
 - **Raw inputs.** A controller's buttons are kept by the system's own numbers (`pad::Input`:
@@ -164,7 +192,8 @@ withdrawn (unsound when used in a way ab_glyph's users can't), and 0.2.33 was da
 ### Files
 
 - `gth-tv.toml` (`setup::Setup`): where games, ROMs, cores and recordings are, the player's name
-  and the recordings' licence. Every field is required; relative paths are from the file.
+  and the recordings' licence. Every field is required; relative paths are from the file. The
+  installer writes it once.
 - `remembered.toml` beside it (`setup::Remembered`): what was chosen on the screen. The program
   writes it; a broken one is as good as none.
 
