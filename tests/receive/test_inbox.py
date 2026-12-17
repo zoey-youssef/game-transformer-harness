@@ -9,15 +9,16 @@ import os
 import shutil
 import struct
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from gtharness import receive
+from gtharness import cores, receive
 from gtharness.receive import Refused, Status, StatusReport
 from gtharness.receive import inbox as inbox_module
-from gtharness.receive.inbox import KEEP_FREE_BYTES
+from gtharness.receive.inbox import KEEP_FREE_BYTES, LATER_SECONDS
 from receive_support import (
     _ABC_SHA256,
     FRAMESKIP,
@@ -215,10 +216,9 @@ def test_another_core_version_is_named(setup: Setup):
     receiver = setup.receiver(pinned_lock("gth_testcore", sha256(core), "0.2.0"))
     key, _ = upload(receiver, recording)
     assert receiver.verify(key).reason == (
-        "recorded with gth_testcore '0.1.0', and cores.lock pins '0.2.0'"
+        "recorded with gth_testcore '0.1.0', which no cores.lock here or published pins for "
+        + cores.TARGET
     )
-    receiver = setup.receiver(pinned_lock("fbneo", "0" * 64))
-    assert receiver.verify(key).reason == "cores.lock pins no core 'gth_testcore'"
 
 
 def test_an_updated_checkout_game_toml_counts_at_the_next_check(setup: Setup):
@@ -350,6 +350,24 @@ def test_verified_is_only_said_of_the_files_that_were_sent(setup: Setup):
     assert receiver.status(key) == StatusReport(Status.VERIFIED)
     shutil.rmtree(filed)
     assert receiver.status(key).status is Status.UNVERIFIABLE
+
+
+def test_a_check_that_fails_here_is_tried_again(setup: Setup, monkeypatch: pytest.MonkeyPatch):
+    receiver = setup.receiver()
+    key, _ = upload(receiver, setup.recordings[0].path)
+    with monkeypatch.context() as patched:
+        patched.setattr(inbox_module, "_write_durably", full_disk)
+        with pytest.raises(OSError):
+            receiver.verify(key)
+    assert receiver.status(key) == StatusReport(Status.STORED)
+    assert receiver.recheck() == []
+    now = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: now + LATER_SECONDS + 1)
+    assert receiver.recheck() == [key]
+    assert receiver.verify(key) == StatusReport(Status.VERIFIED)
+    assert receiver.recheck() == []
+    assert refused(lambda: receiver.verify("0" * 64)) == (404, "not-found")
+    assert receiver.recheck() == [], "a key nobody sent isn't kept"
 
 
 def test_one_recording_that_cant_be_moved_doesnt_stop_the_start(

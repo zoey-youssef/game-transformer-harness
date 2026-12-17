@@ -695,11 +695,10 @@ naming the cores that wait, while a tagged release fails, so none ever ships wit
 build before the merge makes that window as short as two dispatches; publishing still comes
 after the merge, as only main publishes.
 
-**Before the Mac's checkout moves to the new pin, upload what the phone holds and let it verify.**
-`gth receive` replays each upload on the core its own checkout pins, so a recording made on the
-old build ends `unverifiable` there, however often it is tried. An app that still has the old core
-keeps making such recordings until it is updated. Nothing is lost: docs/upload.md ("Running the receiver")
-says how to verify the ones left over.
+**Recordings from an app that still has the old core need nothing.** `gth receive` finds the old
+pin in `main`'s history and fetches its build from its release (docs/upload.md, "Checking"), so a
+bump's order doesn't matter to it. Never delete a core release, and never rewrite `cores.lock`'s
+history on `main`: recordings need both.
 
 Unless a check of that bump says otherwise (Forks, above), a bump invalidates every savestate made
 with the old build, and it always invalidates every recording: a core's savestate format and its

@@ -26,6 +26,9 @@ LOCK = Path(__file__).resolve().parents[2] / "cores.lock"
 RELEASES = "https://github.com/zoey-youssef/game-transformer-harness/releases/download"
 """Where the cores workflow publishes each lock's builds, under the lock's release tag."""
 
+MAX_BUILD_BYTES = 250_000_000
+"""The most that is downloaded as one build; the largest, FBNeo's for Linux, is 94 MB."""
+
 TARGET = _native.build_info()["target"]
 """This platform's target triple, the key of its builds in ``cores.lock``."""
 
@@ -98,16 +101,8 @@ def fetch(
             if lock.pins(name, target, path):
                 report(f"{name}: {path} has the pinned hash")
             else:
-                asset = _native.asset_name(name, target)
-                partial = path.with_name(path.name + ".part")
-                origin = source or f"{RELEASES}/{lock.release_tag_for(target, name)}"
-                try:
-                    _copy(origin, asset, partial)
-                    lock.check_artifact(name, target, partial)
-                    os.replace(partial, path)
-                finally:
-                    partial.unlink(missing_ok=True)
-                report(f"{name}: fetched {asset} into {path}")
+                fetch_build(lock, name, target, path, source)
+                report(f"{name}: fetched {_native.asset_name(name, target)} into {path}")
             if native:
                 version = _probe(lock, name, path, data_dir / "system")
                 report(f"{name}: loads and reports {version!r}")
@@ -115,6 +110,21 @@ def fetch(
             report(f"{name}: FAILED: {error}")
             failed.append(name)
     return failed
+
+
+def fetch_build(
+    lock: _native.CoresLock, name: str, target: str, path: Path, source: str | None
+) -> None:
+    """Puts ``target``'s build of core ``name`` at ``path``, whole and with the hash ``lock`` pins,
+    or raises and leaves ``path`` as it was. ``source`` as for :func:`fetch`."""
+    partial = path.with_name(path.name + ".part")
+    origin = source or f"{RELEASES}/{lock.release_tag_for(target, name)}"
+    try:
+        _copy(origin, _native.asset_name(name, target), partial)
+        lock.check_artifact(name, target, partial)
+        os.replace(partial, path)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def check(lock: _native.CoresLock, cores_dir: Path, report: Report) -> list[str]:
@@ -212,4 +222,9 @@ def _copy(source: str, asset: str, dest: Path) -> None:
         return
     url = f"{source.rstrip('/')}/{asset}"
     with urllib.request.urlopen(url, timeout=60) as response, dest.open("wb") as file:
-        shutil.copyfileobj(response, file)
+        left = MAX_BUILD_BYTES
+        while data := response.read(1 << 20):
+            left -= len(data)
+            if left < 0:
+                raise ConfigError(f"{url} is over {MAX_BUILD_BYTES} bytes: not a core build")
+            file.write(data)

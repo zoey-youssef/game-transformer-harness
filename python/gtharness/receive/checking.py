@@ -10,6 +10,7 @@ core's memory, bounds-checked."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import tomllib
@@ -24,6 +25,7 @@ from gtharness._isolated import run as run_isolated
 from gtharness.env import find_content
 from gtharness.errors import HarnessError
 from gtharness.receive.protocol import MAX_FRAMES, Refused, Status, check_dir_name
+from gtharness.receive.published import Builds, Published, Unreachable
 from gtharness.receive.replay import _replay_child, replay_timeout
 from gtharness.record import check_recording
 
@@ -45,6 +47,8 @@ class Recorded:
     frames: int
     library_version: str
     """What the core it was made with calls itself."""
+    core_commit: str | None
+    """The source it was built from, if it was a pinned build."""
     has_content: bool
 
     @classmethod
@@ -66,12 +70,21 @@ class Recorded:
         version = core.get("library_version") if isinstance(core, dict) else None
         if not isinstance(version, str):
             raise Unchecked("meta.toml doesn't say which core made it")
+        lock = core.get("lock")
+        commit = lock.get("commit") if isinstance(lock, dict) else None
         for name in _names(meta):
             try:
                 check_dir_name(name if isinstance(name, str) else "")
             except Refused as error:
                 raise Unchecked(f"its [branch] parent or a [[rewind]] clip: {error}") from None
-        return cls(game_id, "practice" in meta, frames, version, "content" in meta)
+        return cls(
+            game_id,
+            practice="practice" in meta,
+            frames=frames,
+            library_version=version,
+            core_commit=commit if isinstance(commit, str) else None,
+            has_content="content" in meta,
+        )
 
 
 def _names(meta: dict[str, Any]) -> Iterator[object]:
@@ -96,24 +109,35 @@ class Checked:
     game_config_identical: bool | None
     """Whether its ``game.toml`` is byte for byte the canonical form of the one it was checked
     with (what a recorder writes); None if none fits."""
+    later: bool
+    """Whether only the network was missing."""
 
 
 class Checker:
-    """What recordings are checked with: the checkout's ``games_dir`` and ``lock``, and the
-    cores, BIOS and ROMs of this machine."""
+    """What recordings are checked with: the checkout's ``games_dir`` and ``lock``, what the repo
+    has ``published`` if neither fits (None: only the checkout counts), and the cores, BIOS
+    and ROMs of this machine. :meth:`check` and :meth:`surroundings` are the worker's alone."""
 
     def __init__(
-        self, data_dir: Path, rom_dir: Path | None, games_dir: Path, lock: _native.CoresLock
+        self,
+        data_dir: Path,
+        rom_dir: Path | None,
+        games_dir: Path,
+        lock: _native.CoresLock,
+        published: Published | None,
     ) -> None:
         self.data_dir = data_dir
         self.rom_dir = rom_dir
         self.games_dir = games_dir
         self.lock = lock
+        self.published = published
+        self.builds = Builds(data_dir / "builds")
 
     def check(self, recording: Path) -> Checked:
         """Replays ``recording`` in a process of its own (one core per process). Never raises
         for what is wrong with the recording, and changes nothing."""
         recorded = identical = None
+        later = False
         try:
             if not recording.is_dir():
                 raise Unchecked(f"{recording.name} is missing")
@@ -121,13 +145,30 @@ class Checker:
             # Opened before it is replayed: hashes, counts, decompression caps.
             check_recording(recording)
             config, identical = self._config(recording, recorded)
-            core_path = self._core(config.core, recorded)
-            outcome = self._replay(recording, recorded, config, core_path)
-        except (Unchecked, HarnessError, OSError) as error:
-            # The reason goes to the phone, which has no use for this machine's paths.
-            said = str(error).replace(f"{recording}/", "").replace(str(recording), "the recording")
-            outcome = {"status": Status.UNVERIFIABLE.value, "reason": said}
-        return Checked(outcome, recorded, identical)
+            outcome = self._replay(recording, recorded, config)
+        except (Unchecked, Unreachable, HarnessError, OSError) as error:
+            later = isinstance(error, Unreachable)
+            outcome = {
+                "status": Status.UNVERIFIABLE.value,
+                "reason": self._without_paths(str(error), recording),
+            }
+        return Checked(outcome, recorded, identical, later)
+
+    def _without_paths(self, reason: str, recording: Path) -> str:
+        """``reason`` as the phone gets it, which has no use for where things are here."""
+        roms = self.rom_dir
+        if roms is None:
+            with contextlib.suppress(HarnessError):  # A broken user config.
+                roms = _native.rom_dir()
+        reason = reason.replace(f"{recording}/", "").replace(str(recording), "the recording")
+        for root, name in (
+            (roms, "<ROM folder>"),
+            (self.games_dir, "<games>"),
+            (self.data_dir, "<data dir>"),
+        ):
+            if root is not None and root.is_absolute():
+                reason = reason.replace(str(root), name)
+        return reason
 
     def _config(self, recording: Path, recorded: Recorded) -> tuple[_native.GameConfig, bool]:
         """Our settings of its game that it matches (:func:`game_config_matches`), and whether
@@ -141,7 +182,7 @@ class Checker:
             if game_config_matches(uploaded, text):
                 return config, uploaded == text.encode()
         if not known:
-            raise Unchecked(f"no game {recorded.game_id!r} here")
+            raise Unchecked(f"no game {recorded.game_id!r} here or published")
         raise Unchecked(
             "its game.toml differs from ours in what the replay depends on (anything but ram,"
             " reward and episode)"
@@ -151,23 +192,48 @@ class Checker:
         path = self.games_dir / game_id / "game.toml"
         if path.is_file():
             yield _native.GameConfig.load(path)
+        if self.published is not None:
+            yield from self.published.configs(game_id)
 
-    def _core(self, name: str, recorded: Recorded) -> Path:
-        """The pinned build of core ``name`` that calls itself what the recording says."""
-        if name not in self.lock.names:
-            raise Unchecked(f"cores.lock pins no core {name!r}")
-        pinned = self.lock.core(name)["library_version"]
-        if pinned != recorded.library_version:
+    def _core(self, name: str, recorded: Recorded) -> tuple[Path, bool]:
+        """The pinned build of core ``name`` that the recording was made with: the checkout's,
+        else one that was published, fetched if it isn't here. And whether it is from the
+        recording's own source commit, as far as the recording says."""
+        lock = self._pinning(name, recorded)
+        if lock is None:
             raise Unchecked(
-                f"recorded with {name} {recorded.library_version!r}, and cores.lock pins {pinned!r}"
+                f"recorded with {name} {recorded.library_version!r}, which no cores.lock here or"
+                f" published pins for {cores.TARGET}"
             )
+        own = recorded.core_commit in (None, lock.core(name)["commit"])
         path = self.data_dir / "cores" / _native.library_file(name, cores.TARGET)
-        if not self.lock.pins(name, cores.TARGET, path):
+        if lock.pins(name, cores.TARGET, path):
+            return path, own
+        if self.published is None:
             raise Unchecked(f"{path} isn't the build cores.lock pins: run gth cores fetch")
-        return path
+        return self.builds.get(lock, name), own
+
+    def _pinning(self, name: str, recorded: Recorded) -> _native.CoresLock | None:
+        """The first lock pinning a build here of the version ``recorded`` gives, from the
+        same source commit if any does: two builds have shared a version."""
+        same_version = None
+        for lock in self._locks():
+            if name not in lock.names or cores.TARGET not in lock.artifacts(name):
+                continue
+            pinned = lock.core(name)
+            if pinned["library_version"] == recorded.library_version:
+                if recorded.core_commit in (None, pinned["commit"]):
+                    return lock
+                same_version = same_version or lock
+        return same_version
+
+    def _locks(self) -> Iterator[_native.CoresLock]:
+        yield self.lock
+        if self.published is not None:
+            yield from self.published.locks()
 
     def _replay(
-        self, recording: Path, recorded: Recorded, config: _native.GameConfig, core_path: Path
+        self, recording: Path, recorded: Recorded, config: _native.GameConfig
     ) -> dict[str, Any]:
         system = self.data_dir / "system"
         if missing := config.missing_bios(system):
@@ -175,6 +241,8 @@ class Checker:
         content = None
         if recorded.has_content:
             content = str(find_content(config, recorded.game_id, self.rom_dir))
+        # Last: a build is only downloaded for a replay that has everything else.
+        core_path, own = self._core(config.core, recorded)
         task = {
             "recording_dir": str(recording),
             "core_path": str(core_path),
@@ -193,14 +261,20 @@ class Checker:
             raise Unchecked(f"the replay failed: {describe_error(error)}") from None
         if "error" in result:
             raise Unchecked(f"the replay failed: {result['error']}")
+        if result["status"] == Status.DESYNCED and not own:
+            raise Unchecked(
+                f"it desynced at frame {result['frame']}, but on {config.core} from another source"
+                f" commit: none here or published pins {recorded.core_commit}"
+            )
         return result
 
     def surroundings(self) -> object:
         """Changes when something a check depends on does: the checkout's games, the cores,
-        the BIOS files or the ROMs."""
+        the BIOS files, the ROMs, or what is published."""
         roms = self.rom_dir if self.rom_dir is not None else _native.rom_dir()
         roots = [self.games_dir, self.data_dir / "cores", self.data_dir / "system"]
-        return [tree(root) for root in ([*roots, roms] if roms is not None else roots)]
+        trees = [tree(root) for root in ([*roots, roms] if roms is not None else roots)]
+        return trees, self.published.newest() if self.published is not None else None
 
 
 def tree(root: Path) -> list[tuple[str, int, int]]:

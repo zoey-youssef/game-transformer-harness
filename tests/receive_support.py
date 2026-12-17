@@ -80,9 +80,11 @@ class Setup:
     lock: _native.CoresLock
     recordings: list[Recorded]
 
-    def receiver(self, lock: _native.CoresLock | None = None) -> receive.Receiver:
+    def receiver(
+        self, lock: _native.CoresLock | None = None, published: receive.Published | None = None
+    ) -> receive.Receiver:
         """A new receiver on the inbox: a new one is what a restart makes."""
-        checker = receive.Checker(self.data, None, self.games, lock or self.lock)
+        checker = receive.Checker(self.data, None, self.games, lock or self.lock, published)
         return receive.Receiver(self.inbox, checker)
 
 

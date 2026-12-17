@@ -32,8 +32,8 @@ The receiver takes files from the network and then runs an emulator on them, so:
   directory name are checked against fixed patterns. What a recording says of itself, its
   `game.toml` included (it names files and a core), is client data that is only stored and
   compared: a replay happens only with a game config of ours that matches it ("Checking"), and
-  takes the content, BIOS and core from this machine. Every destination is resolved and
-  checked to lie under the inbox, and nothing is ever overwritten.
+  takes the content and BIOS from this machine, and a core one of our `cores.lock`s pins. Every
+  destination is resolved and checked to lie under the inbox, and nothing is ever overwritten.
 - **Sizes are capped** before a byte is read: a request with a body must give its
   `Content-Length` (chunked bodies are refused), which is checked against the file's cap
   (`MAX_FILE_BYTES`) or the commit's (`MAX_COMMIT_BYTES`), and no more than that is read.
@@ -284,9 +284,10 @@ deletes a recording, and a request never waits for it. It needs, in this order:
    decompression caps of docs/recording-format.md.
 2. **Our settings of its game**: a `games/<id>/game.toml` of ours that its own matches. Both
    parse, and every top-level field is equal except `ram`, `reward` and `episode`.
-3. **Its core**: the build `cores.lock` pins, by SHA-256, of the version its `meta.toml` gives.
-4. **The game's files**: the content, found as `gth` finds it (`--rom-dir`, `GTH_ROM_DIR` or the
+3. **The game's files**: the content, found as `gth` finds it (`--rom-dir`, `GTH_ROM_DIR` or the
    user config), and the BIOS in `<data dir>/system/`.
+4. **Its core**: a build that a `cores.lock` of ours pins for this machine, by SHA-256, of the
+   version and, if any has it, the source commit its `meta.toml` gives.
 
 Then it is replayed in a process of its own (one core per process), stopped if it runs past a
 minute plus ten seconds per minute of game time. That allows replay at 6x realtime; the slowest
@@ -294,8 +295,34 @@ game measured, `ddp3` on the pinned FBNeo, replays at about 21x on an M4 Mac und
 
 With no desync it is `verified`, with one `desynced`: both are settled. Without one of the four,
 or if the replay fails, it is `unverifiable` with the reason and stays in `received/`. It is
-tried again when the receiver starts, and within five minutes of a change to the checkout's games,
-the cores, the BIOS files or the ROMs.
+tried again when the receiver starts; a few minutes after a change to the checkout's games, the
+cores, the BIOS files, the ROMs or what main has published; and every hour if only the network
+was missing or the receiver itself failed (a full disk). A desync on a core from another source
+commit than the recording's counts as `unverifiable`: the core may be what differs.
+
+### Where its settings and core come from
+
+The phone's app and the receiver's checkout pin different cores, or have different settings, for
+a while around every bump, and a new game may reach the app first. So after the checkout's own,
+the receiver goes through what this repo has published (`receive/published.py`): every version of
+`cores.lock` and of `games/<id>/game.toml` in `main`'s history on GitHub, newest first. The first
+that fits the recording is used, also when main has since removed the game. No other branch, fork or pull request counts.
+
+The core is loaded from `<data dir>/cores/` if it has the pinned hash. Otherwise it is downloaded
+from our core releases (docs/cores.md), checked against the `cores.lock` that pins it, and kept in
+`<data dir>/builds/<sha256>/`. So the receiver needs no `gth cores fetch`, and checks recordings of
+newer and older apps without a new checkout or image. What does need one is a new recording format
+or a change to the native module.
+
+The recording only selects. Its game id, whose form is checked, names a path in this repo. Its core
+version and commit are compared with our pins, and a build's hash always comes from a lock. One
+build is downloaded at a time, at most 250 MB, and only for a recording that has everything else.
+At most 2 GB of them are kept, the ones used longest ago going first, and none is fetched when the
+disk is nearly full.
+
+GitHub answers 60 requests for a file's history an hour without an account. A history is kept for
+10 minutes, also when it couldn't be had, so a burst of recordings asks once. Without a network
+the last known one still counts.
 
 **Matching** (step 2) is about the replay only. The three fields that may differ are rules
 computed from RAM after the fact, tuned as a game is worked on: the replay drives the core with the
@@ -323,8 +350,8 @@ gth receive serve --inbox ~/gth-inbox --data-dir data [--rom-dir ~/roms] [--port
 It serves HTTPS on the LAN interface's address (`--bind` picks another; `0.0.0.0` and `::`
 are refused) and prints the address and the certificate's fingerprint. On macOS it
 advertises itself over mDNS with `dns-sd -R`. It checks what the last run left waiting
-before new uploads. It needs `gth receive pair` first, and `gth cores fetch data` for the
-cores (docs/cores.md). Exit status: 0 on Ctrl-C or SIGTERM, 2 on a usage or config error.
+before new uploads. It needs `gth receive pair` first; the cores it fetches itself
+("Where its settings and core come from"). Exit status: 0 on Ctrl-C or SIGTERM, 2 on a usage or config error.
 
 - **macOS firewall.** The first time it listens, macOS asks whether Python may accept
   incoming connections: allow it, or the phone can't connect.
@@ -366,20 +393,11 @@ cores (docs/cores.md). Exit status: 0 on Ctrl-C or SIGTERM, 2 on a usage or conf
   Mac's in a way that changes emulation: compare `[core]` in its `meta.toml` with
   `cores.lock`, and step through the frames before the desync with
   `gtharness.record.Replayer` (`run_to`, `native_frame`, `memory`).
-- **An `unverifiable` recording** says why in its status. Fetch the core, add the ROM or
-  BIOS, or update the checkout so its `game.toml` agrees: the receiver tries again by itself
-  ("Checking").
-- **`recorded with ..., and cores.lock pins ...`**: the recording was made on another build of
-  the core than this checkout's `cores.lock` pins, usually because the pin moved (docs/cores.md,
-  "Bumping a pin"). If the app is the newer one, update the checkout. If the recording is the
-  older one, updating anything only helps later recordings: this one needs the build it was made
-  with. Stop the receiver, then run `gth receive serve` once with the same `--inbox` from a
-  second checkout, at the last commit whose `cores.lock` pins that build (`[core]` in the
-  recording's `meta.toml` names it; the last, so the `game.toml` files agree too), with a
-  `--data-dir` of its own that has that checkout's cores (`gth cores fetch`) and the BIOS files.
-  At its start it tries every `unverifiable` recording in the inbox again, and the phone can
-  upload what it still holds. Then start the usual receiver again: what was verified stays
-  verified.
+- **An `unverifiable` recording** says why in its status and receipt. Add the ROM or BIOS it names;
+  the rest the receiver tries again by itself ("Checking").
+- **`recorded with ..., which no cores.lock here or published pins for ...`**: the app was built
+  with a core that isn't on `main` (a test build of a branch), or there is no build of it for
+  this machine. It is tried again when `main`'s pins change.
 
 ## Client
 

@@ -17,6 +17,8 @@ One module per concern, each name re-exported here:
 - ``protocol``: the names, caps and checks, and the wire types;
 - ``inbox``: :class:`Receiver`, the inbox;
 - ``checking``: :class:`Checker`, what a stored recording is checked with;
+- ``published``: :class:`Published`, the pins and settings of main's history, and
+  :class:`Builds`, the core builds fetched for a check;
 - ``replay``: the check's replay in its own process, and its timeout;
 - ``pairing``: the credentials, :func:`pair` and the LAN address;
 - ``server``: :class:`ReceiverServer`, the mDNS advert and :func:`serve`;
@@ -50,6 +52,7 @@ from gtharness.receive.protocol import (
     is_lan_peer,
     recording_key,
 )
+from gtharness.receive.published import Builds, Published
 from gtharness.receive.replay import replay_timeout
 from gtharness.receive.server import LINGER_BYTES, LINGER_SECONDS, ReceiverServer, Stop, serve
 
@@ -65,11 +68,13 @@ __all__ = [
     "PACKAGE",
     "PROTOCOL_VERSION",
     "SERVICE_TYPE",
+    "Builds",
     "Checker",
     "ConfigError",
     "Credentials",
     "Manifest",
     "Pairing",
+    "Published",
     "Receiver",
     "ReceiverServer",
     "Refused",

@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import math
 import os
 import queue
 import secrets
@@ -36,6 +37,9 @@ from gtharness.receive.protocol import (
 
 KEEP_FREE_BYTES = 500_000_000
 """Room on the disk an upload never takes: a full disk would fail the records too."""
+
+LATER_SECONDS = 3600.0
+"""After a check that only missed the network, or that failed here, how long until the next."""
 
 _SETTLED = (Status.VERIFIED, Status.DESYNCED)
 """The outcomes another check wouldn't change."""
@@ -94,8 +98,10 @@ class Receiver:
         """The key of each recording waiting for :meth:`verify`."""
         self._mutex = threading.RLock()
         self._verifying: str | None = None  # the key being replayed now, if any
-        self._unsettled: set[str] = set()  # checked, to be tried again when something changes
-        self._surroundings: object = None  # the checker's, as of the last look
+        self._unsettled: dict[str, float] = {}
+        """The keys that couldn't be checked, and when to try each again by itself (never, if
+        only a change can help)."""
+        self._surroundings: object = None  # the checker's, as of the last look; None: never
 
     # Paths. Each is built from a checked key or name and checked to stay under the inbox.
 
@@ -362,15 +368,28 @@ class Receiver:
         ``verified/<game_id>/`` (or ``practice/<game_id>/``) when it replays with no desync,
         ``desynced/`` when it doesn't, or left in ``received/`` as ``unverifiable`` with the
         reason. Each outcome is appended to ``receipts.jsonl``. The check runs outside the
-        lock."""
+        lock. What goes wrong here rather than with the recording (a full disk, say) is
+        raised, and :meth:`recheck` gives the key again later."""
         check_key(key)
         with self._mutex:
-            record = self._read_record(key)
-            if record is None:
+            if self._read_record(key) is None:
                 raise Refused(404, "not-found", f"no committed recording {key}")
+        try:
+            return self._verify(key)
+        except Exception:
+            with self._mutex:
+                self._unsettled[key] = time.monotonic() + LATER_SECONDS
+            raise
+
+    def _verify(self, key: str) -> StatusReport:
+        if self._surroundings is None:  # Here, as it may ask the network: never in a request.
+            self._surroundings = self.checker.surroundings()
+        with self._mutex:
+            record = self._read_record(key)
+            assert record is not None, "records are never deleted"
             self._finish(key, record)
             if (record.get("outcome") or {}).get("status") in _SETTLED:
-                self._unsettled.discard(key)
+                self._unsettled.pop(key, None)
                 return self._report(key, record)
             self._verifying = key
         try:
@@ -378,7 +397,7 @@ class Receiver:
             if stored.is_dir() and not self._holds(key, stored):
                 reason = f"the files in {stored.name} aren't the ones that were sent"
                 outcome = {"status": Status.UNVERIFIABLE.value, "reason": reason}
-                checked = Checked(outcome, None, None)
+                checked = Checked(outcome, None, None, later=False)
             else:
                 checked = self.checker.check(stored)
         finally:
@@ -393,9 +412,10 @@ class Receiver:
             self._write_record(key, record)
             self._finish(key, record)
             if checked.outcome["status"] in _SETTLED:
-                self._unsettled.discard(key)
+                self._unsettled.pop(key, None)
             else:
-                self._unsettled.add(key)
+                again = time.monotonic() + LATER_SECONDS if checked.later else math.inf
+                self._unsettled[key] = again
             kept = ("dir_name", "folder", "game_id", "practice", "game_config_identical")
             receipt = {"time_unix": time.time(), "key": key} | {n: record.get(n) for n in kept}
             with open(self.inbox / "receipts.jsonl", "a", encoding="utf-8") as receipts:
@@ -406,7 +426,6 @@ class Receiver:
         """At startup: the key of every recording that still needs a check, oldest first, for
         the worker's queue: those with no outcome, and those that couldn't be checked. Commits
         and moves a crash cut short are finished on the way."""
-        self._surroundings = self.checker.surroundings()
         keys = []
         with self._mutex:
             for key, record in self._records():
@@ -421,17 +440,19 @@ class Receiver:
         return keys
 
     def recheck(self) -> list[str]:
-        """Now and then: the keys of the recordings that couldn't be checked, if something a
-        check depends on has changed since the last look (a ROM was added, say)."""
+        """Now and then, on the thread that runs :meth:`verify`: the keys of the recordings
+        that couldn't be checked, if something a check depends on has changed since the last
+        look (a ROM was added, say), else those that only missed the network, or whose check
+        failed here, a while ago."""
         with self._mutex:
-            keys = sorted(self._unsettled)
-        if not keys:
+            unsettled = dict(sorted(self._unsettled.items()))
+        if not unsettled:
             return []
         surroundings = self.checker.surroundings()
-        if surroundings == self._surroundings:
-            return []
-        self._surroundings = surroundings
-        return keys
+        if surroundings != self._surroundings:
+            self._surroundings = surroundings
+            return list(unsettled)
+        return [key for key, again in unsettled.items() if again <= time.monotonic()]
 
 
 def _folder(record: dict[str, Any]) -> str:

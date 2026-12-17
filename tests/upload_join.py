@@ -106,7 +106,7 @@ def main() -> int:
     pairing = receive.pair(config, port, adb=False, host="127.0.0.1")
     (work / "pairing.json").write_text(pairing.to_json(), encoding="utf-8")
     inbox = work / "inbox"
-    checker = receive.Checker(data, roms, GAMES_DIR, lock_pinning("gth_testcore", core))
+    checker = receive.Checker(data, roms, GAMES_DIR, lock_pinning("gth_testcore", core), None)
     receiver = receive.Receiver(inbox, checker)
     ready = json.dumps({"recording": str(recording), "inbox": str(inbox)})
     (work / "ready.json.tmp").write_text(ready, encoding="utf-8")
