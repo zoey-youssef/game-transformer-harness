@@ -40,7 +40,7 @@ one shared lock could move versions or features of the other crates. So:
 - **The pause combination** is Select + Start. The game stops on the frame both are down, and
   the menu opens once they've been held 0.4 s; let go earlier, play goes on and the recording
   has no trace of it. No other button is delayed by it. Select pressed and released alone is
-  reported apart (`Play::Select`).
+  reported apart (`Play::Select`); while playing it means nothing.
 - **After a menu**, buttons still held count only once released, so confirming an item can't
   fire. Directions count at once.
 - **In menus** (`controls::MenuControls`): the shot button (RetroPad B) or Start confirms, the
@@ -82,6 +82,54 @@ anything from nothing to 16.7 ms at 60 Hz, 8 on average, and the wait drifts. So
 Against a simulated screen at 59.94 to 144 Hz, with frames that take 2 to 3 ms, the lag stays
 under 5.5 ms on every frame after the first 200; by the game's clock alone it averages 9 to 12 ms at
 60 Hz (`pacer.rs`'s tests). The real numbers are the program's own measurement.
+
+## The app
+
+`app::App` is the player: `tick` takes the time and the buttons held and moves everything one
+step, `view` says which menu to show and `picture` what the game shows. In play one tick runs
+one game frame; `frame_rate` says when that is.
+
+```mermaid
+stateDiagram-v2
+    [*] --> FirstTurn: no turn chosen yet
+    [*] --> Games
+    FirstTurn --> Games
+    Games --> Settings
+    Settings --> Games
+    Games --> Game: a game whose files are here
+    Game --> Games
+    Game --> Playing: Play, after a 1 s countdown
+    Playing --> Game: game over + 3 s
+    Playing --> Paused: Select + Start, focus or controller lost
+    Paused --> Playing: Continue, after the countdown
+    Paused --> Game: End the run
+    Paused --> Games
+```
+
+- **Every run is recorded**, from where an evaluation episode starts (`Session::record_run`),
+  without rewinds, to 3 seconds past its game over. It goes to `<recordings>/<game id>/` and
+  a line to that directory's `runs.tsv`. The pause menu can end it earlier; a run left before
+  its first frame leaves nothing. A game whose end isn't known (`Session::sees_game_over`) says
+  so on its page.
+- **The turn is remembered** for upright and for wide games apart, since the TV stands for one
+  kind and may lie for the other. The very first start asks which way is up.
+- **The list** starts on the game played last. Games' files are looked for on a thread of their
+  own (hashing takes seconds); the ones that can't be played move to the end, with the reason.
+
+### Menus
+
+The app makes a `view::View`, plain text and a chosen item; `paint.rs` draws it on the CPU, only
+when it changes, as large as the canvas. The font is Atkinson Hyperlegible
+(`fonts/OFL.txt`), made to be told apart when hard to see. Text is drawn with `ab_glyph`
+0.2.28, not the newest: the versions of its font parser that 0.2.29 to 0.2.32 need were
+withdrawn (unsound when used in a way ab_glyph's users can't), and 0.2.33 was days old.
+
+### Files
+
+- `gth-tv.toml` (`setup::Setup`): where games, ROMs, cores and recordings are, the player's name
+  and the recordings' licence. Every field is required; relative paths are from the file.
+- `remembered.toml` beside it (`setup::Remembered`): what was chosen on the screen. The program
+  writes it; a broken one is as good as none.
 
 ## Drawing
 
@@ -125,3 +173,7 @@ average speed, repeated pictures, misses, stalls and variable refresh (`pacer.rs
 pixel with the picture worked out on the CPU, for all four turns, several screens and the menu
 over the game. Without a GPU it passes without running, except with `GTH_TV_REQUIRE_GPU` set, as
 in CI.
+
+`tests/app.rs` plays the whole app on the test core: the first start, a run to its game over and
+its recording replayed, the pause menu, runs left or stopped midway, a game without its ROM,
+recordings that can't be written, and the settings.

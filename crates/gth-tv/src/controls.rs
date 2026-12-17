@@ -40,8 +40,8 @@ pub enum Play {
     Freeze,
     /// It has been held long enough: open the pause menu.
     Menu,
-    /// Select was pressed and released alone.
-    Select,
+    /// Select was pressed and released alone; run a frame with this mask if it means nothing.
+    Select(u16),
 }
 
 /// Reads play's buttons. Make a new one each time play starts or resumes.
@@ -92,7 +92,7 @@ impl PlayControls {
         } else if held & SELECT != 0 {
             self.select_alone = true;
         } else if std::mem::take(&mut self.select_alone) {
-            return Play::Select;
+            return Play::Select(held & self.allowed.0);
         }
         Play::Run(held & self.allowed.0)
     }
@@ -277,7 +277,7 @@ mod tests {
         let mut controls = PlayControls::new(gunbird(), 0);
         assert_eq!(controls.read(SELECT, ms(0)), Play::Run(0));
         assert_eq!(controls.read(SELECT, ms(2000)), Play::Run(0));
-        assert_eq!(controls.read(SHOT, ms(2016)), Play::Select);
+        assert_eq!(controls.read(SHOT, ms(2016)), Play::Select(SHOT));
         assert_eq!(controls.read(SHOT, ms(2033)), Play::Run(SHOT), "once");
     }
 

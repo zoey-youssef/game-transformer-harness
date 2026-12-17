@@ -3,9 +3,14 @@
 //! controllers and calls this with the time and the buttons held, so tests drive it the same
 //! way.
 
+pub mod app;
 pub mod controls;
+pub mod games;
 pub mod gpu;
 pub mod pacer;
 pub mod pad;
+pub mod paint;
 pub mod picture;
 pub mod runs;
+pub mod setup;
+pub mod view;

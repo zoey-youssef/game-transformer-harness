@@ -21,8 +21,11 @@ undocumented_unsafe_blocks = "warn"
 [dependencies]
 gth-config = { path = "../gth-config" }
 gth-play = { path = "../gth-play", default-features = false }
+gth-record = { path = "../gth-record" }
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.3"
+# Draws the menus' text (docs/tv.md, "Menus").
+ab_glyph = "0.2.28"
 # Only the two backends the player runs on, and only WGSL.
 wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "metal", "parking_lot", "std", "wgsl"] }
 
