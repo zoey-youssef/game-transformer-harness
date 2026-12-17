@@ -26,6 +26,8 @@ param(
     [string]$License = '',
     # Another account of this computer that may read and write -Data.
     [string]$ShareWith = '',
+    # A directory with one directory per long job running on this computer: the player warns.
+    [string]$Jobs = '',
     [switch]$NoShortcuts
 )
 
@@ -177,8 +179,8 @@ if ($ShareWith) {
 
 # The settings, once.
 $settings = Join-Path $Root 'gth-tv.toml'
-if ((Test-Path -LiteralPath $settings) -and ($Player -or $License)) {
-    Write-Warning "-Player and -License change nothing now: edit $settings instead"
+if ((Test-Path -LiteralPath $settings) -and ($Player -or $License -or $Jobs)) {
+    Write-Warning "-Player, -License and -Jobs change nothing now: edit $settings instead"
 }
 if (-not (Test-Path -LiteralPath $settings)) {
     if (-not $Player) { $Player = Read-Host 'Name of the player, kept in every recording' }
@@ -195,6 +197,7 @@ if (-not (Test-Path -LiteralPath $settings)) {
         "player = $(ConvertTo-Toml $Player)"
         "license = $(ConvertTo-Toml $License)"
     )
+    if ($Jobs) { $lines += "jobs = $(ConvertTo-Toml $Jobs)" }
     # Not Set-Content, whose UTF-8 starts with a byte order mark in Windows PowerShell.
     [IO.File]::WriteAllText($settings, ($lines -join "`n") + "`n")
 }

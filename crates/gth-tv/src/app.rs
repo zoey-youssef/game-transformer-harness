@@ -31,6 +31,9 @@ const CHECKS_EVERY: u32 = 60;
 /// How long a run records past its game over.
 const AFTER_GAME_OVER_SECONDS: f64 = 3.0;
 
+/// How often the menus look for jobs that take the computer's time.
+const LOOK_FOR_JOBS: Duration = Duration::from_secs(5);
+
 /// Between a menu and play: time to get a thumb in place.
 pub const COUNTDOWN: Duration = Duration::from_secs(1);
 
@@ -213,6 +216,8 @@ pub struct App {
     unix: u64,
     /// `None` without a pairing, else the thread that sends recordings or why there's none.
     uploads: Option<Result<Uploads, String>>,
+    /// Jobs running beside the player, and when to look again.
+    jobs: (Vec<String>, Duration),
     /// Lines about the program's timing, for the Settings page.
     report: Vec<String>,
     quit: bool,
@@ -274,6 +279,7 @@ impl App {
             had_focus: true,
             unix: 0,
             uploads,
+            jobs: (Vec::new(), Duration::ZERO),
             report: Vec::new(),
             quit: false,
         })
@@ -409,6 +415,9 @@ impl App {
         }
         if focused && let Place::Buttons { setup, .. } = &mut self.place {
             setup.go_on(pads, now);
+        }
+        if !playing && now >= self.jobs.1 {
+            self.jobs = (self.setup.running_jobs(), now + LOOK_FOR_JOBS);
         }
         while let Ok((index, missing)) = self.checks.try_recv() {
             self.checked(index, missing.map_or(Status::Ready, Status::Missing));
@@ -1086,6 +1095,11 @@ impl App {
                 "Time that counts: {} this session, {} in all",
                 time(standing.session_frames),
                 time(standing.total_frames)
+            ));
+        }
+        if let Some(job) = self.jobs.0.first() {
+            lines.push(format!(
+                "The computer is busy with {job}: play may stutter."
             ));
         }
         lines.extend(chosen.last.clone());

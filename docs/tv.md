@@ -268,7 +268,9 @@ withdrawn (unsound when used in a way ab_glyph's users can't), and 0.2.33 was da
 
 - `gth-tv.toml` (`setup::Setup`): where games, ROMs, cores, practice lists and recordings are,
   the player's name and the recordings' licence. Every field is required; relative paths are
-  from the file. The installer writes it once.
+  from the file. The installer writes it once. Only `jobs` (`-Jobs`) may be left out: a directory
+  with one directory per long job running on the computer, such as training. While there's one, a
+  game's page warns that play may stutter; nothing is stopped.
 - `controllers.toml` beside it (`buttons::Layouts`): the layouts set up, by model.
 - `pairing.json` beside it: the pairing with the Mac, whose token is a secret. `uploads.toml`: the
   Mac's word on each recording.

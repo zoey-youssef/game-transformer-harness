@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::picture::{Size, Turn};
 
-/// `gth-tv.toml`. Every field is required: who recorded, under which licence and where to is
-/// never a default. Relative paths are from the file's directory.
+/// `gth-tv.toml`. Every field but `jobs` is required: who recorded, under which licence and where
+/// to is never a default. Relative paths are from the file's directory.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Setup {
@@ -31,6 +31,10 @@ pub struct Setup {
     pub recordings: PathBuf,
     /// The lists of spots to practise, `<practice>/<game id>/`.
     pub practice: PathBuf,
+    /// A directory with one directory per long job running on this computer, where there is
+    /// such a thing: a job in it is worth a warning before play.
+    #[serde(default)]
+    pub jobs: Option<PathBuf>,
     /// Who plays, and the recordings' SPDX licence.
     pub player: String,
     pub license: String,
@@ -60,7 +64,20 @@ impl Setup {
             // An absolute path replaces the base.
             *path = base.join(&*path);
         }
+        setup.jobs = setup.jobs.map(|path| base.join(path));
         Ok(setup)
+    }
+
+    /// The jobs running now, by the names of their directories.
+    pub fn running_jobs(&self) -> Vec<String> {
+        let entries = (self.jobs.iter()).flat_map(std::fs::read_dir).flatten();
+        let mut jobs: Vec<String> = entries
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        jobs.sort();
+        jobs
     }
 
     /// Where the library of `core` is.
@@ -172,6 +189,13 @@ mod tests {
         let setup = Setup::load(&path).unwrap();
         assert_eq!(setup.games_dir, dir.join("games"));
         assert_eq!(setup.rom_dir, elsewhere);
+        assert_eq!(setup.running_jobs(), [""; 0], "no such directory");
+        std::fs::write(&path, format!("{text}jobs = 'jobs'\n")).unwrap();
+        let setup = Setup::load(&path).unwrap();
+        assert_eq!(setup.running_jobs(), [""; 0], "it isn't there");
+        std::fs::create_dir_all(dir.join("jobs/20261217-train")).unwrap();
+        std::fs::write(dir.join("jobs/a file"), "").unwrap();
+        assert_eq!(setup.running_jobs(), ["20261217-train"]);
         for (change, why) in [
             (
                 text.replace("player = 'P'", "player = ' '"),

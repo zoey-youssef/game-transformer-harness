@@ -541,6 +541,24 @@ fn uploads_wait_for_the_end_of_a_run() {
     assert!(sent(3));
 }
 
+/// Something heavy running beside it is said before play, and no longer once it's over.
+#[test]
+fn a_running_job_is_a_warning() {
+    let _serial = serial();
+    let home = Home::new();
+    let job = home.dir.join("jobs/train");
+    std::fs::create_dir_all(&job).unwrap();
+    let mut player = home.start();
+    player.choose("Testcore");
+    let warned = |player: &Player| {
+        let lines = player.menu().lines;
+        lines.iter().any(|line| line.contains("busy with train"))
+    };
+    assert!(warned(&player));
+    std::fs::remove_dir(&job).unwrap();
+    player.until("the job is over", 0, |player| !warned(player));
+}
+
 /// A controller without a layout picked up in the pause menu is set up there, and the run goes
 /// on or ends as it would have.
 #[test]

@@ -43,6 +43,7 @@ impl Home {
             lock: games_dir().join("../cores.lock"),
             recordings: dir.join("recordings"),
             practice: dir.join("practice"),
+            jobs: Some(dir.join("jobs")),
             player: "Tester".into(),
             license: "CC0-1.0".into(),
         };
