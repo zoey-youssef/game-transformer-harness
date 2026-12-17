@@ -22,16 +22,20 @@ import org.json.JSONObject
  *   bindings/gamepad-<name>.toml one per controller model
  *   screenshots/<id>.png         Home's picture of each game, from the player's own play
  *   update/                      the app's next version, downloading or ready (update/)
+ *   received.json                which ROM and BIOS files the app wrote (update/GamesState)
  *   pairing.json                 written by `gth receive pair --adb` (docs/upload.md)
  * getExternalFilesDir()/         /sdcard/Android/data/<package>/files: adb pushes here
  *   roms/                        the user's ROMs, any names (found by hash)
+ *   roms/received/<id>/          what the app got from the paired receiver for a game
  *   system/                      BIOS files, by the names game.toml gives
+ *   incoming/                    downloads that aren't whole yet
  * ```
  *
- * ROMs and BIOS files are only ever put there by the user's hand (docs/roms.md). The
+ * ROMs and BIOS files are put there by the user's hand, or come from the user's own receiver
+ * (docs/roms.md), which never replaces what the user put there (`GameFetcher`). The
  * screenshots are derived from them, so like the resume states they never leave the phone.
  */
-open class StorageLayout(protected val files: File, external: File) {
+open class StorageLayout(protected val files: File, val external: File) {
     val gamesDir = File(files, "games")
     val lock = File(files, "cores.lock")
     val dataDir = File(files, "data")
@@ -40,6 +44,7 @@ open class StorageLayout(protected val files: File, external: File) {
     val bindingsDir = File(files, "bindings")
     val screenshotsDir = File(files, "screenshots")
     val updateDir = File(files, "update")
+    val receivedFile = File(files, "received.json")
     val pairingFile = File(files, "pairing.json")
     val romDir = File(external, "roms")
     val systemDir = File(external, "system")

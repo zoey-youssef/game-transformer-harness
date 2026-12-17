@@ -42,6 +42,8 @@ pub struct GameStatus {
     /// is found, whatever it is called).
     pub content_file: String,
     pub has_content: bool,
+    /// The directory the content was found in: the one its parent sets must be in too.
+    pub content_dir: Option<String>,
     /// Parent sets missing beside the content (clones), by the names the core wants.
     pub missing_parents: Vec<String>,
     /// BIOS files missing from `<data_dir>/system/`.
@@ -97,6 +99,7 @@ fn status(
         core: String::new(),
         content_file: String::new(),
         has_content: false,
+        content_dir: None,
         missing_parents: Vec::new(),
         missing_bios: Vec::new(),
         has_core: false,
@@ -117,6 +120,7 @@ fn status(
     let checked = (|| -> gth_config::Result<()> {
         if let Some(content) = game.find_content(&query.rom_dir)? {
             status.has_content = true;
+            status.content_dir = content.parent().map(|dir| dir.display().to_string());
             status.missing_parents = names(game.missing_parents(&content)?);
         }
         status.missing_bios = names(game.missing_bios(&query.data_dir.join("system"))?);
@@ -143,4 +147,64 @@ fn is_pinned(lock: &CoresLock, core: &str, path: &Path) -> bool {
 pub fn library_json(query_json: &str) -> Result<String, String> {
     let query = LibraryQuery::parse(query_json)?;
     Ok(serde_json::to_string(&library(&query)?).expect("the statuses serialize"))
+}
+
+#[cfg(test)]
+mod tests {
+    use gth_test_support::TempDir;
+
+    use super::*;
+
+    /// A game whose content is the three bytes `abc`, with a parent set.
+    const GAME: &str = r#"
+core = "c"
+settle_frames = 0
+orientation = 0
+buttons = { a = "shot" }
+reset = { state = { file = "s.state", sha1 = "a9993e364706816aba3e25717850c26c9cd0d89d" } }
+episode = { terminate = "1" }
+
+[content]
+file = "c.bin"
+size = 3
+sha1 = "a9993e364706816aba3e25717850c26c9cd0d89d"
+crc32 = "352441c2"
+
+[[content.parents]]
+file = "parent.zip"
+members = [{ name = "p", size = 3, crc32 = "352441c2", sha1 = "a9993e364706816aba3e25717850c26c9cd0d89d" }]
+"#;
+
+    #[test]
+    fn a_games_directory_is_where_its_content_is() {
+        let dir = TempDir::new("library-content-dir");
+        let at = |path: &str| dir.0.join(path);
+        std::fs::create_dir_all(at("games/g")).unwrap();
+        std::fs::create_dir_all(at("roms/sub")).unwrap();
+        std::fs::write(at("games/g/game.toml"), GAME).unwrap();
+        std::fs::copy(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../cores.lock"),
+            at("cores.lock"),
+        )
+        .unwrap();
+        let query = LibraryQuery {
+            games_dir: at("games"),
+            data_dir: at("data"),
+            rom_dir: at("roms"),
+            lock: at("cores.lock"),
+            states_dir: at("states"),
+        };
+        let game = || library(&query).unwrap().remove(0);
+        assert_eq!(game().error, None);
+        assert_eq!((game().has_content, game().content_dir), (false, None));
+        std::fs::write(at("roms/sub/renamed.bin"), b"abc").unwrap();
+        let found = game();
+        assert_eq!(
+            found.content_dir,
+            Some(at("roms").join("sub").display().to_string())
+        );
+        assert_eq!(found.missing_parents, ["parent.zip"]);
+        std::fs::write(at("roms/sub/parent.zip"), b"").unwrap();
+        assert!(game().missing_parents.is_empty(), "found beside it");
+    }
 }

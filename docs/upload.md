@@ -533,6 +533,11 @@ backoff), and, if some are safe but `desynced` or `unverifiable`, one button tha
 the Mac's detail. The phone's copies of those and of the refused ones can be deleted there, after a
 confirmation.
 
+**Updates and games.** A pass of their own (`UpdateWorker`) asks for `GET /app` and `GET /games` when
+Home shows and after the last waiting recording is safe, and downloads what the phone needs
+(docs/android.md, "Updates" and "Games from the receiver"). It fails and retries apart from the
+uploads; a 404 from an older receiver means there is nothing.
+
 **State on the phone.** Beside the recordings, never in WorkManager's data:
 `<name>.gthrec.upload` is the status the worker last saw for that recording (status,
 detail, time), and `uploads.json` holds the number of recordings verified so far, the

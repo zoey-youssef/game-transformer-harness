@@ -1,6 +1,6 @@
 package io.github.zoeyyoussef.gth.update
 
-/** What Home says about an update. Pure Kotlin (`UpdateGateTest`). */
+/** What Home says about an update and the games on their way. Pure Kotlin (`UpdateGateTest`). */
 object UpdateText {
     /** A line and, when the player can do something about it, a button. */
     data class Shown(val line: String?, val button: String?)
@@ -37,6 +37,22 @@ object UpdateText {
                 (if (blocker.count == 1) "1 recording is" else "${blocker.count} recordings are") +
                 " safe on the Mac."
         else -> "It installs once no game is open."
+    }
+
+    /** What Home says about the game [id], of whose files [here] bytes have come so far. */
+    fun game(id: String, note: GamesState.Note, here: Long): Shown = when (note) {
+        is GamesState.Note.Getting -> Shown(
+            "Getting $id: ${here * 100 / note.bytes}% of ${megabytes(note.bytes)}",
+            null,
+        )
+        is GamesState.Note.Large -> Shown(null, "Get $id (${megabytes(note.bytes)})")
+        is GamesState.Note.Space ->
+            Shown("$id can come from the Mac with ${megabytes(note.bytes)} of free space.", null)
+        is GamesState.Note.Taken -> Shown(
+            "$id can't come from the Mac: ${note.file} on the phone is another file, which the " +
+                "app leaves alone. Rename or delete it.",
+            null,
+        )
     }
 
     fun megabytes(bytes: Long): String = "${(bytes + 999_999) / 1_000_000} MB"

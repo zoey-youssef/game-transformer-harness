@@ -10,6 +10,10 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import io.github.zoeyyoussef.gth.GameStatus
+import io.github.zoeyyoussef.gth.GthApp
+import io.github.zoeyyoussef.gth.Native
+import io.github.zoeyyoussef.gth.NativeException
 import io.github.zoeyyoussef.gth.Storage
 import io.github.zoeyyoussef.gth.upload.Pairing
 import io.github.zoeyyoussef.gth.upload.UploadRefused
@@ -20,8 +24,10 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Asks the receiver for the app's newest release, downloads it and, when nothing is in the
- * way, installs it ([Installer]): docs/android.md, "Updates". Queued by [check]. A failure
- * here never touches the uploads: they have their own work and their own record.
+ * way, installs it ([Installer]); when the app is the newest, gets the files its games lack
+ * ([GameFetcher]): docs/android.md, "Updates" and "Games from the receiver". Queued by
+ * [check]. A failure here never touches the uploads: they have their own work and their own
+ * record.
  */
 class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     // A stopped pass may still be running when the next one starts (a Worker isn't
@@ -32,30 +38,48 @@ class UpdateWorker(context: Context, params: WorkerParameters) : Worker(context,
         val pairing = Pairing.load(storage.pairingFile) ?: return Result.success()
         val uploads = UploadState(storage.recordingsDir)
         val state = UpdateState(storage.updateDir)
+        val client = UploadWorker.client(context, pairing, uploads)
         val fetched = fetch(
-            UploadWorker.client(context, pairing, uploads),
+            client,
             state,
             uploads,
             installed = Installer.installedVersion(context),
             freeBytes = { storage.filesDirFreeBytes() },
         ) { isStopped }
-        return when (fetched) {
-            Fetched.READY -> {
+        val done = when {
+            fetched == Fetched.READY -> {
                 Installer.installInBackground(context)
-                Result.success()
+                fetched
             }
-            Fetched.NOTHING -> Result.success()
-            // A receiver that is off is asked again when Home next opens, so don't go on
-            // for hours.
-            Fetched.AGAIN -> if (runAttemptCount < TRIES) Result.retry() else Result.success()
+            // The games offered are the newest release's: an older app updates first.
+            fetched == Fetched.NOTHING && state.offer() == null -> games(client, storage)
+            else -> fetched
         }
+        // A receiver that is off is asked again when Home next opens, so don't go on for hours.
+        return if (done == Fetched.AGAIN && runAttemptCount < TRIES) Result.retry()
+        else Result.success()
+    }
+
+    private fun games(client: OfferClient, storage: Storage): Fetched {
+        val games = try {
+            GameStatus.parseList(Native.library(storage.libraryQueryJson()))
+        } catch (_: NativeException) {
+            return Fetched.NOTHING // Home says why
+        }
+        return GameFetcher(
+            client,
+            GamesState(storage.receivedFile),
+            storage.external,
+            freeBytes = { storage.external.usableSpace },
+            gameOpen = { GthApp.gameOpen },
+        ) { isStopped }.run(games)
     }
 
     enum class Fetched {
-        /** The newest release is here, whole and checked. */
+        /** What was to be had is here, whole and checked. */
         READY,
 
-        /** No newer release, or none that can be fetched now. */
+        /** Nothing new, or nothing that can be fetched now. */
         NOTHING,
 
         /** The connection failed: try again soon, going on where the download stopped. */

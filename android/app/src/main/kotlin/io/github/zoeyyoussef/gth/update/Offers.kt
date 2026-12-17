@@ -64,6 +64,8 @@ data class AppOffer(val release: AppRelease?, val alsoAt: List<Address>) {
 interface OfferClient {
     fun app(): AppOffer
 
+    fun games(): GameOffer
+
     /**
      * Downloads the [size] bytes whose SHA-256 is [sha256] from [path] into [part], going on
      * from what [part] already holds. True once it holds them all and the hash is right;
@@ -80,5 +82,7 @@ interface OfferClient {
 
     companion object {
         fun appPath(release: AppRelease): String = "app/${release.sha256}"
+
+        fun gamePath(file: GameFile): String = "games/files/${file.sha256}"
     }
 }

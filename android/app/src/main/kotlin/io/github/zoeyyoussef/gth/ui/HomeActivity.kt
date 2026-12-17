@@ -29,6 +29,8 @@ import io.github.zoeyyoussef.gth.Native
 import io.github.zoeyyoussef.gth.NativeException
 import io.github.zoeyyoussef.gth.Settings
 import io.github.zoeyyoussef.gth.Storage
+import io.github.zoeyyoussef.gth.update.GameFetcher
+import io.github.zoeyyoussef.gth.update.GamesState
 import io.github.zoeyyoussef.gth.update.Installer
 import io.github.zoeyyoussef.gth.update.UpdateState
 import io.github.zoeyyoussef.gth.update.UpdateText
@@ -51,11 +53,18 @@ class HomeActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     /** The update's own thread: an install blocks it, and the game list shouldn't wait. */
     private val updates = Executors.newSingleThreadExecutor()
-    private var updateShown: UpdateText.Shown? = null
+    private var updateShown: List<Offered>? = null
+
+    /** How many games had come from the receiver when the list was last made. */
+    private var arrived: Int? = null
+
+    /** One line or button of [updateBox]: about the app, or the game [gameId]. */
+    private data class Offered(val gameId: String?, val shown: UpdateText.Shown)
+
     private lateinit var settings: Settings
     private lateinit var storage: Storage
     private lateinit var list: LinearLayout
-    /** The app's update, if any: its line and button, kept up to date while in sight. */
+    /** The app's update and the games on their way, kept up to date while in sight. */
     private lateinit var updateBox: LinearLayout
     private val ui = Handler(Looper.getMainLooper())
     private val refreshUpdate = Runnable { loadUpdate() }
@@ -95,6 +104,10 @@ class HomeActivity : Activity() {
         show(listOf(updateBox, text("Looking for games…")))
         worker.execute { UpdateWorker.check(applicationContext) }
         loadUpdate()
+        loadLibrary()
+    }
+
+    private fun loadLibrary() {
         val query = storage.libraryQueryJson()
         val recordings = storage.recordingsDir
         val box = dp(THUMB_WIDTH_DP) to dp(THUMB_HEIGHT_DP)
@@ -130,7 +143,7 @@ class HomeActivity : Activity() {
         ui.postDelayed(refreshUpdate, UPDATE_POLL_MS)
         updates.execute {
             val state = UpdateState(storage.updateDir)
-            val shown = state.offer()
+            val app = state.offer()
                 ?.takeIf { it.versionCode > Installer.installedVersion(this) }
                 ?.let { release ->
                     UpdateText.home(
@@ -140,16 +153,38 @@ class HomeActivity : Activity() {
                         state.failure(release),
                     )
                 }
-            runOnUiThread { if (!isDestroyed) showUpdate(shown) }
+            val received = GamesState(storage.receivedFile)
+            val games = received.notes().map { (id, note) ->
+                val here = (note as? GamesState.Note.Getting)
+                    ?.let { GameFetcher.progress(storage.external, it) } ?: 0
+                Offered(id, UpdateText.game(id, note, here))
+            }
+            val offered = listOfNotNull(app?.let { Offered(null, it) }) + games
+            val count = received.arrived()
+            runOnUiThread { if (!isDestroyed) showUpdate(offered, count) }
         }
     }
 
-    private fun showUpdate(shown: UpdateText.Shown?) {
-        if (shown == updateShown) return // or a tap could land on a button being replaced
-        updateShown = shown
+    private fun showUpdate(offered: List<Offered>, count: Int) {
+        if (arrived != null && arrived != count) loadLibrary() // a game can be played now
+        arrived = count
+        if (offered == updateShown) return // or a tap could land on a button being replaced
+        updateShown = offered
         updateBox.removeAllViews()
-        shown?.line?.let { updateBox.addView(text(it)) }
-        shown?.button?.let { updateBox.addView(button(it) { installUpdate() }) }
+        for ((gameId, shown) in offered) {
+            shown.line?.let { updateBox.addView(text(it)) }
+            shown.button?.let {
+                updateBox.addView(
+                    button(it) { if (gameId == null) installUpdate() else getGame(gameId) },
+                )
+            }
+        }
+    }
+
+    /** The player wants a large game's files. A pass that is running sees it by itself. */
+    private fun getGame(id: String) = updates.execute {
+        GamesState(storage.receivedFile).allow(id)
+        UpdateWorker.check(applicationContext)
     }
 
     /** The first time, Android has to be told to let the app install anything. */

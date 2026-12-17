@@ -16,9 +16,11 @@ import org.json.JSONObject
  *   update.json          {"offer": {...}, "failed", "reason", "asked"}
  * ```
  *
- * Pure Kotlin (`UpdateFetchTest`). Every read-modify-write holds [LOCK].
+ * Pure Kotlin (`UpdateFetchTest`).
  */
 class UpdateState(private val dir: File) {
+    private val json = JsonFile(File(dir, STATE))
+
     /** The offer, newer than the installed app when it was kept, or null. */
     fun offer(): AppRelease? = try {
         read().optJSONObject("offer")?.let { AppRelease.parse(it) }
@@ -78,29 +80,12 @@ class UpdateState(private val dir: File) {
     /** The player wants another try. */
     fun forgetAttempts() = change { json -> ATTEMPTS.forEach { json.remove(it) } }
 
-    private fun read(): JSONObject {
-        val file = File(dir, STATE)
-        return try {
-            if (file.isFile) JSONObject(file.readText()) else JSONObject()
-        } catch (_: JSONException) {
-            JSONObject() // damaged: as if nothing was known, so the receiver is asked again
-        } catch (_: IOException) {
-            JSONObject()
-        }
-    }
+    private fun read(): JSONObject = json.read()
 
-    private fun change(edit: (JSONObject) -> Unit) = synchronized(LOCK) {
-        dir.mkdirs()
-        val json = read()
-        edit(json)
-        val aside = File(dir, "$STATE.tmp")
-        aside.writeText(json.toString())
-        if (!aside.renameTo(File(dir, STATE))) throw IOException("cannot write $STATE")
-    }
+    private fun change(edit: (JSONObject) -> Unit) = json.change(edit)
 
     private companion object {
         const val STATE = "update.json"
         val ATTEMPTS = listOf("failed", "reason", "asked")
-        val LOCK = Any()
     }
 }

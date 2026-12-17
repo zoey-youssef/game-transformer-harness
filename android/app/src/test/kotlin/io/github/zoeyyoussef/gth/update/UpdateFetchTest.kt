@@ -176,6 +176,8 @@ class UpdateFetchTest {
 
         override fun app(): AppOffer = failure?.let { throw it } ?: answer
 
+        override fun games(): GameOffer = throw AssertionError("the app's pass asks for no games")
+
         override fun download(
             path: String,
             sha256: String,

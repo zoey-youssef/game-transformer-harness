@@ -14,7 +14,7 @@ class LibraryTest {
         parents: List<String> = emptyList(),
         bios: List<String> = emptyList(),
         error: String? = null,
-    ) = GameStatus(id, core, "$id.bin", hasContent, parents, bios, hasCore, hasCore, false, error)
+    ) = GameStatus(id, core, "$id.bin", hasContent, null, parents, bios, hasCore, hasCore, false, error)
 
     @Test
     fun listsReadyGamesFirstEachGroupById() {

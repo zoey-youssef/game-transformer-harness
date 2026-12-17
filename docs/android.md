@@ -135,7 +135,7 @@ is given (see "Display").
 `OpenConfig::parse` and `LibraryQuery::parse` accept them. A field added, renamed or retyped
 on one side fails one of the two; change the builder, the fixture and the struct together.
 It returns an array of `GameStatus` (`library.rs`, `GameStatus.kt`): `id`, `core`,
-`content_file`, `has_content`, `missing_parents`, `missing_bios`, `has_core`, `core_pinned`,
+`content_file`, `has_content`, `content_dir`, `missing_parents`, `missing_bios`, `has_core`, `core_pinned`,
 `has_resume`, `error`. A game is ready when it has its content, its core and nothing
 missing; that is found exactly as `open` finds it, so a ready game opens.
 
@@ -312,7 +312,7 @@ behaviour are in the ["Device checklist"](#device-checklist).*
 
 | Screen | Shows | Does |
 |---|---|---|
-| Home (`HomeActivity`) | The app's update, if there is one (["Updates"](#updates)), "Continue <last game>", the upload count, every game in a collapsible category per platform (`Library.categories`: the platform comes from the config's core, `Library.platform`, one line per core; a core without one is listed under its own name, a config that didn't load under "Other"; categories by name), each game with its screenshot (a grey box until it has one) and its name or what it lacks (ready games first, each group by id); which categories are collapsed is kept in the settings (`CollapseState`). Then one selectable `adb push` line per missing ROM, parent set or BIOS file, with the phone's real paths (`Library`). The test core's game shows only in a debuggable build that bundles it | Starts a game (a tap on its row); first sends the player to Settings if player or license is empty, and asks the game's rewind length if it was never chosen |
+| Home (`HomeActivity`) | The app's update and the games on their way, if any (["Updates"](#updates)), "Continue <last game>", the upload count, every game in a collapsible category per platform (`Library.categories`: the platform comes from the config's core, `Library.platform`, one line per core; a core without one is listed under its own name, a config that didn't load under "Other"; categories by name), each game with its screenshot (a grey box until it has one) and its name or what it lacks (ready games first, each group by id); which categories are collapsed is kept in the settings (`CollapseState`). Then one selectable `adb push` line per missing ROM, parent set or BIOS file, with the phone's real paths (`Library`). The test core's game shows only in a debuggable build that bundles it | Starts a game (a tap on its row); first sends the player to Settings if player or license is empty, and asks the game's rewind length if it was never chosen |
 | Play (`PlayActivity`) | Full screen (the bars come back for a moment on a swipe from the edge). The game at the top, below the camera cutout; a red "REC" mark while a recording is open; the pause menu (Resume, Rewind, Start over, Quit) over the top of the picture, a title over one row of buttons on a light scrim (about 100 dp tall, so most of the frozen frame stays visible), so it stays in sight with the controller clipped to the phone's lower half (in a tate game too, whose picture may reach the bottom) | A tap outside the menu pauses a running game (`hold`) and resumes a paused one (`resume`, as the menu's Resume), but not while a dialog (Start over's confirmation, an error) is open; the menu takes its own touches, so a tap between its buttons does nothing (`Tap`). Passes the surface, keys, axes and lifecycle to `Native`; reacts to events. A controller that changes its name under the same id is removed and added again (its bindings go by name). `stats` events go to logcat (`adb logcat -s gth`). Takes the game's screenshot for Home once ("File layout", Screenshots). Start over (after the same confirmation as Settings', `StartOver`): `pause` finishes the recording and queues it, `close`, the resume state is deleted on `GthApp.gameWorker`, and a fresh Play screen opens the game at its beginning and records again |
 | Settings (`SettingsActivity`) | Player, license, scaling, each played game's rewind length, "Start <game> over" for each game with a resume state, the fixed recording constants, the pairing, the receiver's address | Saves them; an address typed for the receiver is tried before any other, at once (docs/upload.md, "Moving the receiver"); a rewind length change is kept at once and applies from the game's next open; starting over (after a confirmation, `StartOver`) deletes `states/<id>.resume` and its `.resume.toml` on `GthApp.gameWorker`, so never while the game is open |
 | About (`AboutActivity`) | The build, the cores in it, each pinned core's licence and source link (cores.lock's repo at its commit), and the notices: the harness's MIT `LICENSE` and the cores' files in `assets/licences/` | |
@@ -348,14 +348,18 @@ makes it:
   bindings/gamepad-<name>.toml
   screenshots/<id>.png                 Home's picture of the game, taken on the phone
   update/                              the app's next version ("Updates")
+  received.json                        which ROM and BIOS files the app wrote itself ("Games from the receiver")
   pairing.json                         written by `gth receive pair --adb`
 /sdcard/Android/data/io.github.zoeyyoussef.gth/files/    adb pushes here, no permission needed
   roms/                                the user's ROMs (found by hash, any names)
+  roms/received/<id>/                  what came from the paired receiver for a game
   system/                              BIOS files, by game.toml's names
+  incoming/                            downloads that aren't whole yet
 ```
 
-ROMs and BIOS files are put there only by the user's hand (`adb push`), never by the app,
-CI or a worker (docs/roms.md).
+ROMs and BIOS files get there by the user's hand (`adb push`) or from the user's own receiver
+(["Games from the receiver"](#games-from-the-receiver)), never from CI, a release or a worker
+(docs/roms.md).
 
 **Screenshots.** Play takes one per game, the first time 20 seconds of play pass without a
 pause (past the title screens; a pause restarts the wait): `PixelCopy` of the
@@ -684,6 +688,26 @@ asked (`UpdateState`). `UpdateWorker.fetch`, `UpdateGate`, `UpdateState` and `Up
 Kotlin, tested on the JVM; `Installer` and the two broadcast receivers were run on an emulator
 (Android 16).
 
+### Games from the receiver
+
+When the app is the newest release, the same pass asks the receiver which files its games need
+(`GET /games`, offered only if the user's setup says so) and downloads what the phone lacks
+(`GameFetcher`). An older app updates first, since the list is the newest one's. A new game is
+therefore a new app release plus its files from here, without a cable.
+
+- **How much.** A game that needs up to 100 MB (`AUTO_BYTES`) comes by itself. A larger one (CD
+  games) has a "Get" button on Home. 1 GB is always left free. Unmetered networks only.
+- **Where.** Content, tracks and parent sets go to `roms/received/<id>/`, one directory a game, since
+  two games may name different files alike. If only parent sets are missing, they go beside the
+  content, wherever the player keeps it. BIOS files go to their paths under `system/`. The files are
+  collected in `incoming/` and renamed into place once all of a game's are whole and checked.
+- **The player's files are never deleted or overwritten.** A file is written where there is none, or
+  over one that still has the hash of something the app wrote at that path (`received.json`), when
+  the receiver has a newer one and no game is open. That is checked again just before the rename, as
+  a download takes minutes. Any other file that is in the way stays, and Home names it.
+
+`GameFetcher`, `GamesState` and `GameOffer` are pure Kotlin (`GameFetchTest`).
+
 ## Tests
 
 | What | Where | Runs |
@@ -696,7 +720,7 @@ Kotlin, tested on the JVM; `Installer` and the two broadcast receivers were run 
 | The JSON `StorageLayout` builds for `open` and `library` is the shared fixtures, and the Rust side accepts them | `android/app/src/test/.../NativeConfigTest.kt` and `crates/gth-android/tests/contract.rs` | CI job `android-app`; `cargo test`, every OS |
 | The Android-only Rust compiles and lints; the library links and exports the JNI functions | CI job `android` | Linux |
 | Event and game-list parsing, the upload protocol's client side | `android/app/src/test/` (JVM) | CI job `android-app` |
-| An update's download, what it leaves on disk, what holds it up, what Home says | `android/app/src/test/.../update/` (JVM) | CI job `android-app` |
+| An update's and a game's download, what they leave on disk, what is never touched, what Home says | `android/app/src/test/.../update/` (JVM) | CI job `android-app` |
 | The upload protocol's server side | `tests/receive/` | pytest, every OS |
 | The window, sound, controllers, the lifecycle, an upload | by hand on the phone, the [device checklist](#device-checklist) | the user |
 
@@ -740,3 +764,4 @@ Updates (`android/.../update/`):
 
 - [ ] The first update from Home's button: the "Install unknown apps" screen, then whether the phone's own protections (Play Protect, Samsung's Auto Blocker) let it through.
 - [ ] The next one installs by itself a few seconds after the app leaves the screen, and the recordings, resume states and settings are still there.
+- [ ] A game whose files the phone lacks arrives from the receiver and opens; a CD game after a tap on "Get".

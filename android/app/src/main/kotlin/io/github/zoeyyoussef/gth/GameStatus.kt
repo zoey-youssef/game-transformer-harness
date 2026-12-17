@@ -13,6 +13,8 @@ data class GameStatus(
     /** The ROM's name in game.toml; the file is found by hash, whatever it is called. */
     val contentFile: String,
     val hasContent: Boolean,
+    /** The directory the content was found in, where its parent sets belong too. */
+    val contentDir: String?,
     val missingParents: List<String>,
     val missingBios: List<String>,
     val hasCore: Boolean,
@@ -46,6 +48,7 @@ data class GameStatus(
             core = json.getString("core"),
             contentFile = json.getString("content_file"),
             hasContent = json.getBoolean("has_content"),
+            contentDir = if (json.isNull("content_dir")) null else json.getString("content_dir"),
             missingParents = strings(json.getJSONArray("missing_parents")),
             missingBios = strings(json.getJSONArray("missing_bios")),
             hasCore = json.getBoolean("has_core"),

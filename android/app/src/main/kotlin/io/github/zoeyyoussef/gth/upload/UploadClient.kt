@@ -1,7 +1,9 @@
 package io.github.zoeyyoussef.gth.upload
 
 import io.github.zoeyyoussef.gth.update.AppOffer
+import io.github.zoeyyoussef.gth.update.GameOffer
 import io.github.zoeyyoussef.gth.update.OfferClient
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -98,6 +100,15 @@ class HttpsUploadClient(
         }
     }
 
+    override fun games(): GameOffer {
+        val text = request("GET", "games", null, MAX_GAMES_BYTES)
+        try {
+            return GameOffer.parse(text)
+        } catch (error: JSONException) {
+            throw IOException("the receiver's answer isn't a list of games", error)
+        }
+    }
+
     override fun download(
         path: String,
         sha256: String,
@@ -120,7 +131,7 @@ class HttpsUploadClient(
         val connection = connect("GET", path, if (from > 0) Body.Rest(from) else null)
         try {
             val code = connection.responseCode
-            if (code in 400..499) throw refusal(code, readCapped(connection.errorStream))
+            if (code in 400..499) throw refusal(code, readCapped(connection.errorStream, MAX_RESPONSE_BYTES))
             // A 200 to a Range starts over; a 206 must go on exactly where the part ends.
             val goesOn = code == 206 &&
                 connection.getHeaderField("Content-Range") == "bytes $from-${size - 1}/$size"
@@ -162,7 +173,12 @@ class HttpsUploadClient(
     }
 
     /** Sends one request and returns the body of a 2xx answer; throws as [UploadClient] says. */
-    private fun request(method: String, path: String, body: Body?): String {
+    private fun request(
+        method: String,
+        path: String,
+        body: Body?,
+        cap: Int = MAX_RESPONSE_BYTES,
+    ): String {
         val connection = connect(method, path, body)
         try {
             when (body) {
@@ -174,7 +190,7 @@ class HttpsUploadClient(
             }
             val code = connection.responseCode
             val stream = if (code < 400) connection.inputStream else connection.errorStream
-            val text = readCapped(stream)
+            val text = readCapped(stream, cap)
             return when (code) {
                 in 200..299 -> {
                     noteAccepted()
@@ -262,6 +278,9 @@ class HttpsUploadClient(
         /** The most of a response body read: statuses and refusals are small. */
         const val MAX_RESPONSE_BYTES = 64 * 1024
 
+        /** The list of games grows with them: some 200 bytes a file. */
+        const val MAX_GAMES_BYTES = 4 * 1024 * 1024
+
         /** The pin is the identity: the certificate names no particular host. */
         val ANY_HOST = HostnameVerifier { _, _ -> true }
 
@@ -271,18 +290,18 @@ class HttpsUploadClient(
             return key
         }
 
-        fun readCapped(stream: InputStream?): String {
+        fun readCapped(stream: InputStream?, cap: Int): String {
             if (stream == null) return ""
             stream.use { input ->
                 // readNBytes is API 33: read by hand, up to the cap.
-                val bytes = ByteArray(MAX_RESPONSE_BYTES)
-                var size = 0
-                while (size < bytes.size) {
-                    val read = input.read(bytes, size, bytes.size - size)
+                val text = ByteArrayOutputStream()
+                val block = ByteArray(16 * 1024)
+                while (text.size() < cap) {
+                    val read = input.read(block, 0, minOf(block.size, cap - text.size()))
                     if (read < 0) break
-                    size += read
+                    text.write(block, 0, read)
                 }
-                return String(bytes, 0, size, Charsets.UTF_8)
+                return text.toString("UTF-8")
             }
         }
 
