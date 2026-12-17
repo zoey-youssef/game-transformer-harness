@@ -79,6 +79,7 @@ states over 64 MiB would need the cap raised.
 | `[branch]` | Only in a side recording branched off another (gth-play's rewind clips, docs/human-play.md): `parent`, the parent recording's directory name (beside this one); `frame`, the parent's frames before this recording's start (its start state is the parent's state after them, on the parent's timeline when the branch was made); `cause`, `lives` (the game's `lives` variable dropped: a death) or `manual` (the rewind hotkey). |
 | `[[rewind]]` | One per rewind spliced into this recording that is still on its timeline, in order: `frame`, the frames kept (the frames after them were replaced by what was played after the rewind); `cause`, as in `[branch]`; `clip`, the side recording holding the replaced frames, whose `[branch]` points back here. A later rewind to an earlier frame drops the entries past it: their clips stay, labelled with a `frame` on a timeline the parent no longer holds. Absent when nothing was rewound. |
 | `[credit]` | Only in a recording that wasn't all played on the first credit (below, "Credits"): `start`, the credit at its first frame (1 for the first, 2 after one continue); `continues`, the frames recorded before each continue, ascending and below `frames`. |
+| `[practice]` | Only in a try at a practice spot (below, "Practice"): `spot`, the spot's name in the player's list, never empty; `state_sha1`, the SHA-1 of the spot's savestate as the list holds it. |
 
 The recorder, player, license and check interval are required wherever a recording is made
 (`RecordingInfo`, `gtharness.record.Record`), so none of them is ever a silent default.
@@ -141,9 +142,9 @@ refuses a disc's recording by the unknown `tracks` field (and its `game.toml` by
 them reads exactly as before, and they don't change what any other file holds (a rewound
 recording is still one run from its start state, with every check in place). A build from
 before them refuses a recording that has them by name (`meta.toml` refuses unknown fields)
-rather than misreading it. `[credit]` is optional in the same way. So are `mask` and `sum` in
-game.toml's `[ram]`: a build from before them refuses a game.toml that uses one, so it can't open
-a recording of such a game.
+rather than misreading it. `[credit]` and `[practice]` are optional in the same way. So are
+`mask` and `sum` in game.toml's `[ram]`: a build from before them refuses a game.toml that uses
+one, so it can't open a recording of such a game.
 
 ### Credits
 
@@ -158,9 +159,21 @@ A rewind to frame `n` or earlier drops a continue at `n`; `finish` drops one wit
 after it, and leaves `[credit]` out when it would say credit 1 throughout. Replays don't read
 it: the inputs alone reproduce the run.
 
+### Practice
+
+A recording with `[practice]` starts at a hard spot a person chose to repeat, from a savestate
+taken in some earlier run, not at the game's reset: it shows many deaths at one place and
+says nothing about getting there. It replays and verifies like any other, so the label is
+what keeps it out of sets of whole runs: `gth export-shards` refuses one unless given
+`--practice` (a shard doesn't carry the label), `gth receive` doesn't accept one yet
+(docs/upload.md), and `gth reference-scores` refuses one. `state_sha1` tells which spot it
+was after the list is renamed or renumbered. It usually isn't `[start]`'s `sha1`: that is the
+state as the core saved it again after loading the spot and settling.
+
 ## Recording and replaying
 
-- `gth_record::Recorder::create(dir, core, game, content, info)` snapshots the core's state,
+- `gth_record::Recorder::create(dir, core, game, content, info)` (or `create_identified`, for
+  a caller that keeps the content's identity between recordings) snapshots the core's state,
   reloads it (a replay starts by loading it, which clears the frame, so the recording does too;
   a core that repeats its frame until the first check would otherwise hash a different picture;
   the reload settles as the replay's does), and writes everything but `meta.toml`; it refuses a
@@ -176,7 +189,8 @@ it: the inputs alone reproduce the run.
   `checks.bin` from the copy it keeps in memory (3 bytes a frame), and appends the
   `[[rewind]]` entry. The caller has already put the core in the state after those frames
   (gth-play loads a ring-buffer savestate and replays the log forward), so the recording goes
-  on as one run. `set_branch(BranchMeta)` labels a side recording; `inputs()` is the log so
+  on as one run. `set_branch(BranchMeta)` labels a side recording and
+  `set_practice(PracticeMeta)` a practice try; `inputs()` is the log so
   far.
 - `Recorder::set_start_credit(credit)` sets `[credit] start` and `mark_continue()` marks a
   continue at the current frame (refusing a second at the same frame); `credit()` is the
@@ -560,8 +574,10 @@ all|playing`, `--chunk-samples N`, `--sprites yes|no` and `--sprite-masks yes|no
 "Sprite labels"),
 `--maxpool yes|no` and `--grayscale yes|no` (as `RetroEnv`'s); only `--interpolation`
 defaults (`area`, as `RetroEnv`). Content, BIOS files and the core are found as `RetroEnv.from_game` finds them.
-A shard doesn't carry `[branch]`: to keep rewind clips (deaths) out of a training set, or
-to label them, pick the recordings by their `meta.toml` before exporting.
+A shard doesn't carry `[branch]` or `[practice]`. To keep rewind clips (deaths) out of a
+training set, or to label them, pick the recordings by their `meta.toml` before exporting. A
+practice try is refused (`ConfigError`) unless `--practice` (`export_shards(practice=True)`)
+asks for it.
 Each recording exports in its own spawned process (one core per process, one process per
 recording), `--jobs` (default: the CPU count) at a time. A recording that fails, or whose
 process dies, leaves no shard (the parent removes a partial one) and doesn't stop the

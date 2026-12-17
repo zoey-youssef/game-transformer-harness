@@ -102,7 +102,8 @@ uploaded in that order. A commit with files still missing answers `uploading` wi
 
 A commit checks, in order: that the key is the manifest's (`key-mismatch`); that every file
 is staged (else `uploading`) with the manifest's hash (`bad-recording`); that `meta.toml`
-parses, claims at most 1,000,000 frames, names a game the checkout has (`bad-recording`)
+parses, claims at most 1,000,000 frames, names a game the checkout has and isn't a practice
+try (`[practice]`: `verified/<game_id>/` holds whole runs; `bad-recording`)
 and names parents and clips that pass the `dir_name` pattern (`bad-dir-name`); that the
 recording opens with every check of docs/recording-format.md and its decompression caps
 (`bad-recording`); and that no recording has the `dir_name` yet (`name-taken`).

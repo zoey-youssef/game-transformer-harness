@@ -204,8 +204,9 @@ def test_what_isnt_one_credit_is_refused(testcore_path, testcore_data, credit, m
     [
         ('\n[[rewind]]\nframe = 5\ncause = "manual"\nclip = "x.gthrec"\n', r"\[\[rewind\]\]"),
         ('\n[branch]\nparent = "x.gthrec"\nframe = 5\ncause = "lives"\n', r"\[branch\]"),
+        (f'\n[practice]\nspot = "Boss"\nstate_sha1 = "{"0" * 40}"\n', r"\[practice\]"),
     ],
-    ids=["rewind", "branch"],
+    ids=["rewind", "branch", "practice"],
 )
 def test_rewinds_and_clips_are_refused(testcore_path, testcore_data, credit, extra, error):
     path, _ = credit([A] * 60)

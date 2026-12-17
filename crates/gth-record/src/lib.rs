@@ -27,7 +27,7 @@ pub use gth_sprites::{
 };
 pub use meta::{
     BranchMeta, ContentMeta, CoreMeta, CreditMeta, FORMAT_VERSION, Meta, OLDEST_FORMAT_VERSION,
-    RecorderKind, RewindCause, RewindMeta, StartMeta, TrackMeta,
+    PracticeMeta, RecorderKind, RewindCause, RewindMeta, StartMeta, TrackMeta,
 };
 pub use recorder::{Recorder, RecordingInfo};
 pub use replay::{Recording, Replayer, Stopped};
@@ -100,8 +100,10 @@ fn format_error(path: &Path, reason: impl Into<String>) -> Error {
 
 /// What identifies the content the core loads from `content`: for a disc (`game`'s content
 /// has `tracks`), the SHA-1 of each file its cue sheet names and of the sheet's layout; else
-/// the SHA-1 of the [`content_identity`] file.
-fn content_meta(game: &gth_config::GameConfig, content: &Path) -> Result<ContentMeta> {
+/// the SHA-1 of the file `content` itself (for an `in_parent` clone, of its parent archive).
+/// It reads the whole content, so a caller that starts many recordings on one loaded core
+/// asks once ([`Recorder::create_identified`]).
+pub fn content_meta(game: &gth_config::GameConfig, content: &Path) -> Result<ContentMeta> {
     let name = |path: &Path| {
         (path.file_name())
             .map(|name| name.to_string_lossy().into_owned())

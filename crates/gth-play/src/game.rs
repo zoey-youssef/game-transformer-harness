@@ -257,10 +257,10 @@ fn steps(inputs: &[gth_record::Input]) -> Result<Vec<(u32, u16)>, String> {
 }
 
 /// Records the inputs of the recording in `dir` again on this machine: loads it as
-/// [`verify`] does, then records the same masks and agent steps (and the same `[branch]`
-/// and `[[rewind]]` labels, at the same frames) from its start state as this machine's core
-/// saves it, with the original's `checks_every`. The rerecording goes to `out/<the
-/// original's directory name>` (so rewind clips still name their parents), labelled
+/// [`verify`] does, then records the same masks and agent steps (and the same `[branch]`,
+/// `[practice]` and `[[rewind]]` labels, at the same frames) from its start state as this
+/// machine's core saves it, with the original's `checks_every`. The rerecording goes to
+/// `out/<the original's directory name>` (so rewind clips still name their parents), labelled
 /// `recorder = "scripted"` and `player = "<player>, rerecord of <name>"`, with no
 /// `[core.lock]`.
 ///
@@ -318,6 +318,9 @@ pub fn rerecord(
     let made = (|| {
         if let Some(branch) = &original.meta.branch {
             recorder.set_branch(branch.clone());
+        }
+        if let Some(practice) = &original.meta.practice {
+            recorder.set_practice(practice.clone())?;
         }
         let mut rewinds = original.meta.rewind.iter().peekable();
         let mut frame = 0u64;

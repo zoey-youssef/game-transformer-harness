@@ -268,6 +268,25 @@ def test_a_failed_recording_leaves_no_shard_and_the_rest_export(
         export_shards(paths[:1], out, testcore_data, options(), jobs=1, core_path=testcore_path)
 
 
+def test_a_practice_try_is_exported_only_when_asked(
+    testcore_path: Path, testcore_data: Path, tmp_path: Path
+):
+    paths, *_ = play(testcore_path, testcore_data, tmp_path / "rec", 2, 0)
+    with (paths[1] / "meta.toml").open("a", encoding="utf-8") as meta:
+        meta.write(f'\n[practice]\nspot = "Boss"\nstate_sha1 = "{"0" * 40}"\n')
+    out = tmp_path / "shards"
+
+    def export(**allow: bool):
+        return export_shards(
+            paths, out, testcore_data, options(), jobs=2, core_path=testcore_path, **allow
+        )
+
+    with pytest.raises(ConfigError, match=rf"{paths[1].stem}.*practice try"):
+        export()
+    assert not out.exists(), "refused before anything is exported"
+    assert [result.error for result in export(practice=True)] == [None, None]
+
+
 def test_a_worker_that_dies_fails_only_its_recording(
     testcore_path: Path, testcore_data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

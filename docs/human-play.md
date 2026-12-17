@@ -190,9 +190,10 @@ target/release/gth-play gunhed --games-dir games --data-dir <data_dir> --lock co
   `<data_dir>/states/<game_id>/`, checked against its SHA-1), starts the recording there at
   once and pauses: press **P** to play. Pressing **R** later records from wherever play is,
   which is not a reference credit.
-- `--rewind-seconds 0`: a rewound recording (`[[rewind]]`) or a clip (`[branch]`) is not a
-  single credit, so `--record-from-reset` refuses any other length at launch. Loading the
-  practice state (**2**) finishes the recording, so the rest of play is not in it.
+- `--rewind-seconds 0`: a rewound recording (`[[rewind]]`), a clip (`[branch]`) or a practice
+  try (`[practice]`) is not a single credit, so `--record-from-reset` refuses any other length
+  at launch. Loading the practice state (**2**) finishes the recording, so the rest of play is
+  not in it.
 - Play one credit to game over and keep playing a moment past it, then press **R** (or
   **Escape**). The score is read where the game's `episode.terminate` first holds, so what
   comes after doesn't count; a recording that stops before game over is refused.
@@ -211,6 +212,11 @@ start rather than from the first input). Stopping a run earlier (`close`,
 `toggle_recording`) keeps it as a recording. Runs take no rewinds. A game whose `terminate` is
 still the stub `"0"` never ends its run: `Session::sees_game_over` says so, and the front end
 then has to offer a way to end it by hand.
+
+`Session::record_practice(state, spot)` records a try at a practice spot: it finishes the
+recording before it, loads the spot's savestate and starts a recording labelled `[practice]`
+(docs/recording-format.md, "Practice"), without pausing. Call it again to try again. Keep
+these in a directory of their own. The content is hashed once per loaded game, not per try.
 
 ## Bindings
 
@@ -344,15 +350,14 @@ gth-verify --rerecord DIR --out OUT --data-dir D [--rom-dir R] [--core PATH] \
   records the same masks and agent steps again with `gth_record::Recorder`, from the start
   state as this machine's core saves it and with the original's `checks_every`, into
   `OUT/<the original's directory name>` (so rewind clips still name their parents). The
-  original's `[branch]` and `[[rewind]]` labels are kept at the same frames. The new recording
-  is `recorder = "scripted"` with `player = "P, rerecord of <name>"` and `license = L` (both
-  required: the player who made the inputs and the license are the caller's to state), and
-  has no `[core.lock]`. Its checks are then compared with the original's: they are equal when
-  this machine emulates the inputs as the original's did, and the first that differs exits 1,
-  naming the frames, with the rerecording kept (it is a sound recording of what this machine
-  ran). Steps whose frames hold different buttons (sticky actions) can't be recorded again
-  (`Recorder::run` records one mask a step) and exit 2; human recordings and the capture
-  scripts have none.
+  original's `[branch]`, `[practice]` and `[[rewind]]` labels are kept, at the same frames. The
+  new recording is `recorder = "scripted"` with `player = "P, rerecord of <name>"` and `license = L`
+  (both required: the player who made the inputs and the license are the caller's to state), and has
+  no `[core.lock]`. Its checks are then compared with the original's: they are equal when this
+  machine emulates the inputs as the original's did, and the first that differs exits 1, naming the
+  frames, with the rerecording kept (it is a sound recording of what this machine ran). Steps whose
+  frames hold different buttons (sticky actions) can't be recorded again (`Recorder::run` records
+  one mask a step) and exit 2; human recordings and the capture scripts have none.
 
 A rerecording made on one machine and verified on another (`gth-play --verify` or
 `gth-verify --verify`) tests the start state's savestate format and the emulation in that
@@ -406,7 +411,8 @@ rest. minifb would need cpal and gilrs anyway and lacks monitor and DPI queries.
   fresh core's after the reset script, whatever was played before; it starts paused; main.rs
   unit-tests that it refuses rewinds), runs (they end at game over plus the frames asked for,
   where a replay's `run_until_terminated` stops too; a condition holding from the start is no
-  game over; one stopped by hand leaves nothing behind for the next recording), and the
+  game over; one stopped by hand leaves nothing behind for the next recording), practice
+  tries (each from the spot, labelled, the label kept by a rerecord), and the
   latency probe on the test core.
 - Tests, and parts of tests, that run the `gth-play` binary need the `desktop` feature and
   are compiled out without it; the headless smoke then runs through the library.

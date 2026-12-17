@@ -164,6 +164,7 @@ def export_shards(
     jobs: int,
     rom_dir: str | os.PathLike[str] | None = None,
     core_path: str | os.PathLike[str] | None = None,
+    practice: bool = False,
 ) -> list[ExportResult]:
     """Exports each recording to ``out_dir/<recording name>.npz``, ``jobs`` recordings at a
     time, each in its own process (one core per process, one process per recording).
@@ -171,8 +172,10 @@ def export_shards(
     Files are found as `RetroEnv.from_game` finds them: the content by SHA-1 under
     ``rom_dir``, BIOS files in ``data_dir/system`` and the core in ``data_dir/cores`` unless
     ``core_path`` is given. Raises `ConfigError` before exporting anything if a recording's
-    files are missing, a shard already exists, or ``options.sprites`` is set and a
-    recording's game has no ``sprite_hw``. A core that can't give the sprite list (one without
+    files are missing, a shard already exists, ``options.sprites`` is set and a
+    recording's game has no ``sprite_hw``, or a recording is a practice try (``[practice]``)
+    and ``practice`` isn't set: a shard doesn't say it is one, so nothing later could tell it
+    from a whole run. A core that can't give the sprite list (one without
     the named-area interface, docs/libretro.md) fails that recording's export, with the
     reason. A recording that fails to export (a desync,
     or a crash that kills its process) doesn't stop the others: its result carries the error
@@ -182,7 +185,8 @@ def export_shards(
         raise ValueError(f"jobs must be at least 1, not {jobs}")
     out = Path(out_dir)
     tasks = [
-        _task(Path(path), out, Path(data_dir), options, rom_dir, core_path) for path in recordings
+        _task(Path(path), out, Path(data_dir), options, rom_dir, core_path, practice)
+        for path in recordings
     ]
     shards = [task["out_path"] for task in tasks]
     if len(set(shards)) != len(shards):
@@ -222,6 +226,7 @@ def _task(
     options: ShardOptions,
     rom_dir: str | os.PathLike[str] | None,
     core_path: str | os.PathLike[str] | None,
+    practice: bool,
 ) -> dict[str, Any]:
     """The arguments of `_native.export_shard` for ``recording``."""
     try:
@@ -230,6 +235,11 @@ def _task(
         raise ConfigError(f"{recording}: not a complete recording: {error}") from error
     config = _native.GameConfig.load(recording / _native.GAME_TOML)
     what = f"{recording.name} ({meta.get('game_id')})"
+    if "practice" in meta and not practice:
+        raise ConfigError(
+            f"{what}: a practice try ([practice]), not a whole run, and its shard wouldn't say"
+            " so: allow practice explicitly"
+        )
     if options.sprites and config.sprite_hw is None:
         raise ConfigError(
             f"{what}: no sprite labels: its game.toml (as recorded) has no sprite_hw"
@@ -676,6 +686,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--grayscale", choices=["yes", "no"], required=True, help="one gray channel (BT.601)"
     )
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="default: CPU count")
+    parser.add_argument(
+        "--practice",
+        action="store_true",
+        help="also export practice tries ([practice]), refused otherwise: a shard doesn't say"
+        " it is one",
+    )
     add_rom_dir(parser)
     add_core_path(parser)
     parser.add_argument("--json", action="store_true", help="print the results as JSON")
@@ -720,6 +736,7 @@ def main(args: argparse.Namespace) -> int:
             jobs=args.jobs,
             rom_dir=args.rom_dir,
             core_path=args.core_path,
+            practice=args.practice,
         )
     except (HarnessError, ValueError, OverflowError) as error:
         print(f"gth export-shards: {error}", file=sys.stderr)

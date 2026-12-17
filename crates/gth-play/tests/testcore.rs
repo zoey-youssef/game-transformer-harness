@@ -712,3 +712,147 @@ fn a_run_is_refused_with_rewinds_or_without_its_ram() {
     drop(session);
     assert_eq!(std::fs::read_dir(&out.0).unwrap().count(), 0);
 }
+
+#[test]
+fn practice_tries_start_at_the_spot_and_say_so() {
+    let _serial = serial();
+    let out = TempDir::new("play-test");
+    let mut session = session(&out.0, None);
+    let a = RetroButton::A.bit();
+    for _ in 0..5 {
+        session.run_frame(a).unwrap();
+    }
+    let spot = session.core_mut().serialize().unwrap();
+    let mut dirs = Vec::new();
+    for frames in [4, 1, 3] {
+        session.toggle_pause();
+        let events = session.record_practice(&spot, "Boss: 20s in").unwrap();
+        // A second try finishes the first.
+        let (finished, started) = events.split_at(events.len() - 2);
+        assert_eq!(
+            finished,
+            (dirs.last().cloned().map(Event::RecordingFinished))
+                .into_iter()
+                .collect::<Vec<_>>()
+        );
+        let [Event::StateLoaded, Event::RecordingStarted(dir)] = started else {
+            panic!("{events:?}");
+        };
+        dirs.push(dir.clone());
+        assert!(!session.is_paused());
+        for _ in 0..frames {
+            session.run_frame(a).unwrap();
+        }
+    }
+    // A state the core refuses ends the try before it and starts none.
+    assert!(session.record_practice(b"not a state", "Boss").is_err());
+    assert!(session.recording().is_none());
+    let last = Event::RecordingFinished(dirs.last().unwrap().clone());
+    assert_eq!(session.take_events(), [last], "still reported");
+    assert!(session.record_practice(&spot, "").is_err(), "no name");
+    assert!(session.recording().is_none());
+    // A recording made otherwise isn't practice, also after a try.
+    let Event::RecordingStarted(run) = session.toggle_recording().unwrap() else {
+        panic!("started");
+    };
+    session.run_frame(a).unwrap();
+    session.close().unwrap();
+    drop(session);
+
+    assert_eq!(Recording::open(&run).unwrap().meta.practice, None);
+    let mut starts = Vec::new();
+    for (dir, frames) in dirs.iter().zip([4, 1, 3]) {
+        let recording = Recording::open(dir).unwrap();
+        let practice = recording.meta.practice.as_ref().unwrap();
+        assert_eq!(practice.spot, "Boss: 20s in");
+        assert_eq!(practice.state_sha1, gth_config::sha1_hex(&spot));
+        starts.push(recording.start_state.clone());
+        let mut replayer = Replayer::new(recording, load_testcore(&testcore_game(), None)).unwrap();
+        assert_eq!(replayer.run_to_end().unwrap(), frames);
+    }
+    assert!(starts.iter().all(|s| *s == starts[0]), "the same start");
+
+    // A rerecord keeps the label.
+    let paths = gth_play::game::GamePaths {
+        games_dir: games_dir(),
+        data_dir: out.0.clone(),
+        rom_dir: None,
+        core: Some(gth_test_support::testcore_path().into()),
+    };
+    let again =
+        gth_play::game::rerecord(&dirs[0], &out.0.join("again"), &paths, "p", "CC0-1.0").unwrap();
+    assert_eq!(
+        Recording::open(&again).unwrap().meta.practice,
+        Recording::open(&dirs[0]).unwrap().meta.practice
+    );
+}
+
+#[test]
+fn practice_is_refused_with_rewinds() {
+    let _serial = serial();
+    let out = TempDir::new("play-test");
+    let mut session = Session::new(
+        load_testcore(&testcore_game(), None),
+        testcore_game(),
+        "testcore",
+        None,
+        settings(&out.0, None, 60),
+    );
+    let state = session.core_mut().serialize().unwrap();
+    let error = session.record_practice(&state, "Boss").unwrap_err();
+    assert!(error.contains("without rewinds"), "{error}");
+}
+
+/// The session hashes its content once and keeps the identity: every recording it makes must
+/// still name the content, the first and the later ones, practice tries and rewind clips.
+#[test]
+fn every_recording_of_a_session_names_its_content() {
+    let _serial = serial();
+    let out = TempDir::new("play-test");
+    let content = out.0.join("testcore.gthc");
+    std::fs::write(&content, b"gth-play test content\n").unwrap();
+    let game = testcore_game();
+    let expected = gth_record::content_meta(&game, &content).unwrap();
+    let a = RetroButton::A.bit();
+    let mut dirs = Vec::new();
+    for rewind_frames in [0, 4] {
+        let mut session = Session::new(
+            load_testcore(&game, Some(&content)),
+            game.clone(),
+            "testcore",
+            Some(content.clone()),
+            settings(&out.0, None, rewind_frames),
+        );
+        for _ in 0..2 {
+            let Event::RecordingStarted(dir) = session.toggle_recording().unwrap() else {
+                panic!("started");
+            };
+            dirs.push(dir);
+            for _ in 0..10 {
+                session.run_frame(a).unwrap();
+            }
+            if rewind_frames > 0 {
+                let Event::Rewound { clip, .. } = session.rewind().unwrap() else {
+                    panic!("rewound");
+                };
+                dirs.push(clip);
+                session.toggle_pause();
+            }
+            session.close().unwrap();
+        }
+        if rewind_frames == 0 {
+            let spot = session.core_mut().serialize().unwrap();
+            for _ in 0..2 {
+                session.record_practice(&spot, "Boss").unwrap();
+                dirs.push(session.recording().unwrap().0.to_owned());
+                session.run_frame(a).unwrap();
+            }
+            session.close().unwrap();
+        }
+    }
+    assert_eq!(dirs.len(), 2 + 2 + 4);
+    for dir in dirs {
+        let meta = Recording::open(&dir).unwrap().meta;
+        assert_eq!(meta.content.as_ref(), Some(&expected), "{}", dir.display());
+    }
+}

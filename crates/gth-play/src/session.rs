@@ -11,7 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use gth_config::{CoreLock, GameConfig};
 use gth_core::Core;
 use gth_record::{
-    BranchMeta, RECORDING_SUFFIX, Recorder, RecorderKind, RecordingInfo, RewindCause, RewindMeta,
+    BranchMeta, ContentMeta, PracticeMeta, RECORDING_SUFFIX, Recorder, RecorderKind, RecordingInfo,
+    RewindCause, RewindMeta,
 };
 
 /// Frames between two ring-buffer savestates while recording. A rewind loads the latest
@@ -79,6 +80,9 @@ pub struct Session {
     game: GameConfig,
     game_id: String,
     content: Option<PathBuf>,
+    /// `content`'s identity, from the first recording on: hashing it takes far longer than
+    /// the rest of a recording's start, and the core keeps what it loaded.
+    identity: Option<ContentMeta>,
     settings: RecordSettings,
     recorder: Option<Recorder>,
     /// The practice slot, also kept in `<dir>/<game_id>.state`.
@@ -160,6 +164,7 @@ impl Session {
             game,
             game_id: game_id.to_owned(),
             content,
+            identity: None,
             settings,
             recorder: None,
             slot: None,
@@ -506,17 +511,13 @@ impl Session {
             open = !input.step_end;
         }
         let info = self.recording_info();
+        let identity = self.identity.clone();
         let cannot =
             |error: gth_record::Error| format!("cannot record the clip {}: {error}", dir.display());
         // A failed create made nothing to remove (and `dir` may be someone else's).
-        let mut clip = Recorder::create(
-            &dir,
-            &mut self.core,
-            &self.game,
-            self.content.as_deref(),
-            info,
-        )
-        .map_err(cannot)?;
+        let mut clip =
+            Recorder::create_identified(&dir, &mut self.core, &self.game, identity, info)
+                .map_err(cannot)?;
         let made = (|| {
             clip.set_branch(BranchMeta {
                 parent: parent.clone(),
@@ -648,6 +649,49 @@ impl Session {
         Ok(events)
     }
 
+    /// Records a try at a practice spot: finishes a running recording (the try before),
+    /// loads `state`, the spot's savestate, and starts a recording there labelled with
+    /// `spot`, its name in the player's list (`[practice]`, docs/recording-format.md), so it
+    /// is never taken for a run from the game's reset. Doesn't pause: a player who asks for
+    /// another try wants to play. The practice slot is left alone.
+    ///
+    /// Fails if the session rewinds (a clip wouldn't say it is practice), or if the core
+    /// refuses the state: play then goes on where it was, not recorded. If the try before was
+    /// finished by then, its event waits in [`take_events`](Self::take_events).
+    pub fn record_practice(&mut self, state: &[u8], spot: &str) -> Result<Vec<Event>> {
+        if self.settings.rewind_frames > 0 {
+            return Err("practice is recorded without rewinds".into());
+        }
+        if spot.is_empty() {
+            return Err("a practice spot needs a name".into());
+        }
+        let finished = match self.recorder {
+            Some(_) => Some(self.toggle_recording()?),
+            None => None,
+        };
+        match self.start_practice(state, spot) {
+            Ok(started) => Ok(finished.into_iter().chain(started).collect()),
+            Err(error) => {
+                self.events.extend(finished);
+                Err(error)
+            }
+        }
+    }
+
+    /// The part of [`record_practice`](Self::record_practice) after the try before.
+    fn start_practice(&mut self, state: &[u8], spot: &str) -> Result<[Event; 2]> {
+        self.core.unserialize(state).map_err(|e| e.to_string())?;
+        let started = self.toggle_recording()?;
+        let recorder = self.recorder.as_mut().expect("just started");
+        let practice = PracticeMeta {
+            spot: spot.to_owned(),
+            state_sha1: gth_config::sha1_hex(state),
+        };
+        recorder.set_practice(practice).map_err(|e| e.to_string())?;
+        self.paused = false;
+        Ok([Event::StateLoaded, started])
+    }
+
     /// Starts a recording from the current state (written into it), or finishes the
     /// running one.
     pub fn toggle_recording(&mut self) -> Result<Event> {
@@ -662,14 +706,15 @@ impl Session {
         let name = recording_name(&self.game_id, unix_now(), next_number());
         let dir = self.settings.dir.join(name);
         let info = self.recording_info();
-        let recorder = Recorder::create(
-            &dir,
-            &mut self.core,
-            &self.game,
-            self.content.as_deref(),
-            info,
-        )
-        .map_err(|error| format!("cannot start a recording: {error}"))?;
+        let cannot = |error: gth_record::Error| format!("cannot start a recording: {error}");
+        if let (None, Some(content)) = (&self.identity, &self.content) {
+            let identity = gth_record::content_meta(&self.game, content).map_err(cannot)?;
+            self.identity = Some(identity);
+        }
+        let identity = self.identity.clone();
+        let recorder =
+            Recorder::create_identified(&dir, &mut self.core, &self.game, identity, info)
+                .map_err(cannot)?;
         if self.settings.rewind_frames > 0 {
             // `create` reloaded the state it wrote, so this is the recording's start state.
             let state = self

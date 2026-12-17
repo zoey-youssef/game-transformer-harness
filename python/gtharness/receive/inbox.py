@@ -538,8 +538,8 @@ def game_config_matches(uploaded: bytes, checkout: str) -> bool:
 
 def _check_meta(meta_bytes: bytes, game_ids: frozenset[str]) -> str:
     """Commit step 4 on the uploaded ``meta.toml``: at most ``MAX_FRAMES`` frames, a game
-    this checkout has, and parent and clip names that pass :func:`check_dir_name`. Returns
-    the game's id."""
+    this checkout has, no ``[practice]``, and parent and clip names that pass
+    :func:`check_dir_name`. Returns the game's id."""
     try:
         meta = tomllib.loads(meta_bytes.decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
@@ -552,6 +552,9 @@ def _check_meta(meta_bytes: bytes, game_ids: frozenset[str]) -> str:
     game_id = meta.get("game_id")
     if not isinstance(game_id, str) or game_id not in game_ids:
         raise Refused(422, "bad-recording", f"no game {game_id!r} in this checkout")
+    if "practice" in meta:
+        # Everything verified goes to verified/<game_id>/, which holds whole runs for training.
+        raise Refused(422, "bad-recording", "a practice try ([practice]): not accepted here yet")
     names = []
     branch = meta.get("branch")
     if branch is not None:

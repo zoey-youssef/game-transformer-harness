@@ -3,12 +3,13 @@
 evaluation protocol's rules for a human, by replaying it.
 
 A reference credit is a recording by ``recorder = "human"`` with no ``[[rewind]]`` and no
-``[branch]``, whose start state is the game's reset (a fresh core's state after the reset
-script or savestate, compared by SHA-1), replayed until the game's ``episode.terminate``
-first holds, or the protocol's ``max_episode_frames`` (then it is truncated, as an agent's
-episode would be). Its score is the protocol's ``score_var`` there minus at the start. A
-recording that ends before either is not a whole credit, and is refused, as is anything else
-that breaks the rule: the output only ever holds credits that follow it.
+``[branch]`` or ``[practice]``, whose start state is the game's reset (a fresh core's state
+after the reset script or savestate, compared by SHA-1), replayed until the game's
+``episode.terminate`` first holds, or the protocol's ``max_episode_frames`` (then it is
+truncated, as an agent's episode would be). Its score is the protocol's ``score_var`` there
+minus at the start. A recording that ends before either is not a whole credit, and is
+refused, as is anything else that breaks the rule: the output only ever holds credits that
+follow it.
 """
 
 from __future__ import annotations
@@ -153,6 +154,8 @@ def _check_meta(path: Path, protocol: EvalProtocol) -> dict[str, Any]:
         )
     if "branch" in meta:
         raise ConfigError(f"{path}: has [branch]: a rewind clip isn't a credit")
+    if "practice" in meta:
+        raise ConfigError(f"{path}: has [practice]: a try at a practice spot isn't a credit")
     game_id = meta.get("game_id")
     if game_id not in protocol.games:
         raise ConfigError(f"{path}: game {game_id!r} isn't one of the protocol's {protocol.games}")

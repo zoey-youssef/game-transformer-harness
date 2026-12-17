@@ -64,6 +64,23 @@ pub struct Meta {
     /// its start and the frames before each continue. `None`: credit 1 throughout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credit: Option<CreditMeta>,
+    /// A try at a practice spot, started from a savestate of someone's choosing rather than
+    /// the game's reset: which spot. `None` for every other recording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub practice: Option<PracticeMeta>,
+}
+
+/// `[practice]`: the spot a practice try started from (docs/recording-format.md,
+/// "Practice").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PracticeMeta {
+    /// The spot as the player's list names it; not empty.
+    pub spot: String,
+    /// SHA-1 of the spot's savestate as the list holds it: the list may be renamed and
+    /// renumbered. `[start]` has the state the recording starts from, as the core saved it
+    /// after loading this one.
+    pub state_sha1: String,
 }
 
 /// `[credit]`: which credit (1 for the first, 2 after one continue, ...) each frame was
@@ -264,6 +281,9 @@ impl Meta {
                 ));
             }
         }
+        if meta.practice.as_ref().is_some_and(|p| p.spot.is_empty()) {
+            return Err(format_error(path, "practice.spot is empty".to_string()));
+        }
         if let Some(credit) = &meta.credit {
             if credit.start == 0 {
                 return Err(format_error(
@@ -344,12 +364,12 @@ mod tests {
             branch: None,
             rewind: Vec::new(),
             credit: None,
+            practice: None,
         };
         let plain = meta.to_toml();
-        assert!(
-            !plain.contains("branch") && !plain.contains("rewind"),
-            "{plain}"
-        );
+        for table in ["branch", "rewind", "practice"] {
+            assert!(!plain.contains(table), "{plain}");
+        }
         assert_eq!(Meta::parse(&plain, Path::new("m")).unwrap(), meta);
 
         meta.branch = Some(BranchMeta {
@@ -402,5 +422,22 @@ mod tests {
             let error = Meta::parse(&text.replace(from, to), Path::new("m")).unwrap_err();
             assert!(error.to_string().contains(reason), "{to}: {error}");
         }
+
+        meta.practice = Some(PracticeMeta {
+            spot: "Stage 2: 33s in".into(),
+            state_sha1: "1".repeat(40),
+        });
+        let text = meta.to_toml();
+        assert!(
+            text.contains("[practice]\nspot = \"Stage 2: 33s in\"\n"),
+            "{text}"
+        );
+        assert_eq!(Meta::parse(&text, Path::new("m")).unwrap(), meta);
+        let unnamed = text.replace("\"Stage 2: 33s in\"", "\"\"");
+        let error = Meta::parse(&unnamed, Path::new("m")).unwrap_err();
+        assert!(
+            error.to_string().contains("practice.spot is empty"),
+            "{error}"
+        );
     }
 }

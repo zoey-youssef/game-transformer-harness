@@ -13,7 +13,8 @@ use gth_core::{Core, Rng};
 use crate::files::{CHECKS_BIN, GAME_TOML, INPUTS_BIN, META_TOML, START_STATE};
 use crate::format::{Check, INPUTS_MAGIC, Input, MAX_STATE_BYTES, over_limit};
 use crate::meta::{
-    BranchMeta, CoreMeta, CreditMeta, FORMAT_VERSION, Meta, RecorderKind, RewindMeta, StartMeta,
+    BranchMeta, ContentMeta, CoreMeta, CreditMeta, FORMAT_VERSION, Meta, PracticeMeta,
+    RecorderKind, RewindMeta, StartMeta,
 };
 use crate::{Error, Result, content_meta, io_error};
 
@@ -122,6 +123,20 @@ impl Recorder {
         content: Option<&Path>,
         info: RecordingInfo,
     ) -> Result<Recorder> {
+        let content = content.map(|path| content_meta(game, path)).transpose()?;
+        Recorder::create_identified(dir, core, game, content, info)
+    }
+
+    /// [`create`](Self::create) with the content's identity ([`content_meta`]) already known,
+    /// so the content isn't read: that takes most of a short recording's start (a disc is
+    /// hundreds of megabytes). `content` must be what the core loaded.
+    pub fn create_identified(
+        dir: &Path,
+        core: &mut Core,
+        game: &GameConfig,
+        content: Option<ContentMeta>,
+        info: RecordingInfo,
+    ) -> Result<Recorder> {
         let mismatch = |reason: &str| Error::Mismatch {
             path: dir.to_owned(),
             reason: reason.to_owned(),
@@ -146,7 +161,6 @@ impl Recorder {
         // before recording here and a black one there. Recording from the reloaded state also
         // finds a core whose savestates don't restore everything now rather than at replay.
         core.unserialize(&state)?;
-        let content = content.map(|path| content_meta(game, path)).transpose()?;
         if let Some(parent) = dir.parent() {
             std::fs::create_dir_all(parent).map_err(io_error(parent))?;
         }
@@ -193,6 +207,7 @@ impl Recorder {
             branch: None,
             rewind: Vec::new(),
             credit: None,
+            practice: None,
         };
         Ok(Recorder {
             dir: dir.to_owned(),
@@ -232,6 +247,19 @@ impl Recorder {
     /// `meta.toml`, docs/recording-format.md).
     pub fn set_branch(&mut self, branch: BranchMeta) {
         self.meta.branch = Some(branch);
+    }
+
+    /// Labels the recording as a try at a practice spot (`[practice]` in `meta.toml`,
+    /// docs/recording-format.md). Fails with [`Error::Mismatch`] if the spot has no name.
+    pub fn set_practice(&mut self, practice: PracticeMeta) -> Result<()> {
+        if practice.spot.is_empty() {
+            return Err(Error::Mismatch {
+                path: self.dir.clone(),
+                reason: "a practice spot needs a name".into(),
+            });
+        }
+        self.meta.practice = Some(practice);
+        Ok(())
     }
 
     /// Sets the credit the recording starts on (`[credit] start`, 1 unless set): a recording

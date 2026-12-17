@@ -348,8 +348,8 @@ gth reference-scores <data_dir> <recordings_dir>/gunhed-*.gthrec --protocol ours
 Record the credits with `gth-play --record-from-reset --rewind-seconds 0`
 (docs/human-play.md, "Reference credits"). A recording is a reference credit when:
 
-- its `recorder` is `human`, with no `[[rewind]]` and no `[branch]` (rewinds and their clips
-  aren't one credit), and its game is one of the protocol's;
+- its `recorder` is `human`, with no `[[rewind]]`, `[branch]` or `[practice]` (rewinds, their
+  clips and practice tries aren't one credit), and its game is one of the protocol's;
 - it starts at the game's reset: its start state's SHA-1 equals a fresh core's after the
   game's reset script (or reset savestate), which is where `RetroEnv` starts an episode;
 - it reaches the first frame where the game's `episode.terminate` holds, or the protocol's

@@ -339,6 +339,11 @@ def test_each_client_field_is_checked_at_commit(
     assert commit(variant("branch", lambda text: text + branch)) == (422, "bad-dir-name")
     rewind = '\n[[rewind]]\nframe = 0\ncause = "manual"\nclip = "a/b.gthrec"\n'
     assert commit(variant("rewind", lambda text: text + rewind)) == (422, "bad-dir-name")
+    practice = f'\n[practice]\nspot = "Boss"\nstate_sha1 = "{"0" * 40}"\n'
+    key = put(receiver, tried := variant("practice", lambda text: text + practice))
+    with pytest.raises(receive.Refused, match="practice try") as refusal:
+        receiver.commit(key, manifest_of(tried))
+    assert (refusal.value.status, refusal.value.code) == (422, "bad-recording")
     many = variant("frames", lambda text: text.replace("\nframes = ", "\nframes = 1000000"))
     assert commit(many) == (422, "bad-recording")
 
