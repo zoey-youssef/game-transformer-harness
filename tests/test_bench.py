@@ -207,6 +207,9 @@ def test_split_reports_every_part_of_a_step(
 ):
     # Windows' own CPU clock is too coarse for so few steps.
     split_in_process(monkeypatch, time.perf_counter_ns)
+    # Nor may this depend on the machine's speed: measured, the tick is up to 1 us, and these loops
+    # last about 100 ticks, the least the split accepts. At 1 ns they always last long enough.
+    monkeypatch.setattr(costsplit, "cpu_tick_ns", lambda: 1)
     report = tmp_path / "split.json"
     argv = ["bench", str(data_dir), "--content", f"gth_testcore={content}", *SPLIT]
     assert cli.main([*argv, "--maxpool", "--grayscale", "--json", str(report)]) == 0
