@@ -9,10 +9,10 @@ commit = "ef6d7ffe2159cd2e3a7d28891961ec17a12730d4"
 library_version = "0.12.1 ef6d7ff"
 
 [cores.ale.artifacts]
-aarch64-apple-darwin = "4902efb37c43ca3d51e900984d16f92d54244a1b3a352544a7a585e8876bf783"
+aarch64-apple-darwin = "61f4d4e962d0ad32b0ce896ab4f17de93a2c5a687328abf18789b5a853e7fc92"
 aarch64-linux-android = "ed5cb9a44542457826690854eb674be8a78dd83ebca8f61f845d4d33a1f4eabb"
-x86_64-pc-windows-msvc = "85bf59aa41189a679201087d04efe30981569cbc2373424e88e2c951b9963ca0"
-x86_64-unknown-linux-gnu = "66a107dc9bf614613c194c655d8c176e548c92068b54f60ee356506c3fd356c1"
+x86_64-pc-windows-msvc = "a474cfe228a1938f19a402ae7d10db057a18a00b377d5922cc0b1d16b89a8280"
+x86_64-unknown-linux-gnu = "d67bfa2062a392ca9d92dbe196dbba17eff9d30ebcc73a8c57817e185f066e15"
 
 [cores.fbneo]
 repo = "https://github.com/zoey-youssef/FBNeo"
@@ -20,6 +20,9 @@ commit = "432bf59d2172bcc34c871f487d2edd0619061002"
 library_version = "v1.0.0.03 261216 GIT432bf59"
 
 [cores.fbneo.artifacts]
+aarch64-apple-darwin = "0369c1385a798fcb192cfccabbd55107fc6b4ce327c9cfdc909feffca8592fd7"
+x86_64-pc-windows-msvc = "e57638a138b16d4730735ac4a7dc4ab00e5fbe5d3798f7fc572f936c221c2747"
+x86_64-unknown-linux-gnu = "185768dcd2dae85461dfcbea82d42fa9e8aa41021514608d642e5b462d22e566"
 
 [cores.fceumm]
 repo = "https://github.com/libretro/libretro-fceumm"
@@ -29,7 +32,7 @@ library_version = "(SVN) e0f3086"
 [cores.fceumm.artifacts]
 aarch64-apple-darwin = "ba23d4c3ca9e4127f88de83012e80728dad712463961c54f6f538c3dcdb7cab5"
 aarch64-linux-android = "8a028952cd51b361e355b857d38029e6c14e893ca616be3dbcef43fcdc3794e5"
-x86_64-pc-windows-msvc = "87489d8b33cd7b5b0179c2328732f8fbe9f21d4ad1955d96d6103527c73bf79a"
+x86_64-pc-windows-msvc = "38851065d4a3207d69bad4e29aafb27b86e8871f99a21e63902b7e21e78fc2ab"
 x86_64-unknown-linux-gnu = "3f350aad3cf20257c5667c8485b7e3fcc22ab047893e5d763de15520f293b7f0"
 
 [cores.genesis_plus_gx]
@@ -40,7 +43,7 @@ library_version = "v1.7.4 9607ddf"
 [cores.genesis_plus_gx.artifacts]
 aarch64-apple-darwin = "dd3fafaf6fa8597e07b41e39eb884c5c0baaeb2b260c1f4d5252b8190d38d6c1"
 aarch64-linux-android = "19237784364cfdaa02847c1c540d9f460102a794ad05719f9865618bb3e436ab"
-x86_64-pc-windows-msvc = "5a45a19ef381138f7b92f767c84f5271e6ede14195d269bd590805950763e9ea"
+x86_64-pc-windows-msvc = "66d6a0e87404a5aaccb8225aa5f1aa5472e6d3c0ec2049e5bb65fdb747a6a390"
 x86_64-unknown-linux-gnu = "bc89df5a3e9752584e04e082dea9421b2a7f50c8b11f3a605ef96e819bda8147"
 
 [cores.mednafen_pce_fast]
@@ -51,7 +54,7 @@ library_version = "v1.31.0.0 58047cf"
 [cores.mednafen_pce_fast.artifacts]
 aarch64-apple-darwin = "d3431383d02c868ed2af5751a0b861f6c81bc6c45556199595390741110a0a6e"
 aarch64-linux-android = "852270240f02c8ebfd755cdcfd1eff7a80485dc9be18112d70d4a13a60224377"
-x86_64-pc-windows-msvc = "d79c8103933a6c4afd459941b1fcaefd3cfe848b79ba48deeab5036dcbe5cafc"
+x86_64-pc-windows-msvc = "d56a4c8d4c5cd07a557ecbe8bf4ad6b9240970d394e92e35c347e3bb11ebcabb"
 x86_64-unknown-linux-gnu = "552291fed4288382f99361aa2a81fdf94a75ed3f133392bb3a38ec3e137c8c5a"
 
 [cores.snes9x]
@@ -62,5 +65,5 @@ library_version = "1.63 f0e2f0d"
 [cores.snes9x.artifacts]
 aarch64-apple-darwin = "49297512f9dde68c5c69293cf0df8caf362e2fd6b4dae0062345d025c837c736"
 aarch64-linux-android = "34098f8f5b97d18a3c8384b4a83228cc329fcfe805c41ffd9b099ea58a5e571a"
-x86_64-pc-windows-msvc = "c8767d22be4e06855aab58dccaea24378d35725ad867bff657c560d3af203043"
+x86_64-pc-windows-msvc = "c96d05c9650353db6ec1336a76c07c199e884ba58a4583cb3386d9adc3aa6f56"
 x86_64-unknown-linux-gnu = "36ebca0b31f52cd7c55bed3e2e01ade822ff5bcf4a04768dc74913c27c475bfd"
