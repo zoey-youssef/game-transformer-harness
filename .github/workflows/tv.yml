@@ -68,3 +68,5 @@ jobs:
 
       - name: cargo test
         run: cargo test --locked
+        env:
+          GTH_TV_REQUIRE_GPU: 1

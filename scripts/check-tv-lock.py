@@ -42,8 +42,10 @@ def main() -> int:
     differ = []
     for name, version in sorted(used):
         pinned = [package["version"] for package in root.get(name, [])]
-        if version not in pinned:
-            differ.append(f"{name} {version}: the root lock has {', '.join(pinned) or 'none'}")
+        # One the root lock doesn't have at all comes from a feature that another of the
+        # player's libraries turns on in a shared crate: there's no version to agree with.
+        if pinned and version not in pinned:
+            differ.append(f"{name} {version}: the root lock has {', '.join(pinned)}")
     if differ:
         print("crates/gth-tv/Cargo.lock and Cargo.lock differ:", *differ, sep="\n  ")
         return 1

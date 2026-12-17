@@ -83,6 +83,21 @@ Against a simulated screen at 59.94 to 144 Hz, with frames that take 2 to 3 ms, 
 under 5.5 ms on every frame after the first 200; by the game's clock alone it averages 9 to 12 ms at
 60 Hz (`pacer.rs`'s tests). The real numbers are the program's own measurement.
 
+## Drawing
+
+wgpu draws two layers on black (`gpu.rs`, `layers.wgsl`): the game's picture and, over it, the
+menu's, which has transparency. Both are placed on the *canvas*, the screen as the player sees
+it, and the shader turns the canvas onto the panel by 0, 90, 180 or 270 degrees
+(`picture::Turn`, clockwise). Nothing else knows about the turn.
+
+- **Size** (`picture::Size`): by default the largest whole number of times the game's own size,
+  so every pixel is equally large (Gunbird is 9 times on an upright 4K screen, 2016 x 2880). The
+  other choice fills the canvas in one direction.
+- **Sharp at any size.** A screen pixel between two of the game's mixes them; all others are
+  flat. At a whole size there are none between, so the picture is exact.
+- **Colours are untouched**: the surface isn't an sRGB one, and the game's bytes go to it as they
+  are.
+
 ## Warm-up
 
 The first runs of a session are warm-up: imitation training leaves them out. The player shows
@@ -105,3 +120,8 @@ combination at several timings and orders, presses held across a menu, and that 
 `game.toml` uses Select or Start (`controls.rs`); the pacer against a simulated screen: lag,
 average speed, repeated pictures, misses, stalls and variable refresh (`pacer.rs`); the warm-up rule and a log cut short
 (`runs.rs`).
+
+`tests/gpu.rs` draws off screen on the real GPU, with wgpu's validation on, and compares every
+pixel with the picture worked out on the CPU, for all four turns, several screens and the menu
+over the game. Without a GPU it passes without running, except with `GTH_TV_REQUIRE_GPU` set, as
+in CI.

@@ -23,6 +23,8 @@ gth-config = { path = "../gth-config" }
 gth-play = { path = "../gth-play", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.3"
+# Only the two backends the player runs on, and only WGSL.
+wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "metal", "parking_lot", "std", "wgsl"] }
 
 [dev-dependencies]
 gth-test-support = { path = "../gth-test-support" }
