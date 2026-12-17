@@ -23,7 +23,7 @@ One module per concern, each name re-exported here:
 """
 
 from gtharness.errors import ConfigError
-from gtharness.receive.cli import add_parser, config_dir, main
+from gtharness.receive.cli import add_parser, credentials_dir, main
 from gtharness.receive.inbox import Receiver
 from gtharness.receive.pairing import Credentials, credentials, lan_address, pair
 from gtharness.receive.protocol import (
@@ -48,7 +48,7 @@ from gtharness.receive.protocol import (
     recording_key,
 )
 from gtharness.receive.replay import replay_timeout
-from gtharness.receive.server import LINGER_BYTES, LINGER_SECONDS, ReceiverServer, serve
+from gtharness.receive.server import LINGER_BYTES, LINGER_SECONDS, ReceiverServer, Stop, serve
 
 __all__ = [
     "DEFAULT_PORT",
@@ -71,12 +71,13 @@ __all__ = [
     "Refused",
     "Status",
     "StatusReport",
+    "Stop",
     "add_parser",
     "check_dir_name",
     "check_file_name",
     "check_key",
-    "config_dir",
     "credentials",
+    "credentials_dir",
     "is_lan_peer",
     "lan_address",
     "main",

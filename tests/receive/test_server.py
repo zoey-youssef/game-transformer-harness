@@ -2,13 +2,21 @@
 certificate."""
 
 import hashlib
+import ipaddress
 import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
 import pytest
 
 from gtharness import receive
+from gtharness.cores import LOCK
+from gtharness.env import GAMES_DIR
 from gtharness.receive import Manifest
 from receive_support import _ABC_SHA256, Setup, key_of, manifest_of
 
@@ -184,3 +192,76 @@ def test_the_server_binds_no_wildcard_address(setup: Setup, tmp_path: Path):
     for address in ("0.0.0.0", "::"):
         with pytest.raises(receive.ConfigError, match="refusing to bind"):
             receive.ReceiverServer(setup.receiver(), made, address, 0)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="SIGTERM is POSIX")
+@pytest.mark.parametrize("during", ["advertising", "starting"])
+def test_a_signal_while_it_starts_ends_it_cleanly(
+    during: str, setup: Setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    receive.credentials(tmp_path / "credentials", create=True)
+    receiver = setup.receiver()
+    advert = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+
+    def advertise(port: int) -> subprocess.Popen:
+        if during == "advertising":
+            os.kill(os.getpid(), signal.SIGTERM)
+        return advert
+
+    def requeue() -> list[str]:
+        if during == "starting":
+            os.kill(os.getpid(), signal.SIGTERM)
+        return []
+
+    monkeypatch.setattr("gtharness.receive.server._advertise", advertise)
+    # Anything but loopback is advertised; the test must not listen on the LAN.
+    monkeypatch.setattr(ipaddress.IPv4Address, "is_loopback", property(lambda self: False))
+    monkeypatch.setattr(receiver, "requeue", requeue)
+    before = [signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGINT)]
+    try:
+        stop = receive.Stop.install()
+        assert receive.serve(receiver, tmp_path / "credentials", "127.0.0.1", 0, stop) == 0
+        assert advert.poll() is not None, "its advert is stopped too"
+    finally:
+        advert.kill()
+        for number, handler in zip((signal.SIGTERM, signal.SIGINT), before, strict=True):
+            signal.signal(number, handler)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="SIGTERM is POSIX")
+def test_serve_needs_no_home_or_checkout_paths_and_stops_on_sigterm(tmp_path: Path):
+    """As a container runs it: every path an option, no home directory or config file, and
+    SIGTERM ending it as Ctrl-C does."""
+    made = receive.credentials(tmp_path / "credentials", create=True)
+    shutil.copytree(GAMES_DIR / "testcore", tmp_path / "games" / "testcore")
+    shutil.copyfile(LOCK, tmp_path / "lock.toml")
+    paths = {
+        "--credentials-dir": "credentials",
+        "--games-dir": "games",
+        "--lock": "lock.toml",
+        "--inbox": "inbox",
+        "--data-dir": "data",
+        "--rom-dir": "roms",
+    }
+    options = [part for name, path in paths.items() for part in (name, str(tmp_path / path))]
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in ("HOME", "XDG_CONFIG_HOME", "GTH_CONFIG", "GTH_ROM_DIR")
+    }
+    command = [sys.executable, "-u", "-m", "gtharness.cli", "receive", "serve", *options]
+    running = subprocess.Popen(
+        [*command, "--bind", "127.0.0.1", "--port", "0"],
+        env=environment,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert running.stdout is not None
+        line = running.stdout.readline()
+        assert made.cert_sha256 in line and str(tmp_path / "inbox") in line
+        running.send_signal(signal.SIGTERM)
+        assert running.wait(timeout=30) == 0
+    finally:
+        running.kill()
+        running.communicate()

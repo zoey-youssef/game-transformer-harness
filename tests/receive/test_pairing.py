@@ -15,12 +15,12 @@ from gtharness.cli import main
 
 
 def test_pairing_makes_credentials_once(tmp_path: Path):
-    first = receive.pair(tmp_path, receive.DEFAULT_PORT, adb=False, host="192.168.1.20")
-    again = receive.pair(tmp_path, 1234, adb=False, host="192.168.1.20")
+    directory = tmp_path / "credentials"
+    first = receive.pair(directory, receive.DEFAULT_PORT, adb=False, host="192.168.1.20")
+    again = receive.pair(directory, 1234, adb=False, host="192.168.1.20")
     assert (again.token, again.cert_sha256) == (first.token, first.cert_sha256)
     assert again.port == 1234
     assert len(first.token) == 64 and int(first.token, 16) >= 0
-    directory = tmp_path / "receiver"
     der = ssl.PEM_cert_to_DER_cert((directory / "cert.pem").read_text(encoding="ascii"))
     assert hashlib.sha256(der).hexdigest() == first.cert_sha256
     if os.name == "posix":

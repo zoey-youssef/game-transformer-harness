@@ -7,14 +7,13 @@ import sys
 from pathlib import Path
 
 from gtharness import _native, cores
-from gtharness._args import add_rom_dir
-from gtharness.env import GAMES_DIR
+from gtharness._args import add_games_dir, add_rom_dir
 from gtharness.errors import ConfigError
 from gtharness.receive._durable import _write_durably
 from gtharness.receive.inbox import Receiver
 from gtharness.receive.pairing import pair
 from gtharness.receive.protocol import DEFAULT_PORT, PACKAGE
-from gtharness.receive.server import serve
+from gtharness.receive.server import Stop, serve
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -42,6 +41,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="write the pairing to this file, for the TV player; it holds the token, so move it"
         " there over a safe channel and delete it here",
     )
+    _add_credentials_dir(pairing)
     serving = actions.add_parser("serve", help="run the receiver")
     serving.add_argument("--inbox", type=Path, required=True, help="where recordings land")
     serving.add_argument(
@@ -50,22 +50,42 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     add_rom_dir(serving)
     serving.add_argument("--port", type=int, default=DEFAULT_PORT)
     serving.add_argument("--bind", help="address to bind (default: the LAN interface's)")
+    _add_credentials_dir(serving)
+    add_games_dir(serving)
+    serving.add_argument(
+        "--lock", type=Path, default=cores.LOCK, help="default: the checkout's cores.lock"
+    )
 
 
-def config_dir() -> Path:
-    """The user config file's directory (``_native.user_config_path()``), which holds the
-    receiver's credentials in ``receiver/``."""
+def _add_credentials_dir(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--credentials-dir",
+        type=Path,
+        help="the receiver's certificate, key and token (default: receiver/ in the user config"
+        " file's directory)",
+    )
+
+
+def credentials_dir(given: Path | None) -> Path:
+    """``--credentials-dir``, or ``receiver/`` in the user config file's directory
+    (``_native.user_config_path()``)."""
+    if given is not None:
+        return given
     path = _native.user_config_path()
     if path is None:
-        raise ConfigError("no config directory: set GTH_CONFIG, or HOME (APPDATA on Windows)")
-    return path.parent
+        raise ConfigError(
+            "no config directory: pass --credentials-dir, or set GTH_CONFIG or HOME (APPDATA"
+            " on Windows)"
+        )
+    return path.parent / "receiver"
 
 
 def main(args: argparse.Namespace) -> int:
     """Runs ``gth receive``."""
     try:
         if args.action == "pair":
-            pairing = pair(config_dir(), args.port, args.adb, args.host)
+            directory = credentials_dir(args.credentials_dir)
+            pairing = pair(directory, args.port, args.adb, args.host)
             written = [f"written into {PACKAGE}"] if args.adb else []
             if args.file is not None:
                 _write_durably(args.file, pairing.to_json().encode(), 0o600)
@@ -76,9 +96,10 @@ def main(args: argparse.Namespace) -> int:
                 f" {pairing.cert_sha256}; pairing.json {where}"
             )
             return 0
-        lock = _native.CoresLock.load(cores.LOCK)
-        receiver = Receiver(args.inbox, args.data_dir, args.rom_dir, GAMES_DIR, lock)
-        return serve(receiver, config_dir(), args.bind, args.port)
+        stop = Stop.install()
+        lock = _native.CoresLock.load(args.lock)
+        receiver = Receiver(args.inbox, args.data_dir, args.rom_dir, args.games_dir, lock)
+        return serve(receiver, credentials_dir(args.credentials_dir), args.bind, args.port, stop)
     except (ConfigError, OSError) as error:
         print(f"gth receive {args.action}: {error}", file=sys.stderr)
         return 2

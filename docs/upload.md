@@ -53,14 +53,16 @@ Once, with the phone on USB:
 gth receive pair --adb
 ```
 
-makes (or reuses) the receiver's certificate and token in `<config dir>/receiver/` and
-writes `pairing.json` into the app's files (`adb shell run-as io.github.zoeyyoussef.gth`,
-which needs a debug build), then reads it back to check it. `<config dir>` is the user
+makes (or reuses) the receiver's certificate and token in its credentials directory
+(`--credentials-dir`, default `<config dir>/receiver/`) and writes `pairing.json` into the
+app's files (`adb shell run-as io.github.zoeyyoussef.gth`, which needs a debug build), then
+reads it back to check it. `<config dir>` is the user
 config file's directory (`GTH_CONFIG`'s, else `~/.config/gtharness`; docs/roms.md). The
 certificate is an EC P-256 key self-signed for 100 years, since the phone pins it rather
 than trusting its dates. The key, certificate and token are files with `0600` permissions
 in a `0700` directory, made once and reused, so pairing again (a new phone, a reinstalled
-app) keeps an already paired phone working; delete the directory to revoke them. `--host`
+app) keeps an already paired phone working; delete the directory to revoke them. They, not the
+address, are what the phone knows the receiver by. `--host`
 sets the fallback address (default: the LAN interface's, the one `serve` binds) and
 `--port` the port. Without `--adb` or `--file` nothing is sent; the certificate's
 fingerprint is always printed. The pairing:
@@ -314,14 +316,15 @@ in `received/` to be tried again at the next start.
 ## Running the receiver
 
 ```sh
-gth receive serve --inbox ~/gth-inbox --data-dir data [--rom-dir ~/roms] [--port 47873] [--bind ADDR]
+gth receive serve --inbox ~/gth-inbox --data-dir data [--rom-dir ~/roms] [--port 47873] [--bind ADDR] \
+    [--credentials-dir DIR] [--games-dir DIR] [--lock FILE]
 ```
 
 It serves HTTPS on the LAN interface's address (`--bind` picks another; `0.0.0.0` and `::`
 are refused) and prints the address and the certificate's fingerprint. On macOS it
 advertises itself over mDNS with `dns-sd -R`. It verifies what the last run left waiting
 before new uploads. It needs `gth receive pair` first, and `gth cores fetch data` for the
-cores (docs/cores.md). Exit status: 0 on Ctrl-C, 2 on a usage or config error.
+cores (docs/cores.md). Exit status: 0 on Ctrl-C or SIGTERM, 2 on a usage or config error.
 
 - **macOS firewall.** The first time it listens, macOS asks whether Python may accept
   incoming connections: allow it, or the phone can't connect.
@@ -351,6 +354,12 @@ cores (docs/cores.md). Exit status: 0 on Ctrl-C, 2 on a usage or config error.
 
 - **Other OSes.** The receiver runs, but advertises nothing over mDNS: the phone uses the
   host and port it was paired with.
+- **In a Linux container.** Give every path as an option (`--credentials-dir`, `--games-dir`
+  and `--lock` too), and nothing is read from a home directory. The container must see the
+  peers' own addresses: use the host's network or give it an address on the LAN, never
+  Docker's default bridge with a published port. Behind that, a connection can appear to come
+  from the bridge's own private address wherever it started, and the check for LAN peers
+  ("Security model") would let every one through, leaving the token as the only lock.
 - **A `desynced` recording** is in `desynced/<dir_name>/`, with its first bad frame and the
   detail in `keys/<key>.json` and `receipts.jsonl`. It is never exported, and the phone
   keeps its copy. It usually means the app's core build or core options differ from the

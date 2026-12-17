@@ -22,7 +22,6 @@ import hashlib
 import json
 import os
 import shutil
-import signal
 import socket
 import sys
 from pathlib import Path
@@ -91,6 +90,7 @@ def free_port() -> int:
 
 
 def main() -> int:
+    stop = receive.Stop.install()
     work = Path(sys.argv[1]).resolve()
     work.mkdir(parents=True, exist_ok=True)
     testcore = build_testcore()
@@ -110,8 +110,7 @@ def main() -> int:
     ready = json.dumps({"recording": str(recording), "inbox": str(inbox)})
     (work / "ready.json.tmp").write_text(ready, encoding="utf-8")
     (work / "ready.json.tmp").replace(work / "ready.json")
-    signal.signal(signal.SIGTERM, signal.default_int_handler)  # KeyboardInterrupt
-    return receive.serve(receiver, config, "127.0.0.1", port)
+    return receive.serve(receiver, config, "127.0.0.1", port, stop)
 
 
 if __name__ == "__main__":

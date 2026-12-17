@@ -38,10 +38,6 @@ def lan_address() -> str:
     return address
 
 
-def _receiver_dir(config_dir: Path) -> Path:
-    return config_dir / "receiver"
-
-
 def _create_secret(path: Path, make: Any) -> bytes:
     """``path``'s bytes, or ``make()``'s written to it with 0600 permissions if it doesn't
     exist yet."""
@@ -84,8 +80,8 @@ def _make_certificate(key_pem: bytes) -> bytes:
 
 @dataclass(frozen=True)
 class Credentials:
-    """The receiver's certificate, its key and the bearer token, in
-    ``<config dir>/receiver/``."""
+    """The receiver's certificate, its key and the bearer token: three files in the
+    credentials directory, which a receiver on another machine can be given a copy of."""
 
     cert_path: Path
     key_path: Path
@@ -93,10 +89,10 @@ class Credentials:
     cert_sha256: str
 
 
-def credentials(config_dir: Path, create: bool) -> Credentials:
-    """The receiver's credentials; with ``create``, made first where missing (once: they are
-    reused after, so the phone stays paired). Raises ConfigError if they are missing."""
-    directory = _receiver_dir(config_dir)
+def credentials(directory: Path, create: bool) -> Credentials:
+    """The receiver's credentials in ``directory``; with ``create``, made first where missing
+    (once: they are reused after, so the phone stays paired). Raises ConfigError if they are
+    missing."""
     key_path, cert_path, token_path = (
         directory / "key.pem",
         directory / "cert.pem",
@@ -119,12 +115,12 @@ def credentials(config_dir: Path, create: bool) -> Credentials:
     return Credentials(cert_path, key_path, token, hashlib.sha256(der).hexdigest())
 
 
-def pair(config_dir: Path, port: int, adb: bool, host: str | None = None) -> Pairing:
+def pair(directory: Path, port: int, adb: bool, host: str | None = None) -> Pairing:
     """``gth receive pair``: makes (or reuses) the receiver's certificate and token in
-    ``<config_dir>/receiver/`` and returns the pairing; with ``adb``, also writes it into
-    the app (a debuggable build) and reads it back. ``host`` defaults to
+    ``directory`` (the credentials directory) and returns the pairing; with ``adb``, also
+    writes it into the app (a debuggable build) and reads it back. ``host`` defaults to
     :func:`lan_address`, the address ``serve`` binds."""
-    made = credentials(config_dir, create=True)
+    made = credentials(directory, create=True)
     pairing = Pairing(
         host=host or lan_address(),
         port=port,

@@ -7,6 +7,7 @@ import hmac
 import ipaddress
 import json
 import re
+import signal
 import socket
 import ssl
 import subprocess
@@ -208,12 +209,19 @@ class _Handler(BaseHTTPRequestHandler):
         sys.stderr.write(f"gth receive: {self.client_address[0]} {format % args}\n")
 
 
+class _Stopped(Exception):
+    """Ends the serving loop."""
+
+
 class ReceiverServer(ThreadingHTTPServer):
     """The HTTPS server in front of a :class:`Receiver`, and its verify worker: one thread
     that replays one recording at a time (the receiver's lock serialises it with the
     requests). Bound to ``bind``, which may not be an unspecified address (``0.0.0.0``)."""
 
     daemon_threads = True
+
+    stop: Stop | None = None
+    """Once it is asked, the serving loop ends."""
 
     def __init__(self, receiver: Receiver, made: Credentials, bind: str, port: int) -> None:
         try:
@@ -230,6 +238,11 @@ class ReceiverServer(ThreadingHTTPServer):
         self.context.load_cert_chain(made.cert_path, made.key_path)
         super().__init__((bind, port), _Handler)
         self._worker = threading.Thread(target=self._verify_all, name="gth-verify", daemon=True)
+
+    def service_actions(self) -> None:
+        """Called by the serving loop at least every half second."""
+        if self.stop is not None and self.stop.asked:
+            raise _Stopped
 
     def start_worker(self) -> None:
         """Queues what :meth:`Receiver.requeue` finds, then starts the verify worker."""
@@ -276,21 +289,48 @@ def _advertise(port: int) -> subprocess.Popen[bytes] | None:
         return None
 
 
-def serve(receiver: Receiver, config_dir: Path, bind: str | None, port: int) -> int:
-    """``gth receive serve``: the HTTPS server and its verify worker, until interrupted."""
-    made = credentials(config_dir, create=False)
+class Stop:
+    """SIGTERM (launchd, a container) or Ctrl-C, once :meth:`install` has been called. The
+    handler only sets :attr:`asked`, which the serving loop reads (:meth:`ReceiverServer
+    .service_actions`): an exception raised from it would land wherever the main thread
+    happens to be, inside a lock's bookkeeping or between starting a child and the code that
+    stops it."""
+
+    def __init__(self) -> None:
+        self.asked = False
+
+    @classmethod
+    def install(cls) -> Stop:
+        """From the main thread, before anything that has to be stopped."""
+        stop = cls()
+        for number in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(number, stop._ask)
+        return stop
+
+    def _ask(self, number: int, frame: object) -> None:
+        self.asked = True
+
+
+def serve(
+    receiver: Receiver, credentials_dir: Path, bind: str | None, port: int, stop: Stop
+) -> int:
+    """``gth receive serve``: the HTTPS server and its verify worker, until ``stop`` is asked,
+    also before it serves."""
+    made = credentials(credentials_dir, create=False)
     bind = bind or lan_address()
     server = ReceiverServer(receiver, made, bind, port)
-    loopback = ipaddress.ip_address(server.server_address[0]).is_loopback
-    advert = None if loopback else _advertise(server.server_address[1])
-    print(
-        f"gth receive: https://{bind}:{server.server_address[1]}/v1, inbox {receiver.inbox},"
-        f" certificate SHA-256 {made.cert_sha256}"
-    )
+    server.stop = stop
+    advert = None
     try:
+        if not ipaddress.ip_address(server.server_address[0]).is_loopback:
+            advert = _advertise(server.server_address[1])
+        print(
+            f"gth receive: https://{bind}:{server.server_address[1]}/v1, inbox {receiver.inbox},"
+            f" certificate SHA-256 {made.cert_sha256}"
+        )
         server.start_worker()
         server.serve_forever()
-    except KeyboardInterrupt:
+    except _Stopped:
         pass
     finally:
         server.server_close()
