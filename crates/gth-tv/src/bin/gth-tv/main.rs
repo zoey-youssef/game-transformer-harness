@@ -22,7 +22,7 @@ use gth_play::input::clean_opposites;
 use gth_tv::app::App;
 use gth_tv::cores;
 use gth_tv::drive::Drive;
-use gth_tv::setup::Setup;
+use gth_tv::setup::{Mode, Setup};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, WindowEvent};
@@ -32,6 +32,7 @@ use winit::window::{Fullscreen, Window, WindowId};
 
 use crate::play::Message;
 use crate::screen::Screen;
+use crate::system::Display;
 
 const USAGE: &str = "\
 gth-tv [--setup PATH] [--window WIDTHxHEIGHT] [--drive PATH]
@@ -140,6 +141,8 @@ fn run() -> Result<(), String> {
         drive,
         proxy: event_loop.create_proxy(),
         playing: None,
+        display: None,
+        changed: false,
         keys: 0,
         result: Ok(()),
     };
@@ -169,16 +172,26 @@ fn lock(path: &Path) -> Result<File, String> {
     }
 }
 
-/// The thread that plays has ended.
-struct Ended;
+/// What the thread that plays tells the window's.
+#[derive(Debug)]
+pub enum Event {
+    /// The display mode to change to; `None` for the desktop's.
+    Mode(Option<Mode>),
+    /// It has ended.
+    Ended,
+}
 
 /// The window's side.
 struct Program {
     setup: PathBuf,
     window_size: Option<(u32, u32)>,
     drive: Option<Drive>,
-    proxy: EventLoopProxy<Ended>,
+    proxy: EventLoopProxy<Event>,
     playing: Option<Playing>,
+    /// The screen the full-screen window is on, if its mode can be changed.
+    display: Option<Display>,
+    /// It's in another mode than the desktop's.
+    changed: bool,
     /// The buttons held on the keyboard.
     keys: u16,
     result: Result<(), String>,
@@ -207,14 +220,23 @@ impl Program {
         let size = window.inner_size();
         let screen = Screen::new(&instance, surface, (size.width, size.height))?;
         let period = refresh_period(&window);
+        if self.window_size.is_none() {
+            self.display = Display::of(&window);
+        }
+        let offered = self.modes();
         let (send, messages) = channel();
         let (path, drive) = (self.setup.clone(), self.drive.take());
         let ended = EndedOnDrop(self.proxy.clone());
+        let proxy = self.proxy.clone();
         let play = move || {
             let _ended = ended;
             let app = Setup::load(&path)
-                .and_then(|setup| App::new(setup, path.with_file_name("remembered.toml")));
-            play::run(screen, period, messages, app, drive)
+                .and_then(|setup| App::new(setup, path.with_file_name("remembered.toml")))
+                .map(|mut app| {
+                    app.set_modes(offered);
+                    app
+                });
+            play::run(screen, period, (messages, proxy), app, drive)
         };
         let thread = (std::thread::Builder::new().name("play".into()).spawn(play))
             .map_err(|error| error.to_string())?;
@@ -232,6 +254,64 @@ impl Program {
         }
     }
 
+    /// The display modes to choose from.
+    fn modes(&self) -> Vec<Mode> {
+        let Some(display) = &self.display else {
+            return Vec::new();
+        };
+        let modes = display.modes();
+        let rates: Vec<u32> = modes.iter().map(|mode| mode.millihertz).collect();
+        log(&format!("{display}: {rates:?} mHz"));
+        modes
+    }
+
+    /// Changes the display mode. The window covers the screen in any: only the rate differs.
+    fn set_mode(&mut self, mode: Option<Mode>) {
+        let Some(display) = &self.display else { return };
+        if mode.is_none() && !self.changed {
+            return;
+        }
+        match display.set_mode(mode) {
+            Ok(()) => {
+                self.changed = mode.is_some();
+                log(&format!("{display}: {mode:?}"));
+            }
+            Err(error) => {
+                log(&format!("{error}: {mode:?}"));
+                if let Some(mode) = mode {
+                    self.send(Message::Refused(mode));
+                }
+            }
+        }
+        self.resized();
+    }
+
+    /// Tells the thread that plays about the window's size and the screen's refresh, and which
+    /// modes there are if it's another screen.
+    fn resized(&mut self) {
+        let Some(playing) = &self.playing else { return };
+        let display = Display::of(&playing.window);
+        if self.window_size.is_none() && display.is_some() && display != self.display {
+            self.restore();
+            self.display = display;
+            self.send(Message::Modes(self.modes()));
+        }
+        let Some(playing) = &self.playing else { return };
+        let size = playing.window.inner_size();
+        let period = refresh_period(&playing.window);
+        self.send(Message::Resized((size.width, size.height), period));
+    }
+
+    /// Puts the screen back into the desktop's mode.
+    fn restore(&mut self) {
+        if let Some(display) = &self.display
+            && std::mem::take(&mut self.changed)
+            && let Err(error) = display.set_mode(None)
+        {
+            log(&error);
+        }
+    }
+
     /// Waits for the thread that plays, which finishes a running recording first.
     fn finish(&mut self) {
         self.send(Message::Close);
@@ -239,16 +319,17 @@ impl Program {
             let ended = playing.thread.join();
             self.result = ended.unwrap_or_else(|_| Err("stopped by a bug (above)".into()));
         }
+        self.restore();
     }
 }
 
 /// Tells the window's thread however the one that plays ends, a panic included.
-struct EndedOnDrop(EventLoopProxy<Ended>);
+struct EndedOnDrop(EventLoopProxy<Event>);
 
 impl Drop for EndedOnDrop {
     fn drop(&mut self) {
         // The loop may be gone already.
-        let _ = self.0.send_event(Ended);
+        let _ = self.0.send_event(Event::Ended);
     }
 }
 
@@ -258,7 +339,7 @@ fn refresh_period(window: &Window) -> f64 {
     rate.map_or(1.0 / 60.0, |rate| 1000.0 / f64::from(rate.max(1)))
 }
 
-impl ApplicationHandler<Ended> for Program {
+impl ApplicationHandler<Event> for Program {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.playing.is_some() {
             return;
@@ -272,8 +353,11 @@ impl ApplicationHandler<Ended> for Program {
         }
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, _: Ended) {
-        event_loop.exit();
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
+        match event {
+            Event::Mode(mode) => self.set_mode(mode),
+            Event::Ended => event_loop.exit(),
+        }
     }
 
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -287,12 +371,7 @@ impl ApplicationHandler<Ended> for Program {
             }
             WindowEvent::Resized(_)
             | WindowEvent::Moved(_)
-            | WindowEvent::ScaleFactorChanged { .. } => {
-                let Some(playing) = &self.playing else { return };
-                let size = playing.window.inner_size();
-                let period = refresh_period(&playing.window);
-                self.send(Message::Resized((size.width, size.height), period));
-            }
+            | WindowEvent::ScaleFactorChanged { .. } => self.resized(),
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else {
                     return;

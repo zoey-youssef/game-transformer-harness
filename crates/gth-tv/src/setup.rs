@@ -124,6 +124,14 @@ impl Kind {
     }
 }
 
+/// A display mode: what the screen is sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mode {
+    pub width: u32,
+    pub height: u32,
+    pub millihertz: u32,
+}
+
 /// `remembered.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -137,6 +145,8 @@ pub struct Remembered {
     /// Its id: the list of games starts on it.
     pub last_game: String,
     pub size: Size,
+    /// The display mode to play in; `None` for the desktop's.
+    pub mode: Option<Mode>,
 }
 
 impl Remembered {

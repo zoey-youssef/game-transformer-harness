@@ -21,7 +21,7 @@ use crate::mac::Pairing;
 use crate::picture::{Size, Turn};
 use crate::practice::{self, Spot};
 use crate::runs::{self, Run, WARM_UP_RUNS, standing};
-use crate::setup::{Kind, Remembered, Setup};
+use crate::setup::{Kind, Mode, Remembered, Setup};
 use crate::uploads::Uploads;
 use crate::view::{Item, Menu, View};
 
@@ -33,6 +33,9 @@ const AFTER_GAME_OVER_SECONDS: f64 = 3.0;
 
 /// How often the menus look for jobs that take the computer's time.
 const LOOK_FOR_JOBS: Duration = Duration::from_secs(5);
+
+/// How long a new display mode has to be confirmed.
+pub const TRY_MODE: Duration = Duration::from_secs(15);
 
 /// Between a menu and play: time to get a thumb in place.
 pub const COUNTDOWN: Duration = Duration::from_secs(1);
@@ -57,6 +60,17 @@ enum Place {
         selected: usize,
     },
     Settings {
+        selected: usize,
+    },
+    /// The display modes to choose from.
+    Modes {
+        selected: usize,
+    },
+    /// A mode on trial. It goes back by itself: whoever sees nothing can't choose.
+    TryMode {
+        mode: Mode,
+        until: Duration,
+        left: u64,
         selected: usize,
     },
     /// Asking which button does what, and where that was asked for.
@@ -216,6 +230,10 @@ pub struct App {
     unix: u64,
     /// `None` without a pairing, else the thread that sends recordings or why there's none.
     uploads: Option<Result<Uploads, String>>,
+    /// The display modes the screen offers.
+    modes: Vec<Mode>,
+    /// The last one it turned down.
+    refused: Option<Mode>,
     /// Jobs running beside the player, and when to look again.
     jobs: (Vec<String>, Duration),
     /// Lines about the program's timing, for the Settings page.
@@ -279,6 +297,8 @@ impl App {
             had_focus: true,
             unix: 0,
             uploads,
+            modes: Vec::new(),
+            refused: None,
             jobs: (Vec::new(), Duration::ZERO),
             report: Vec::new(),
             quit: false,
@@ -297,6 +317,38 @@ impl App {
 
     pub fn size(&self) -> Size {
         self.remembered.size
+    }
+
+    /// The display modes to offer, best first: the screen's, and again if it's another screen.
+    pub fn set_modes(&mut self, modes: Vec<Mode>) {
+        self.modes = modes;
+        self.refused = None;
+        self.end_trial();
+    }
+
+    /// The screen didn't change to `mode`, and is in the one it was in. So the player goes on
+    /// in that, and doesn't offer this one again before the next start. One that was kept stays
+    /// remembered: the screen may take it then.
+    pub fn refuse_mode(&mut self, mode: Mode) {
+        self.modes.retain(|other| *other != mode);
+        self.refused = Some(mode);
+        self.end_trial();
+    }
+
+    /// Back to the list of modes, which has changed.
+    fn end_trial(&mut self) {
+        if matches!(self.place, Place::TryMode { .. } | Place::Modes { .. }) {
+            self.open_modes(None);
+        }
+    }
+
+    /// The display mode the screen should be in; `None` for the desktop's.
+    pub fn mode(&self) -> Option<Mode> {
+        match self.place {
+            Place::TryMode { mode, .. } => Some(mode),
+            // Another screen may not have the one remembered.
+            _ => (self.remembered.mode).filter(|mode| self.modes.contains(mode)),
+        }
     }
 
     /// Whether the player has chosen to quit. Call [`close`](Self::close) then.
@@ -451,8 +503,15 @@ impl App {
                 self.set_up_buttons(setup, back, key_back && !focused, now);
                 false
             }
+            Place::TryMode { until, mode, .. } if now >= until => {
+                self.open_modes(Some(mode));
+                false
+            }
             place => {
                 self.place = place;
+                if let Place::TryMode { until, left, .. } = &mut self.place {
+                    *left = (*until - now).as_secs_f64().ceil() as u64;
+                }
                 // What went down while the focus was away was no press.
                 let before = if focused { pads } else { &before };
                 if let Some(setup) = self.unknown_pressed(before, now) {
@@ -488,7 +547,8 @@ impl App {
     /// that the setup was left for isn't asked about again while another controller works, so
     /// that a device that is no controller can't keep that one from the menus.
     fn unknown_pressed(&self, before: &[Pad], now: Duration) -> Option<ButtonSetup> {
-        if !self.focus {
+        // A display mode on trial goes back by itself, which the setup would hold up.
+        if !self.focus || matches!(self.place, Place::TryMode { .. }) {
             return None;
         }
         let another = self.pads.iter().any(|pad| self.layouts.knows(pad));
@@ -535,6 +595,14 @@ impl App {
                 }
             }
         }
+    }
+
+    /// The list of display modes, at `mode`.
+    fn open_modes(&mut self, mode: Option<Mode>) {
+        let at = self.modes.iter().position(|other| Some(*other) == mode);
+        self.open(Place::Modes {
+            selected: at.map_or(0, |at| at + 1),
+        });
     }
 
     fn kind(&self) -> Kind {
@@ -791,6 +859,8 @@ impl App {
         let items = match &self.place {
             Place::Games { .. } => self.entries().len(),
             Place::Settings { .. } => SETTINGS.len(),
+            Place::Modes { .. } => self.modes.len() + 1,
+            Place::TryMode { .. } => 2,
             Place::Game { .. } => GAME.len(),
             Place::Spots { .. } => self.spots().len() + 1,
             Place::Paused { .. } => self.pause_items().len(),
@@ -798,6 +868,8 @@ impl App {
         };
         if let Place::Games { selected }
         | Place::Settings { selected }
+        | Place::Modes { selected }
+        | Place::TryMode { selected, .. }
         | Place::Game { selected }
         | Place::Spots { selected }
         | Place::Paused { selected } = &mut self.place
@@ -817,6 +889,33 @@ impl App {
             }
             Place::Games { selected } if confirm => self.choose(selected),
             Place::Settings { selected } => self.change_setting(selected, press, now),
+            Place::Modes { selected: 0 } if confirm => {
+                // The desktop's own needs no trial.
+                self.remembered.mode = None;
+                self.remember();
+                self.open_settings(Setting::Mode);
+            }
+            Place::Modes { selected } if confirm => match self.modes.get(selected - 1) {
+                Some(&mode) => self.open(Place::TryMode {
+                    mode,
+                    until: now + TRY_MODE,
+                    left: TRY_MODE.as_secs(),
+                    selected: 0,
+                }),
+                // The list changed while something else was open over it.
+                None => self.open_modes(None),
+            },
+            Place::Modes { .. } if press == Press::Back => self.open_settings(Setting::Mode),
+            Place::TryMode {
+                mode, selected: 1, ..
+            } if confirm => {
+                self.remembered.mode = Some(mode);
+                self.remember();
+                self.open_settings(Setting::Mode);
+            }
+            Place::TryMode { mode, .. } if confirm || press == Press::Back => {
+                self.open_modes(Some(mode));
+            }
             Place::Game { selected } if confirm => match GAME[selected] {
                 GameItem::Play => self.begin(What::Run),
                 GameItem::Practice if !self.spots().is_empty() => {
@@ -945,6 +1044,14 @@ impl App {
         }
     }
 
+    /// The Settings page, at `setting`.
+    fn open_settings(&mut self, setting: Setting) {
+        let selected = SETTINGS.iter().position(|other| *other == setting);
+        self.open(Place::Settings {
+            selected: selected.unwrap_or(0),
+        });
+    }
+
     fn change_setting(&mut self, selected: usize, press: Press, now: Duration) {
         let forward = match press {
             Press::Confirm | Press::Right => true,
@@ -964,6 +1071,10 @@ impl App {
                 };
                 self.remember();
             }
+            Setting::Mode if press == Press::Confirm && !self.modes.is_empty() => {
+                self.open_modes(self.mode());
+            }
+            Setting::Mode => {}
             Setting::Buttons if press == Press::Confirm => {
                 // The controller that chose this, or with a keyboard the first one.
                 let confirm = RetroButton::B.bit() | RetroButton::Start.bit();
@@ -1002,6 +1113,39 @@ impl App {
                 items: (SETTINGS.iter()).map(|s| self.setting(*s)).collect(),
                 selected: *selected,
                 hint: "Left and right: change · Bomb: back".into(),
+                ..Menu::default()
+            },
+            Place::Modes { selected } => Menu {
+                title: "Screen refresh".into(),
+                lines: [
+                    "Faster shows what you press sooner. A choice that shows no picture goes \
+                     back by itself."
+                        .into(),
+                ]
+                .into_iter()
+                .chain((self.refused).map(|mode| format!("The screen refused {}.", hertz(mode))))
+                .collect(),
+                items: std::iter::once(Item::new("As Windows has it"))
+                    .chain(self.modes.iter().map(|mode| Item::new(hertz(*mode))))
+                    .collect(),
+                selected: *selected,
+                hint: CHOOSE.into(),
+                ..Menu::default()
+            },
+            Place::TryMode {
+                mode,
+                left,
+                selected,
+                ..
+            } => Menu {
+                title: "Is the picture good?".into(),
+                lines: vec![format!("It goes back by itself in {left} seconds.")],
+                items: vec![
+                    Item::new("Go back"),
+                    Item::new(format!("Keep {}", hertz(*mode))),
+                ],
+                selected: *selected,
+                hint: CHOOSE.into(),
                 ..Menu::default()
             },
             Place::Buttons { setup, .. } => setup.menu(),
@@ -1203,18 +1347,20 @@ impl Loaded {
 }
 
 /// An item of the Settings page.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Setting {
     Turn(Kind),
     Size,
+    Mode,
     Buttons,
     Back,
 }
 
-const SETTINGS: [Setting; 5] = [
+const SETTINGS: [Setting; 6] = [
     Setting::Turn(Kind::Vertical),
     Setting::Turn(Kind::Horizontal),
     Setting::Size,
+    Setting::Mode,
     Setting::Buttons,
     Setting::Back,
 ];
@@ -1233,6 +1379,13 @@ impl App {
                 Size::Whole => "even pixels",
                 Size::Fill => "as large as fits",
             }),
+            Setting::Mode if self.modes.is_empty() => {
+                Item::new("Screen refresh").disabled("no choice here")
+            }
+            Setting::Mode => Item::new("Screen refresh").value(match self.mode() {
+                None => "as Windows has it".to_owned(),
+                Some(mode) => hertz(mode),
+            }),
             Setting::Buttons if self.pads.is_empty() => {
                 Item::new("Buttons").disabled("no controller")
             }
@@ -1240,6 +1393,10 @@ impl App {
             Setting::Back => Item::new("Back"),
         }
     }
+}
+
+fn hertz(mode: Mode) -> String {
+    format!("{} Hz", f64::from(mode.millihertz) / 1e3)
 }
 
 /// Minutes and seconds.

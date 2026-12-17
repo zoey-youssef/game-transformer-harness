@@ -12,13 +12,13 @@ use gth_config::RetroButton;
 use gth_play::game::verify;
 use gth_record::{RECORDING_FILES, Recording};
 use gth_test_support::{load_testcore, serial, testcore_game};
-use gth_tv::app::App;
+use gth_tv::app::{App, TRY_MODE};
 use gth_tv::buttons::{Pad, SETUP_WAITS};
 use gth_tv::mac::{Ask, Request};
 use gth_tv::pad::{Input, PadState, layout, xinput};
 use gth_tv::picture::Turn;
 use gth_tv::runs;
-use gth_tv::setup::{Kind, Remembered};
+use gth_tv::setup::{Kind, Mode, Remembered};
 use gth_tv::uploads::Uploads;
 use gth_tv::view::{Menu, View};
 use home::Home;
@@ -557,6 +557,108 @@ fn a_running_job_is_a_warning() {
     assert!(warned(&player));
     std::fs::remove_dir(&job).unwrap();
     player.until("the job is over", 0, |player| !warned(player));
+}
+
+/// A display mode that shows nothing must undo itself, and one that works is kept.
+#[test]
+fn a_display_mode_is_kept_only_when_confirmed() {
+    let _serial = serial();
+    let home = Home::new();
+    let mode = |millihertz| Mode {
+        width: 3840,
+        height: 2160,
+        millihertz,
+    };
+    let offered = vec![mode(120_000), mode(60_000)];
+    let mut player = home.start();
+    player.choose("Settings");
+    player.choose("Screen refresh");
+    assert_eq!(player.menu().title, "Settings", "nothing to choose from");
+    player.app.set_modes(offered.clone());
+    player.choose("Screen refresh");
+    player.choose("120 Hz");
+    assert_eq!(player.app.mode(), Some(mode(120_000)));
+    let until = player.now + TRY_MODE;
+    // A controller without a layout can't open its setup now, which would hold up the way back.
+    for held in [&[][..], &[3], &[]] {
+        player.pads = vec![odd_pad(held)];
+        player.tick(0);
+    }
+    assert_eq!(player.menu().title, "Is the picture good?");
+    player.pads.clear();
+    // Nobody presses a button, then someone does without looking.
+    while player.now < until {
+        player.tick(0);
+    }
+    player.tick(0);
+    assert_eq!(player.app.mode(), None);
+    player.choose("120 Hz");
+    player.press(SHOT);
+    assert_eq!(player.app.mode(), None);
+    player.choose("120 Hz");
+    player.choose("Keep 120 Hz");
+    assert_eq!(player.menu().title, "Settings");
+    drop(player);
+
+    let mut player = home.start();
+    assert_eq!(player.app.mode(), None, "not on another screen");
+    player.app.set_modes(offered);
+    assert_eq!(player.app.mode(), Some(mode(120_000)));
+    player.choose("Settings");
+    player.choose("Screen refresh");
+    player.choose("As Windows has it");
+    assert_eq!(player.app.mode(), None);
+}
+
+/// A refusal leaves the player running in the mode there was, on trial and at a start.
+#[test]
+fn a_display_mode_the_screen_refuses_is_left_alone() {
+    let _serial = serial();
+    let home = Home::new();
+    let mode = |millihertz| Mode {
+        width: 3840,
+        height: 2160,
+        millihertz,
+    };
+    let (fast, usual) = (mode(120_000), mode(60_000));
+    let mut player = home.start();
+    player.app.set_modes(vec![fast, usual]);
+    player.choose("Settings");
+    player.choose("Screen refresh");
+    player.choose("60 Hz");
+    player.choose("Keep 60 Hz");
+    player.choose("Screen refresh");
+    player.choose("120 Hz");
+    player.app.refuse_mode(fast);
+    assert_eq!(player.app.mode(), Some(usual), "the one kept before");
+    let menu = player.menu();
+    assert_eq!(menu.title, "Screen refresh");
+    assert_eq!(menu.lines[1], "The screen refused 120 Hz.");
+    assert!(menu.items.iter().all(|item| item.label != "120 Hz"));
+
+    // The one kept is refused too, as at a start with another cable.
+    player.app.refuse_mode(usual);
+    assert_eq!(player.app.mode(), None);
+    player.press(BACK);
+    assert_eq!(player.menu().title, "Settings");
+    player.press(BACK);
+    player.play();
+    player.app.refuse_mode(usual);
+    player.tick(0);
+    assert!(player.app.view().is_none(), "play goes on");
+    drop(player);
+    let mut player = home.start();
+    player.app.set_modes(vec![fast, usual]);
+    assert_eq!(player.app.mode(), Some(usual), "tried again at a start");
+
+    // Another screen, in the middle of a trial.
+    player.choose("Settings");
+    player.choose("Screen refresh");
+    player.choose("120 Hz");
+    player.app.set_modes(vec![mode(144_000)]);
+    assert_eq!(player.app.mode(), None);
+    assert_eq!(player.menu().title, "Screen refresh");
+    assert_eq!(player.menu().items.len(), 2);
 }
 
 /// A controller without a layout picked up in the pause menu is set up there, and the run goes

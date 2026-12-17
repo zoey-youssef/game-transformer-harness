@@ -10,14 +10,18 @@ use gth_tv::app::{App, Tick};
 use gth_tv::drive::Drive;
 use gth_tv::lag::{Cushion, Lag};
 use gth_tv::pacer::{Pacer, RefreshClock};
+use gth_tv::setup::Mode;
 use gth_tv::view::{Item, Menu, View};
 
+use winit::event_loop::EventLoopProxy;
+
+use crate::Event;
 use crate::pads::Pads;
 use crate::screen::Screen;
 use crate::system;
 
 /// What the window's thread passes on.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum Message {
     /// The window's size, and the screen's refresh period in seconds.
     Resized((u32, u32), f64),
@@ -25,6 +29,10 @@ pub enum Message {
     Keys(u16),
     /// Whether the window has the focus.
     Focused(bool),
+    /// The window is on another screen, in the desktop's mode, with these to choose from.
+    Modes(Vec<Mode>),
+    /// The screen didn't change to this mode.
+    Refused(Mode),
     Close,
 }
 
@@ -37,6 +45,7 @@ const SOUND_AGAIN: f64 = 2.0;
 struct Player {
     screen: Screen,
     messages: Receiver<Message>,
+    window: EventLoopProxy<Event>,
     pads: Pads,
     keys: u16,
     /// Buttons from a file instead.
@@ -48,6 +57,9 @@ struct Player {
     focus: bool,
     /// The focus was lost since the last step, even if it's back.
     unfocused: bool,
+    /// From the window's side, for the app.
+    modes: Option<Vec<Mode>>,
+    refused: Option<Mode>,
 }
 
 /// Plays until the player quits or the window closes. `app` is the reason instead when the
@@ -55,7 +67,7 @@ struct Player {
 pub fn run(
     screen: Screen,
     period: f64,
-    messages: Receiver<Message>,
+    (messages, window): (Receiver<Message>, EventLoopProxy<Event>),
     app: Result<App, String>,
     drive: Option<Drive>,
 ) -> Result<(), String> {
@@ -63,6 +75,7 @@ pub fn run(
     let mut player = Player {
         screen,
         messages,
+        window,
         pads: Pads::new(),
         keys: 0,
         drive,
@@ -72,6 +85,8 @@ pub fn run(
         closing: false,
         focus: true,
         unfocused: false,
+        modes: None,
+        refused: None,
     };
     match app {
         Ok(app) => player.play(app),
@@ -88,6 +103,7 @@ impl Player {
         // The pacer and its frame rate.
         let mut pacer: Option<(Pacer, f64)> = None;
         let mut resting = true;
+        let mut mode = None;
         let mut next_menu = system::now();
         while !app.quitting() && !self.closing {
             self.messages();
@@ -95,6 +111,13 @@ impl Player {
                 app.set_focus(false);
             }
             app.set_focus(self.focus);
+            if let Some(modes) = self.modes.take() {
+                app.set_modes(modes);
+                mode = None;
+            }
+            if let Some(refused) = self.refused.take() {
+                app.refuse_mode(refused);
+            }
             let Some(fps) = app.frame_rate() else {
                 if !resting {
                     resting = true;
@@ -106,6 +129,11 @@ impl Player {
                 let now = system::now();
                 next_menu = now + MENU_FRAME;
                 let tick = self.tick(&mut app, now);
+                if mode != app.mode() {
+                    mode = app.mode();
+                    // The loop outlives this thread.
+                    let _ = self.window.send_event(Event::Mode(mode));
+                }
                 self.screen.show(&app, tick.picture);
                 continue;
             };
@@ -187,6 +215,11 @@ impl Player {
                     self.unfocused |= !focus;
                 }
                 Ok(Message::Focused(_)) => {}
+                Ok(Message::Modes(modes)) => {
+                    self.modes = Some(modes);
+                    self.refused = None; // another screen's
+                }
+                Ok(Message::Refused(mode)) => self.refused = Some(mode),
                 Ok(Message::Close) | Err(TryRecvError::Disconnected) => {
                     self.closing = true;
                     return;

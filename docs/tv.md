@@ -58,6 +58,19 @@ Without `--setup` it reads `gth-tv.toml` beside the program. `gth-tv.log`, besid
 has what went wrong, the controllers, and the timing after each stretch of play. `gth-tv.lock`
 keeps a second player from starting. What's wrong with the setup is shown on the screen too.
 
+### Display mode
+
+The program starts in the desktop's display mode. "Screen refresh" in Settings offers the other
+rates the screen has at the same size: at 120 Hz a picture waits half as long as at 60. A new one
+is on trial for 15 s and goes back by itself unless it's confirmed, since a TV without a picture
+can't be put right with a controller. One that was kept is used from the start, if the screen still
+has it. Windows goes back to the desktop's when the program ends, however it ends.
+
+Windows is asked for the modes of the screen the window is on, and only those it would take now are
+offered. If it refuses one after all, the player goes on in the mode it was in: a trial ends, and a
+kept one isn't used until the next start. `system::Display` makes these calls itself, since winit
+panics at a refusal and goes back on the main screen only, whichever screen was changed.
+
 ### Sound
 
 `gth-play`'s audio device and rate control (docs/human-play.md, "Audio"), with less queued: 30 ms
@@ -323,8 +336,8 @@ in CI.
 
 `tests/app.rs` plays the whole app on the test core: the first start, a run to its game over and
 its recording replayed, the pause menu, runs left or stopped midway, practice tries, a game
-without its ROM, recordings that can't be written, the settings, and an unknown controller set
-up on the screen.
+without its ROM, recordings that can't be written, the settings, a display mode on trial or refused,
+uploads that wait for a run to end, and an unknown controller set up on the screen.
 
 `tests/upload.rs` uploads to the real receiver, which `scripts/upload-join.sh --tv` starts; CI runs
 it on the Mac.

@@ -1,5 +1,5 @@
 //! What the program asks the system for: the time, the thread's priority, that the screen
-//! stays on, and when a picture reached the screen.
+//! stays on, its display modes, and when a picture reached it.
 
 /// When the screen showed what.
 #[derive(Debug, Clone, Copy)]
@@ -19,9 +19,17 @@ pub use self::other::*;
 
 #[cfg(windows)]
 mod windows {
+    use std::fmt;
     use std::sync::OnceLock;
 
+    use gth_tv::setup::Mode;
     use windows::Win32::Graphics::Dxgi::{DXGI_FRAME_STATISTICS, IDXGISwapChain3};
+    use windows::Win32::Graphics::Gdi::{
+        CDS_FULLSCREEN, CDS_TEST, CDS_TYPE, ChangeDisplaySettingsExW, DEVMODEW,
+        DISP_CHANGE_SUCCESSFUL, ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_FLAGS,
+        ENUM_DISPLAY_SETTINGS_MODE, EnumDisplaySettingsExW, GetMonitorInfoW, HMONITOR,
+        MONITORINFOEXW,
+    };
     use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
     use windows::Win32::System::Power::{
         ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
@@ -29,6 +37,9 @@ mod windows {
     use windows::Win32::System::Threading::{
         GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
     };
+    use windows::core::PCWSTR;
+    use winit::platform::windows::MonitorHandleExtWindows;
+    use winit::window::Window;
 
     use super::Shown;
 
@@ -70,6 +81,107 @@ mod windows {
         }
     }
 
+    /// A screen, by the name Windows gives its output, such as `\\.\DISPLAY1`.
+    #[derive(Clone, PartialEq, Eq)]
+    pub struct Display([u16; 32]);
+
+    impl fmt::Display for Display {
+        fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            let end = self.0.iter().position(|unit| *unit == 0).unwrap_or(32);
+            f.write_str(&String::from_utf16_lossy(&self.0[..end]))
+        }
+    }
+
+    impl Display {
+        /// The one the window is on.
+        pub fn of(window: &Window) -> Option<Display> {
+            let monitor = HMONITOR(window.current_monitor()?.hmonitor() as *mut _);
+            let mut info = MONITORINFOEXW::default();
+            info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+            // SAFETY: `info` is valid for the write of the size it says; a monitor that has
+            // gone fails the call.
+            let read = unsafe { GetMonitorInfoW(monitor, (&raw mut info).cast()) };
+            read.as_bool().then_some(Display(info.szDevice))
+        }
+
+        fn name(&self) -> PCWSTR {
+            PCWSTR(self.0.as_ptr())
+        }
+
+        fn settings(&self, number: ENUM_DISPLAY_SETTINGS_MODE) -> Option<DEVMODEW> {
+            let mut settings = DEVMODEW {
+                dmSize: size_of::<DEVMODEW>() as u16,
+                ..Default::default()
+            };
+            let flags = ENUM_DISPLAY_SETTINGS_FLAGS(0); // only what the screen can show
+            // SAFETY: the name ends with a zero, and `settings` is valid for the write.
+            let read = unsafe { EnumDisplaySettingsExW(self.name(), number, &mut settings, flags) };
+            read.as_bool().then_some(settings)
+        }
+
+        /// The modes that differ from the present one in the refresh rate alone.
+        fn rates(&self) -> Vec<(Mode, DEVMODEW)> {
+            const INTERLACED: u32 = 2;
+            let Some(now) = self.settings(ENUM_CURRENT_SETTINGS) else {
+                return Vec::new();
+            };
+            let size = |s: &DEVMODEW| (s.dmPelsWidth, s.dmPelsHeight, s.dmBitsPerPel);
+            (0..)
+                .map_while(|number| self.settings(ENUM_DISPLAY_SETTINGS_MODE(number)))
+                // SAFETY: for a screen the union holds the flags.
+                .filter(|s| unsafe { s.Anonymous2.dmDisplayFlags } & INTERLACED == 0)
+                // 0 and 1 stand for the hardware's own rate.
+                .filter(|s| size(s) == size(&now) && s.dmDisplayFrequency > 1)
+                .map(|s| {
+                    let mode = Mode {
+                        width: s.dmPelsWidth,
+                        height: s.dmPelsHeight,
+                        millihertz: s.dmDisplayFrequency * 1000,
+                    };
+                    (mode, s)
+                })
+                .collect()
+        }
+
+        fn change(&self, settings: Option<&DEVMODEW>, flags: CDS_TYPE) -> Result<(), String> {
+            let settings = settings.map(|settings| &raw const *settings);
+            // SAFETY: the name ends with a zero, and `settings` is a whole DEVMODEW or none.
+            let result =
+                unsafe { ChangeDisplaySettingsExW(self.name(), settings, None, flags, None) };
+            match result {
+                DISP_CHANGE_SUCCESSFUL => Ok(()),
+                other => Err(format!("{self} refused the display mode ({})", other.0)),
+            }
+        }
+
+        /// The refresh rates it has at its present size and takes, the fastest first.
+        pub fn modes(&self) -> Vec<Mode> {
+            let mut modes: Vec<Mode> = (self.rates().iter())
+                .filter(|(_, settings)| self.change(Some(settings), CDS_TEST).is_ok())
+                .map(|(mode, _)| *mode)
+                .collect();
+            modes.sort_by_key(|mode| std::cmp::Reverse(mode.millihertz));
+            modes.dedup();
+            modes
+        }
+
+        /// Changes to `mode`, or back to the desktop's for `None`. A refusal leaves the mode as
+        /// it was. Windows itself goes back when the program ends, however it ends.
+        ///
+        /// Not through winit, which panics at a refusal, and whose way back is the main screen's
+        /// whichever screen was changed (0.30.13).
+        pub fn set_mode(&self, mode: Option<Mode>) -> Result<(), String> {
+            let Some(mode) = mode else {
+                return self.change(None, CDS_TYPE(0));
+            };
+            let rates = self.rates();
+            let (_, settings) = (rates.iter().find(|(other, _)| *other == mode))
+                .ok_or_else(|| format!("{self} no longer has this display mode"))?;
+            self.change(Some(settings), CDS_TEST)?;
+            self.change(Some(settings), CDS_FULLSCREEN)
+        }
+    }
+
     fn swap_chain(surface: &wgpu::Surface) -> Option<IDXGISwapChain3> {
         // SAFETY: the surface isn't destroyed while the guard lives, and the swap chain is
         // only asked questions.
@@ -103,14 +215,77 @@ mod windows {
                 .wrapping_sub(stats.PresentRefreshCount),
         })
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn display(name: &str) -> Display {
+            let mut units = [0; 32];
+            for (unit, from) in units.iter_mut().zip(name.encode_utf16()) {
+                *unit = from;
+            }
+            Display(units)
+        }
+
+        /// A refusal is an answer, not a panic. Changes nothing on this machine's screen.
+        #[test]
+        fn a_mode_the_screen_does_not_have_is_refused() {
+            let none = display(r"\\.\NONE");
+            assert_eq!(none.to_string(), r"\\.\NONE");
+            assert_eq!(none.modes(), []);
+            let mode = Mode {
+                width: 1,
+                height: 1,
+                millihertz: 1_000_000,
+            };
+            assert!(none.set_mode(Some(mode)).is_err());
+            let main = display(r"\\.\DISPLAY1");
+            println!("{main}: {:?}", main.modes());
+            assert!(main.set_mode(Some(mode)).is_err());
+            if let Some(mut settings) = main.settings(ENUM_CURRENT_SETTINGS) {
+                settings.dmPelsWidth = 12_345;
+                assert!(main.change(Some(&settings), CDS_TEST).is_err());
+            }
+        }
+    }
 }
 
 #[cfg(not(windows))]
 mod other {
+    use std::convert::Infallible;
+    use std::fmt;
     use std::sync::OnceLock;
     use std::time::Instant;
 
+    use gth_tv::setup::Mode;
+    use winit::window::Window;
+
     use super::Shown;
+
+    /// There is none whose mode can be changed: the Mac build is for looking at the picture.
+    #[derive(Clone, PartialEq, Eq)]
+    pub struct Display(Infallible);
+
+    impl fmt::Display for Display {
+        fn fmt(&self, _: &mut fmt::Formatter) -> fmt::Result {
+            match self.0 {}
+        }
+    }
+
+    impl Display {
+        pub fn of(_: &Window) -> Option<Display> {
+            None
+        }
+
+        pub fn modes(&self) -> Vec<Mode> {
+            match self.0 {}
+        }
+
+        pub fn set_mode(&self, _: Option<Mode>) -> Result<(), String> {
+            match self.0 {}
+        }
+    }
 
     /// Seconds since the first call.
     pub fn now() -> f64 {

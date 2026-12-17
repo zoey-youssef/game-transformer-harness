@@ -37,11 +37,12 @@ wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "meta
 gilrs = "0.11.2"
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 
-# What the program asks Windows for itself: controllers, the screen's timing, the thread's
-# priority. The version wgpu, cpal and gilrs use.
+# What the program asks Windows for itself: controllers, the screen's modes and timing, the
+# thread's priority. The version wgpu, cpal and gilrs use.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
   "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Gdi",
   "Win32_System_Performance",
   "Win32_System_Power",
   "Win32_System_Threading",
