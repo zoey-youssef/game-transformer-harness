@@ -1,0 +1,7 @@
+//! The TV player's library (docs/tv.md): everything that decides something, without a
+//! window, a device or a clock of its own. The `gth-tv` program opens the window, reads the
+//! controllers and calls this with the time and the buttons held, so tests drive it the same
+//! way.
+
+pub mod controls;
+pub mod pad;

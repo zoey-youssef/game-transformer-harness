@@ -16,8 +16,8 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use gth_config::RetroButton;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::input::StickMap;
 
@@ -27,7 +27,7 @@ pub mod desktop;
 pub use desktop::*;
 
 /// Which stick drives the d-pad.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stick {
     Left,
@@ -35,7 +35,7 @@ pub enum Stick {
 }
 
 /// One controller model, with buttons of type `B` (gilrs's on the desktop).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ControllerBindings<B> {
     /// See [`StickMap::new`].

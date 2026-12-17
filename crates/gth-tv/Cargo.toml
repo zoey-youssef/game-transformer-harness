@@ -1,0 +1,32 @@
+# A workspace of its own, which the root workspace excludes: the player's GPU, text and TLS
+# libraries stay out of the harness's builds and lock (docs/tv.md, "Its own workspace").
+[workspace]
+
+[package]
+name = "gth-tv"
+description = "The TV player: play, practice and record with only a controller, on a screen that may stand upright"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/zoey-youssef/game-transformer-harness"
+publish = false
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[dependencies]
+gth-config = { path = "../gth-config" }
+gth-play = { path = "../gth-play", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
+
+[dev-dependencies]
+gth-test-support = { path = "../gth-test-support" }
+
+# Line numbers in backtraces without the size of full debug information: the GPU crates are big.
+[profile.dev]
+debug = "line-tables-only"

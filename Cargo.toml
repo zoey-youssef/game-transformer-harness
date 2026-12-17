@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# The TV player has a workspace and lock of its own, so its GPU libraries stay out of these
+# builds (docs/tv.md).
+exclude = ["crates/gth-tv"]
 
 [workspace.package]
 version = "0.1.0"

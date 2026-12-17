@@ -19,6 +19,7 @@ native calls, and the reward function) and only orchestrates.
 | `gth-py` | The PyO3 extension module `gtharness._native`: glue that converts types and errors. | Logic: it goes in the crate it belongs to |
 | `gth-libretro-sys` | The FFI subset of `libretro.h` we use, hand-written (docs/libretro.md). | Logic, safe wrappers (those are `gth-core`'s) |
 | `gth-play` | The human-play recorder (docs/human-play.md): a library with the headless half (session and hotkeys, bindings, stick mapping, display scaling, audio rate control, latency probe, headless smoke, verify and rerecord), the `gth-play` binary that adds the window (winit + softbuffer), audio (cpal) and gamepads (gilrs), and the headless `gth-verify` binary. The only crate with windowing, audio or controller dependencies, all behind its default `desktop` feature: without it the library and `gth-verify` build for any target (docs/human-play.md, "Feature gate"). | Anything `gth-py` or Python uses; emulation (that's `gth-core`'s) |
+| `gth-tv` | The TV player (docs/tv.md): play, practice and recording with only a controller, the whole picture turned for an upright screen. Not a member of the root workspace: it has its own workspace and lock, so its GPU and text libraries stay out of every other build. | Sessions, recording, emulation (that's `gth-play`, `gth-record` and `gth-core`) |
 | `gth-android` | The Android play app's native half (docs/android.md), a `cdylib` the Kotlin app in `android/` loads: `gth-play`'s session on a game thread (recording splits, pause and resume, the resume state), controllers from Android key codes and axes, the display into a window target, the audio queue, and the JNI exports matching `Native.kt`. Its Android-only code (`ndk`, `ndk-context`, `cpal`) is behind `target_os = "android"`; the rest builds and is tested on every target. | Emulation, recording or rewind logic (that's `gth-core`, `gth-record` and `gth-play`); UI (Kotlin) |
 | `gth-testcore` | A tiny deterministic libretro core (a `cdylib`) that tests and CI load instead of real cores and ROMs. | Dependencies on the host crates (it may use `gth-libretro-sys`) |
 | `gth-test-support` | Helpers shared by Rust tests (a dev-dependency): building and locating the test core, the serial lock, the `testcore` game, temporary directories (docs/testing.md). | Anything non-test code uses |
@@ -231,7 +232,7 @@ How `gth-core` keeps that safe (`crates/gth-core/src/host.rs`, `core.rs`):
 ## Repository layout
 
 ```
-crates/            Rust workspace members (gth-*)
+crates/            Rust workspace members (gth-*); gth-tv is a workspace of its own (docs/tv.md)
 python/gtharness/  Python package; maturin builds _native into it
 android/           the Android app's Gradle project (Kotlin; docs/android.md)
 games/             one directory per game with its game.toml (docs/games.md)

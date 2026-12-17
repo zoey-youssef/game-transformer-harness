@@ -1,0 +1,4 @@
+# Not crates/gth-tv/target: ignored build output left there when an older commit is checked out
+# would make the directory a member without a Cargo.toml of the root workspace's `crates/*`.
+[build]
+target-dir = "../../target/tv"

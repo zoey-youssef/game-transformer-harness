@@ -177,10 +177,11 @@ fn build_lock() -> File {
 
 fn build_testcore() -> PathBuf {
     let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()));
-    // The calling test's package dir, read at run time: a path baked in with `env!` goes stale
-    // when worktrees share a CARGO_TARGET_DIR and cargo reuses this crate's build from another.
+    // Beside the calling test's package, read at run time: a path baked in with `env!` goes
+    // stale when worktrees share a CARGO_TARGET_DIR and cargo reuses this crate's build from
+    // another. In the test core's own directory, since gth-tv's workspace doesn't have it.
     if let Some(dir) = std::env::var_os("CARGO_MANIFEST_DIR") {
-        cargo.current_dir(dir);
+        cargo.current_dir(Path::new(&dir).join("../gth-testcore"));
     }
     cargo.args([
         "build",

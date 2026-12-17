@@ -24,6 +24,9 @@ Headless libretro cores behind a Python gymnasium environment, with all per-fram
   rewards and returns-to-go from RAM (numpy). Read before touching `python/gtharness/train/`.
 - [docs/human-play.md](docs/human-play.md): `gth-play`, the human-play recorder (window,
   audio, gamepads, bindings, latency). Read before touching `crates/gth-play`.
+- [docs/tv.md](docs/tv.md): `gth-tv`, the full-screen, controller-only player for a TV that may
+  stand upright, in a workspace and lock of its own. Read before touching `crates/gth-tv`, or
+  bumping a dependency the two locks share.
 - [docs/android.md](docs/android.md): the Android play app: `crates/gth-android` (the session
   behind JNI) and `android/` (the Kotlin shell), the JNI contract, threading, what is tested
   where, and the device checklist. Read before touching either.

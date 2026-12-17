@@ -1,0 +1,70 @@
+name: TV player
+
+# crates/gth-tv (docs/tv.md) has a workspace and lock of its own, so its GPU libraries cost
+# ci.yml nothing. It runs when the player, a crate it uses or what its tests read changes.
+on:
+  push:
+    paths:
+      - ".github/workflows/tv.yml"
+      - "crates/**"
+      - "!crates/gth-android/**"
+      - "!crates/gth-datasets/**"
+      - "!crates/gth-py/**"
+      - "games/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - "scripts/check-tv-lock.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tv-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: tv ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows is what it's for; the Mac is where its picture is checked by eye.
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates/gth-tv
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The test core builds in the root workspace's target directory.
+          workspaces: |
+            crates/gth-tv -> ../../target/tv
+            .
+
+      - uses: astral-sh/setup-uv@v10.4.0  # no major tag after v7: bump by hand
+        with:
+          version: "0.13.10"  # as in ci.yml; bump both together
+
+      - name: Shared crates have the root lock's versions
+        run: uv run --no-project --python 3.12 python ../../scripts/check-tv-lock.py
+
+      - name: cargo fmt
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: cargo test
+        run: cargo test --locked
