@@ -15,6 +15,7 @@ import io.github.zoeyyoussef.gth.Native
 import io.github.zoeyyoussef.gth.RewindLength
 import io.github.zoeyyoussef.gth.Settings
 import io.github.zoeyyoussef.gth.Storage
+import io.github.zoeyyoussef.gth.upload.Address
 import io.github.zoeyyoussef.gth.upload.Pairing
 import io.github.zoeyyoussef.gth.upload.UploadQueue
 import io.github.zoeyyoussef.gth.upload.UploadState
@@ -77,6 +78,9 @@ class SettingsActivity : Activity() {
                 },
             ),
         )
+        if (pairing != null) {
+            column.addView(addressButton(UploadState(storage.recordingsDir), pairing))
+        }
         column.addView(label("Per game (changes here are kept at once)"))
         column.addView(perGame, MATCH_PARENT, WRAP_CONTENT)
         showPerGame()
@@ -98,6 +102,50 @@ class SettingsActivity : Activity() {
         val scroll = ScrollView(this)
         scroll.addView(column, MATCH_PARENT, WRAP_CONTENT)
         setContentView(scroll)
+    }
+
+    /**
+     * The receiver's address, to set by hand when it moved to where nothing finds it. It
+     * changes only where the phone looks: the pairing's certificate still decides who it is.
+     */
+    private fun addressButton(state: UploadState, pairing: Pairing): Button {
+        lateinit var view: Button
+        view = button(UploadText.addressButton(state.manualAddress())) {
+            val typed = field("host or host:port", state.manualAddress()?.toString().orEmpty())
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Receiver's address")
+                .setMessage(UploadText.ADDRESS_HELP)
+                .setView(typed)
+                .setPositiveButton("Save", null) // set below: a bad address keeps it open
+                .setNeutralButton("Find it automatically") { _, _ -> save(state, null, view) }
+                .setNegativeButton("Cancel", null)
+                .show()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val address = Address.parse(typed.text.toString(), pairing.port)
+                if (address == null) {
+                    typed.error = "Not an address: host or host:port"
+                } else {
+                    save(state, address, view)
+                    dialog.dismiss()
+                }
+            }
+        }
+        return view
+    }
+
+    /** Keeps the [address] and tries the waiting uploads there at once. */
+    private fun save(state: UploadState, address: Address?, shown: Button) {
+        val recordings = storage.recordingsDir
+        worker.execute {
+            state.setManualAddress(address)
+            UploadQueue(applicationContext).retryAll(recordings)
+            runOnUiThread {
+                if (!isDestroyed) {
+                    shown.text = UploadText.addressButton(address)
+                    showUploads()
+                }
+            }
+        }
     }
 
     /**

@@ -39,12 +39,9 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
         if (!dir.isDirectory) return Result.success() // cleared in Settings
         val pairing = Pairing.load(Storage(applicationContext).pairingFile)
             ?: return Result.retry() // not paired yet: the recording waits
-        val discovery = Discovery(applicationContext)
         val client = HttpsUploadClient(
             pairing,
-            addresses = {
-                Address.candidates(discovery.find(), state.lastAddress(), pairing)
-            },
+            addresses = { state.candidates(Discovery(applicationContext).find(), pairing) },
             onReached = { address -> state.reached(address, System.currentTimeMillis()) },
         )
         val outcome = step(dir, client) { isStopped }

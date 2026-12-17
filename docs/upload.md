@@ -392,6 +392,8 @@ move to another machine without pairing again:
    known) and its releases folder.
 3. Start the new one with them. One receiver at a time: two would split the inbox.
 
+If the phone missed step 1, type the new address in the app's Settings ("Receiver's address").
+
 ## App releases
 
 The receiver knows the app's builds from one folder, `--releases-dir`, which it only reads.
@@ -512,9 +514,10 @@ sends anything else. On `verified` the phone deletes its copy; `desynced` and
 `unverifiable` keep it, with the Mac's detail.
 
 **Finding the Mac.** Each pass tries, in order, until one completes a TLS handshake with the
-pinned certificate: the addresses advertising `_gthrec._tcp` with `v=1` (an NsdManager
-browse of 2 s in all, then up to 2 s to resolve each of at most four services, IPv4 only),
-the address that last accepted a request, and the pairing's own address.
+pinned certificate: the address typed in Settings, if any; the addresses advertising
+`_gthrec._tcp` with `v=1` (an NsdManager browse of 2 s in all, then up to 2 s to resolve each
+of at most four services, IPv4 only); the address that last accepted a request; the ones the
+receiver said it can also be found at (`also_at`, "Updates and games"); and the pairing's own.
 A refused connection or another certificate moves on to the next address; the token is sent
 only after the pinned handshake. The pin is the whole identity: the certificate's host name
 and validity dates are not checked.
@@ -529,5 +532,5 @@ and one button per problem status to delete those recordings after a confirmatio
 **State on the phone.** Beside the recordings, never in WorkManager's data:
 `<name>.gthrec.upload` is the status the worker last saw for that recording (status,
 detail, time), and `uploads.json` holds the number of recordings verified so far, the
-address and time of the Mac's last accepted request, and why it refuses the phone, if it
-does.
+address and time of the Mac's last accepted request, the address typed in Settings, the
+receiver's `also_at`, and why it refuses the phone, if it does.

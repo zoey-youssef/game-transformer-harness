@@ -1,6 +1,7 @@
 package io.github.zoeyyoussef.gth.upload
 
 import java.io.File
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -198,13 +199,51 @@ class UploadStateTest {
                 Address("192.168.1.9", 8765),
                 Address("192.168.1.2", 8765),
             ),
-            Address.candidates(listOf(Address("10.0.0.5", 8765)), state.lastAddress(), pairing),
-        )
-        assertEquals(
-            listOf(Address("192.168.1.2", 8765)),
-            Address.candidates(listOf(Address("192.168.1.2", 8765)), null, pairing),
+            state.candidates(listOf(Address("10.0.0.5", 8765)), pairing),
         )
         assertTrue(File(root, "uploads.json").isFile)
+        val fresh = UploadState(temp.newFolder())
+        assertEquals(
+            "no repeats",
+            listOf(Address("192.168.1.2", 8765)),
+            fresh.candidates(listOf(Address("192.168.1.2", 8765)), pairing),
+        )
+    }
+
+    @Test
+    fun aReceiverThatMovesIsFoundWithoutPairingAgain() {
+        val pairing = Pairing("192.168.1.2", 8765, "0".repeat(64), "1".repeat(64), "Mac")
+        val old = Address("192.168.1.9", 8765)
+        val server = Address("server.home", 47873)
+        state.reached(old, 1)
+        state.setAlsoAt(listOf(server))
+        val paired = Address("192.168.1.2", 8765)
+        assertEquals(listOf(old, server, paired), state.candidates(emptyList(), pairing))
+        // Once it answers at the new place, that comes first.
+        state.reached(server, 2)
+        assertEquals(listOf(server, paired), state.candidates(emptyList(), pairing))
+        // The new one names no other address: the old list goes.
+        state.setAlsoAt(emptyList())
+        assertEquals(emptyList<Address>(), state.alsoAt())
+        // Typed in Settings: before anything else, until it is taken back.
+        val typed = Address("10.1.1.1", 47873)
+        state.setManualAddress(typed)
+        assertEquals(typed, UploadState(root).manualAddress())
+        assertEquals(listOf(typed, server, paired), state.candidates(emptyList(), pairing))
+        state.setManualAddress(null)
+        assertNull(state.manualAddress())
+        assertEquals(listOf(server, paired), state.candidates(emptyList(), pairing))
+    }
+
+    @Test
+    fun onlyAHostAndAPortAreAnAddress() {
+        assertEquals(Address("server.home", 47873), Address.parse(" server.home ", 47873))
+        assertEquals(Address("10.0.0.2", 81), Address.parse("10.0.0.2:81", 47873))
+        val bad = listOf("", "a b", "host:", "host:0", "host:70000", "https://x", "a/b", "-x", "u@h")
+        for (text in bad) assertNull(text, Address.parse(text, 47873))
+        val listed = JSONArray("""[{"host":"a","port":1},{"host":"b/c","port":1},7,{"host":"d"}]""")
+        assertEquals(listOf(Address("a", 1)), Address.parseList(listed))
+        assertEquals(listOf(Address("a", 1)), Address.parseList(Address.toJson(listOf(Address("a", 1)))))
     }
 
     private companion object {

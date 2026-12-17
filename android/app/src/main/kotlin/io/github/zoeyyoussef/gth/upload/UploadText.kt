@@ -48,6 +48,14 @@ object UploadText {
         return "The Mac last answered $ago."
     }
 
+    /** Settings' button for the receiver's address typed by hand, null when there is none. */
+    fun addressButton(manual: Address?): String =
+        "Receiver's address: " + (manual?.toString() ?: "found automatically")
+
+    const val ADDRESS_HELP =
+        "Only needed if the receiver moved and the phone can't find it. It must be the " +
+            "receiver this phone is paired with: nothing is sent to any other."
+
     /** What Settings' confirmation says is lost by clearing the recordings with [status]. */
     fun clearWarning(status: String): String =
         "They are deleted from the phone for good. " + when (status) {

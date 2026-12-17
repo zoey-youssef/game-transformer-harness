@@ -2,6 +2,7 @@ package io.github.zoeyyoussef.gth.upload
 
 import java.io.File
 import java.io.IOException
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -14,6 +15,7 @@ import org.json.JSONObject
  *   <name>.gthrec/            a recording; it is queued exactly while it is here and complete
  *   <name>.gthrec.upload      the status the worker last saw for it: {"status", "detail", "time"}
  *   uploads.json              {"verified", "last_contact", "last_host", "last_port",
+ *                              "manual_host", "manual_port", "also_at": [{"host", "port"}],
  *                              "blocked", "blocked_time", "blocked_pairing"}
  * ```
  *
@@ -169,12 +171,40 @@ class UploadState(private val recordingsDir: File) {
     }
 
     /** The address the Mac last answered at, or null. */
-    fun lastAddress(): Address? {
-        val ledger = readLedger()
-        val host = ledger.optString("last_host", "")
-        val port = ledger.optInt("last_port", 0)
-        return if (host.isEmpty() || port <= 0) null else Address(host, port)
+    fun lastAddress(): Address? = address(readLedger(), "last_host", "last_port")
+
+    /** The address typed in Settings, tried before any other, or null. */
+    fun manualAddress(): Address? = address(readLedger(), "manual_host", "manual_port")
+
+    /** Keeps the address typed in Settings; null forgets it. */
+    fun setManualAddress(address: Address?) = updateLedger {
+        it.put("manual_host", address?.host).put("manual_port", address?.port)
     }
+
+    /**
+     * Keeps where the receiver says it can also be found (`also_at` of `GET /v1/app`): the
+     * address it is about to move to. Each answer replaces the last one's list.
+     */
+    fun setAlsoAt(addresses: List<Address>) {
+        if (addresses == alsoAt()) return // no write
+        updateLedger { it.put("also_at", Address.toJson(addresses)) }
+    }
+
+    fun alsoAt(): List<Address> = Address.parseList(readLedger().optJSONArray("also_at"))
+
+    /**
+     * The addresses to try, in order: the one typed in Settings, what discovery found now,
+     * where the receiver last answered, where it said it would also be, the pairing's own.
+     * No repeats.
+     */
+    fun candidates(discovered: List<Address>, pairing: Pairing): List<Address> =
+        (
+            listOfNotNull(manualAddress()) + discovered + listOfNotNull(lastAddress()) +
+                alsoAt() + Address(pairing.host, pairing.port)
+            ).distinct()
+
+    private fun address(ledger: JSONObject, host: String, port: String): Address? =
+        Address(ledger.optString(host, ""), ledger.optInt(port, 0)).takeIf { it.isValid }
 
     fun summary(): Summary {
         var queued = 0
@@ -295,12 +325,34 @@ class UploadState(private val recordingsDir: File) {
 
 /** Where the Mac may be. Only a hint: the pinned certificate decides (docs/upload.md). */
 data class Address(val host: String, val port: Int) {
+    /** A name or IPv4 address and a port: what [parse] accepts and the client can open. */
+    val isValid: Boolean
+        get() = HOST.matches(host) && port in 1..65535
+
+    /** As [parse] reads it. */
+    override fun toString(): String = "$host:$port"
+
     companion object {
-        /**
-         * The addresses to try, in order: what discovery found now, where the Mac last
-         * answered, the pairing's own. No repeats.
-         */
-        fun candidates(discovered: List<Address>, last: Address?, pairing: Pairing): List<Address> =
-            (discovered + listOfNotNull(last) + Address(pairing.host, pairing.port)).distinct()
+        private val HOST = Regex("^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
+
+        /** `HOST` or `HOST:PORT`, the port [defaultPort] if not given; null if it's neither. */
+        fun parse(text: String, defaultPort: Int): Address? {
+            val parts = text.trim().split(":")
+            val port = if (parts.size == 1) defaultPort else parts[1].toIntOrNull()
+            return if (parts.size > 2 || port == null) null
+            else Address(parts[0], port).takeIf { it.isValid }
+        }
+
+        /** The valid ones of a JSON list of `{"host", "port"}`; none for null. */
+        fun parseList(array: JSONArray?): List<Address> {
+            if (array == null) return emptyList()
+            return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                .map { Address(it.optString("host"), it.optInt("port")) }
+                .filter { it.isValid }
+        }
+
+        fun toJson(addresses: List<Address>): JSONArray = JSONArray(
+            addresses.map { JSONObject().put("host", it.host).put("port", it.port) },
+        )
     }
 }

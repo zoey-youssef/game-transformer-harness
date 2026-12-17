@@ -50,7 +50,7 @@ class UploadJoinTest {
         while (true) {
             val client = HttpsUploadClient(
                 pairing,
-                addresses = { Address.candidates(emptyList(), state.lastAddress(), pairing) },
+                addresses = { state.candidates(emptyList(), pairing) },
                 onReached = { state.reached(it, System.currentTimeMillis()) },
             )
             outcome = UploadWorker.step(dir, client)

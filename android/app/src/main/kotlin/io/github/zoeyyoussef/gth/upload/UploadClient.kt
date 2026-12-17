@@ -47,8 +47,8 @@ class UploadRefused(val httpStatus: Int, val code: String, message: String) : Ex
  * - **Trust** is the pinned certificate alone ([PinnedTrustManager]): no system
  *   authorities, and any host name, since the certificate is self-signed for no particular
  *   host.
- * - **Where**: the first request tries [addresses] in order (discovery's, the last that
- *   answered, the pairing's) until one completes the TLS handshake, and the client keeps
+ * - **Where**: the first request tries [addresses] in order
+ *   ([UploadState.candidates]) until one completes the TLS handshake, and the client keeps
  *   that one. A refused connection or another certificate moves on to the next.
  * - **The token** goes in `Authorization: Bearer` and nowhere else: never in a log or an
  *   exception's message.
