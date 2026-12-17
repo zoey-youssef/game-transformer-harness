@@ -23,6 +23,7 @@ One module per concern, each name re-exported here:
 - ``pairing``: the credentials, :func:`pair` and the LAN address;
 - ``server``: :class:`ReceiverServer`, the mDNS advert and :func:`serve`;
 - ``releases``: :class:`Releases`, the app builds in the releases folder;
+- ``offers``: :class:`Offers`, what the phone may download: the newest app, the games' files;
 - ``publishing``: :func:`publish`, which checks a build and puts it there;
 - ``cli``: ``gth receive pair``, ``serve`` and ``publish``;
 - ``_durable``: writes and renames that survive a power cut.
@@ -32,6 +33,7 @@ from gtharness.errors import ConfigError
 from gtharness.receive.checking import Checker
 from gtharness.receive.cli import add_parser, credentials_dir, main
 from gtharness.receive.inbox import Receiver
+from gtharness.receive.offers import Address, GameFiles, Offers
 from gtharness.receive.pairing import Credentials, credentials, lan_address, pair
 from gtharness.receive.protocol import (
     DEFAULT_PORT,
@@ -72,11 +74,14 @@ __all__ = [
     "PACKAGE",
     "PROTOCOL_VERSION",
     "SERVICE_TYPE",
+    "Address",
     "Builds",
     "Checker",
     "ConfigError",
     "Credentials",
+    "GameFiles",
     "Manifest",
+    "Offers",
     "Pairing",
     "Published",
     "Receiver",

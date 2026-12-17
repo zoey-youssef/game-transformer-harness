@@ -18,10 +18,11 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from gtharness.errors import ConfigError
 from gtharness.receive.inbox import Receiver
+from gtharness.receive.offers import Offers
 from gtharness.receive.pairing import Credentials, credentials, lan_address
 from gtharness.receive.protocol import (
     MAX_COMMIT_BYTES,
@@ -79,6 +80,10 @@ def _linger(connection: socket.socket) -> None:
 _GET = re.compile(r"/v1/recordings/([^/]+)")
 _PUT = re.compile(r"/v1/recordings/([^/]+)/files/([^/]+)")
 _POST = re.compile(r"/v1/recordings/([^/]+)/commit")
+_APP_FILE = re.compile(r"/v1/app/([0-9a-f]{64})")
+_GAME_FILE = re.compile(r"/v1/games/files/([0-9a-f]{64})")
+_GAME_FILE_IN_LOG = re.compile(r"/v1/games/files/\S*")
+_RANGE = re.compile(r"bytes=([0-9]{1,18})-")
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -121,6 +126,9 @@ class _Handler(BaseHTTPRequestHandler):
                 raise Refused(401, "unauthorized", "a missing or wrong token")
             if method != "GET":
                 body = _Body(self.rfile, self._content_length())
+            if method == "GET" and (file := self._file()) is not None:
+                self._send_file(*file)
+                return
             status, answer = 200, self._route(method, body)
         except Refused as refused:
             status, answer = refused.status, refused.body()
@@ -135,6 +143,43 @@ class _Handler(BaseHTTPRequestHandler):
         if method != "GET" and (status == 403 or body is None or body.left):
             self.close_connection = True
         self._respond(status, answer)
+
+    def _file(self) -> tuple[BinaryIO, int] | None:
+        """The open file and its size that a GET of an offered file's bytes answers, None for
+        any other request."""
+        if found := _APP_FILE.fullmatch(self.path):
+            return self.server.offers.app_file(found.group(1))
+        if found := _GAME_FILE.fullmatch(self.path):
+            return self.server.offers.game_file(found.group(1))
+        return None
+
+    def _send_file(self, file: BinaryIO, size: int) -> None:
+        """Answers with ``file``'s bytes: from N on for ``Range: bytes=N-`` (206), which is how
+        the phone goes on after a lost connection, whole for any other range. The request
+        names the content's hash, so the rest is always the same file's. A failure
+        after the first byte can only close the connection: the phone sees it is short."""
+        with file:
+            asked = _RANGE.fullmatch(self.headers.get("Range", ""))
+            start = int(asked.group(1)) if asked else 0
+            if start >= size and asked:
+                raise Refused(416, "bad-range", f"the file has {size} bytes")
+            self.send_response(206 if asked else 200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size - start))
+            if asked:
+                self.send_header("Content-Range", f"bytes {start}-{size - 1}/{size}")
+            self.end_headers()
+            try:
+                file.seek(start)
+                left = size - start
+                while left:
+                    data = file.read(min(left, 1 << 18))
+                    if not data:
+                        raise ConnectionError("the file ended early")
+                    self.wfile.write(data)
+                    left -= len(data)
+            except OSError:
+                self.close_connection = True
 
     def _drain(self, body: _Body | None) -> _Body | None:
         """Reads and discards what is left of a body within its request's cap, so a client
@@ -177,6 +222,10 @@ class _Handler(BaseHTTPRequestHandler):
         path = self.path
         if method == "GET" and (found := _GET.fullmatch(path)):
             return self.server.receiver.status(found.group(1)).to_json()
+        if method == "GET" and path == "/v1/app":
+            return self.server.offers.app()
+        if method == "GET" and path == "/v1/games":
+            return self.server.offers.game_list()
         if method == "PUT" and body is not None and (found := _PUT.fullmatch(path)):
             key, name = found.groups()
             sha256 = self.headers.get("X-Sha256", "")
@@ -205,6 +254,11 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        # A game file's hash says which game it is: the log keeps only that one was asked for.
+        line = _GAME_FILE_IN_LOG.sub("/v1/games/files/...", self.requestline)
+        self.log_message('"%s" %s %s', line, str(int(code) if code != "-" else code), str(size))
+
     def log_message(self, format: str, *args: Any) -> None:
         # The request line and status only: never a header (the token is one).
         sys.stderr.write(f"gth receive: {self.client_address[0]} {format % args}\n")
@@ -224,7 +278,14 @@ class ReceiverServer(ThreadingHTTPServer):
     stop: Stop | None = None
     """Once it is asked, the serving loop ends."""
 
-    def __init__(self, receiver: Receiver, made: Credentials, bind: str, port: int) -> None:
+    def __init__(
+        self,
+        receiver: Receiver,
+        made: Credentials,
+        bind: str,
+        port: int,
+        offers: Offers | None = None,
+    ) -> None:
         try:
             address = ipaddress.ip_address(bind)
         except ValueError:
@@ -233,6 +294,7 @@ class ReceiverServer(ThreadingHTTPServer):
             raise ConfigError(f"refusing to bind {bind}: give the LAN interface's address")
         self.address_family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
         self.receiver = receiver
+        self.offers = offers or Offers()
         self.token = made.token
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -328,13 +390,18 @@ class Stop:
 
 
 def serve(
-    receiver: Receiver, credentials_dir: Path, bind: str | None, port: int, stop: Stop
+    receiver: Receiver,
+    credentials_dir: Path,
+    bind: str | None,
+    port: int,
+    stop: Stop,
+    offers: Offers | None = None,
 ) -> int:
     """``gth receive serve``: the HTTPS server and its verify worker, until ``stop`` is asked,
     also before it serves."""
     made = credentials(credentials_dir, create=False)
     bind = bind or lan_address()
-    server = ReceiverServer(receiver, made, bind, port)
+    server = ReceiverServer(receiver, made, bind, port, offers)
     server.stop = stop
     advert = None
     try:
@@ -345,6 +412,7 @@ def serve(
             f" certificate SHA-256 {made.cert_sha256}"
         )
         server.start_worker()
+        server.offers.start()
         server.serve_forever()
     except _Stopped:
         pass

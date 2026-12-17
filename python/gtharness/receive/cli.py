@@ -12,10 +12,12 @@ from gtharness.errors import ConfigError
 from gtharness.receive._durable import _write_durably
 from gtharness.receive.checking import Checker
 from gtharness.receive.inbox import Receiver
+from gtharness.receive.offers import Address, GameFiles, Offers
 from gtharness.receive.pairing import pair
 from gtharness.receive.protocol import DEFAULT_PORT, PACKAGE
 from gtharness.receive.published import Published
 from gtharness.receive.publishing import build_tools, publish
+from gtharness.receive.releases import Releases
 from gtharness.receive.server import Stop, serve
 
 
@@ -48,7 +50,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     serving = actions.add_parser("serve", help="run the receiver")
     serving.add_argument("--inbox", type=Path, required=True, help="where recordings land")
     serving.add_argument(
-        "--data-dir", type=Path, required=True, help="data directory with the pinned cores"
+        "--data-dir", type=Path, required=True, help="system/ with the BIOS files; keeps the cores"
     )
     add_rom_dir(serving)
     serving.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -57,6 +59,25 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     add_games_dir(serving)
     serving.add_argument(
         "--lock", type=Path, default=cores.LOCK, help="default: the checkout's cores.lock"
+    )
+    serving.add_argument(
+        "--releases-dir",
+        type=Path,
+        help="the app's builds (gth receive publish): offers the phone the newest",
+    )
+    serving.add_argument(
+        "--offer-games",
+        action="store_true",
+        help="let the paired phone download the ROM and BIOS files of the games whose files"
+        " pass the audit; needs --rom-dir",
+    )
+    serving.add_argument(
+        "--also-at",
+        action="append",
+        default=[],
+        metavar="HOST[:PORT]",
+        help="another address the phone should try for this receiver, such as the one it is"
+        " about to move to (repeatable)",
     )
     publishing = actions.add_parser(
         "publish",
@@ -121,11 +142,21 @@ def main(args: argparse.Namespace) -> int:
                 f" {release.sha256}, signer {release.signer_sha256}: {release.directory}"
             )
             return 0
+        if args.offer_games and args.rom_dir is None:
+            raise ConfigError("--offer-games needs --rom-dir: name the folder to offer from")
+        also_at = tuple(Address.parse(text) for text in args.also_at)
         stop = Stop.install()
         lock = _native.CoresLock.load(args.lock)
         checker = Checker(args.data_dir, args.rom_dir, args.games_dir, lock, Published())
         receiver = Receiver(args.inbox, checker)
-        return serve(receiver, credentials_dir(args.credentials_dir), args.bind, args.port, stop)
+        releases = None if args.releases_dir is None else Releases(args.releases_dir)
+        games = None
+        if args.offer_games:
+            system = args.data_dir / "system"
+            games = GameFiles(releases, args.games_dir, args.rom_dir, system)
+        offers = Offers(releases, games, also_at)
+        directory = credentials_dir(args.credentials_dir)
+        return serve(receiver, directory, args.bind, args.port, stop, offers)
     except (ConfigError, OSError) as error:
         print(f"gth receive {args.action}: {error}", file=sys.stderr)
         return 2

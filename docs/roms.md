@@ -5,8 +5,11 @@ The harness runs games from ROM and BIOS files that the user supplies from their
 ## Rules
 
 - Never download ROMs or BIOS files, and never ask a tool or service to fetch them.
-- Never commit, upload or share them. That includes test fixtures, CI caches, release assets and
-  logs that quote their contents.
+- Never commit, upload or share them. The one way they travel is between the user's own
+  devices: `gth receive serve --offer-games` lets the paired phone, and nothing else, download
+  the files of the games it plays (docs/upload.md, "Updates and games"), and only the user's
+  setup turns that on. Test fixtures, CI caches, release assets and logs that quote their
+  contents are all sharing.
 - Core binaries (`.so`, `.dylib`, `.dll`) are build outputs and are never committed either.
   The cores workflow builds and publishes them; get them with `gth cores fetch`
   (docs/cores.md).

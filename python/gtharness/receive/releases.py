@@ -14,7 +14,7 @@ from typing import Any
 
 from gtharness import _native
 from gtharness._hashing import file_hexdigest
-from gtharness.errors import ConfigError
+from gtharness.errors import ConfigError, HarnessError
 
 RELEASE_VERSION = 1
 """``release.json``'s format."""
@@ -96,19 +96,25 @@ class Release:
         ):
             raise ConfigError(f"{self.apk} isn't the published build")
 
-    def games(self) -> dict[str, _native.GameConfig]:
-        """The games the app has, by id, read from the APK."""
+    def games(self, *, skip_unreadable: bool) -> dict[str, _native.GameConfig]:
+        """The games the app has, by id, read from the APK. One this version can't read (the
+        app may be newer) raises, or is left out with ``skip_unreadable``."""
+        games = {}
         try:
             with zipfile.ZipFile(self.apk) as archive:
-                return {
-                    found[1]: _native.GameConfig.parse(
-                        archive.read(name).decode("utf-8"), f"the app's {found[1]}/game.toml"
-                    )
-                    for name in archive.namelist()
-                    if (found := _GAME.fullmatch(name))
-                }
+                for name in archive.namelist():
+                    if found := _GAME.fullmatch(name):
+                        try:
+                            games[found[1]] = _native.GameConfig.parse(
+                                archive.read(name).decode("utf-8"),
+                                f"the app's {found[1]}/game.toml",
+                            )
+                        except (HarnessError, UnicodeDecodeError):
+                            if not skip_unreadable:
+                                raise
         except (zipfile.BadZipFile, UnicodeDecodeError) as error:
             raise ConfigError(f"{self.apk} isn't an APK: {error}") from None
+        return games
 
 
 def listed(directory: Path) -> list[Release]:

@@ -112,7 +112,7 @@ def publish(apk: Path, releases_dir: Path, commit: str, tools: Path) -> Release:
 
 def _check_contents(release: Release) -> None:
     """Checks the copied APK's games, cores and commit."""
-    release.games()
+    release.games(skip_unreadable=False)
     with zipfile.ZipFile(release.apk) as archive:
         names = archive.namelist()
         if "assets/cores.lock" not in names or f"{_LIBS}libgth_android.so" not in names:

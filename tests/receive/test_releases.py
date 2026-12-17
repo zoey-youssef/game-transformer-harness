@@ -50,9 +50,9 @@ def test_publish_lays_a_release_out_whole(monkeypatch, tmp_path: Path):
         "commit": COMMIT,
         "signer_sha256": SIGNER,
     }
-    assert {game: config.to_toml() for game, config in first.games().items()} == {
-        "testcore": _native.GameConfig.parse(GAME, "game.toml").to_toml()
-    }
+    assert {
+        game: config.to_toml() for game, config in first.games(skip_unreadable=False).items()
+    } == {"testcore": _native.GameConfig.parse(GAME, "game.toml").to_toml()}
 
     found = receive.Releases(releases)
     assert found.usable() == [first]

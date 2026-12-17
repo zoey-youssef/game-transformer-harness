@@ -34,6 +34,11 @@ The receiver takes files from the network and then runs an emulator on them, so:
   compared: a replay happens only with a game config of ours that matches it ("Checking"), and
   takes the content and BIOS from this machine, and a core one of our `cores.lock`s pins. Every
   destination is resolved and checked to lie under the inbox, and nothing is ever overwritten.
+- **What goes out is read-only and chosen here.** The phone can ask for the newest app and for
+  the ROM and BIOS files of games ("Updates and games"), by the content's hash and only from
+  the list the receiver made. ROMs go out only with `--offer-games`, only to a client with the
+  token, and the log never says which. The app's signature, which Android checks, not this
+  receiver, is what decides whether an update installs.
 - **Sizes are capped** before a byte is read: a request with a body must give its
   `Content-Length` (chunked bodies are refused), which is checked against the file's cap
   (`MAX_FILE_BYTES`) or the commit's (`MAX_COMMIT_BYTES`), and no more than that is read.
@@ -178,6 +183,8 @@ reads it.
 | 401 | `unauthorized` | a missing or wrong token |
 | 403 | `forbidden-peer` | the peer isn't on the LAN |
 | 404 | `not-found` | no such request (method and path) |
+| 404 | `not-offered` | no file with that hash is offered (any more) |
+| 416 | `bad-range` | a `Range` that starts at or past the file's end |
 | 409 | `conflict` | different content for a file already uploaded or committed under this key |
 | 411 | `length-required` | a PUT or commit without `Content-Length` (chunked bodies included) |
 | 413 | `too-large` | `Content-Length` over the file's cap, or over the commit's |
@@ -340,6 +347,51 @@ that (its RAM variables, continue-script frames). A recording made before a game
 rules gives shards without the newer RAM columns, so reward and score code that needs them skips
 or refuses it; `game_config_identical: false` flags such recordings.
 
+## Updates and games
+
+Four more requests, all `GET`, let the phone update its app and fetch what its games need. They
+take the same token and the same checks as the others.
+
+| Request | Success |
+|---|---|
+| `GET /app` | `200 {"release": {"version_name", "version_code", "size", "sha256"}, "also_at": [{"host", "port"}]}`: the newest release ("App releases"), or `null` |
+| `GET /app/{sha256}` | the APK's bytes |
+| `GET /games` | `200 {"ready": true, "games": {"<id>": {"files": [{"role", "name", "size", "sha256"}]}}}` |
+| `GET /games/files/{sha256}` | the file's bytes |
+
+- **Going on after a lost connection.** Both byte requests take `Range: bytes=N-` (`206`, with
+  `Content-Range`). A hash names one content, so what follows is always the same file's, even
+  if a newer release was published meanwhile. Any other range is answered whole.
+- **Games** are offered only with `--offer-games`, which needs `--rom-dir` on the command line:
+  the folder ROMs are offered from is never a default. The games are the newest release's (the
+  checkout's, without releases), so the list doesn't wait for a new checkout or image either. A game
+  is listed when every file it needs passes the audit (docs/roms.md, "Auditing"), from the ROM
+  directory and `<data dir>/system`, and this receiver can read its `game.toml`. Nothing else in
+  those directories is listed. `role` is
+  `content`, `parent`, `track` or `bios`. `name` is the one the core looks for (game.toml's, or
+  for a track its cue sheet's), under `system/` for a `bios`, where it may have directories
+  (`fbneo/pgm.zip`).
+- **Hashing** every file takes a while, so a thread does it at the start (`ready` is false until
+  then), and again after a `GET /games` finds a new release, or a file added, changed or removed.
+  That request is answered with the old list, the next ones with the new. A file that changed
+  since it was hashed isn't sent.
+- **The log** shows `GET /v1/games/files/...` and how many games are offered, never a file's
+  name, path or hash.
+- **Game configs aren't offered**: `game.toml` comes with the app, as its cores do, so a new game
+  is a new app release, plus its files from here.
+
+### Moving the receiver
+
+The phone knows its receiver by the certificate and token, not by its address, so a receiver can
+move to another machine without pairing again:
+
+1. While the old one runs, start it with `--also-at <new host>[:port]`. The phone keeps the
+   address from its next `GET /app` and tries it after the others. The host is a name or an IPv4
+   address: the app takes no IPv6 one.
+2. Stop the old one. Copy its credentials directory, its inbox (so that what was verified stays
+   known) and its releases folder.
+3. Start the new one with them. One receiver at a time: two would split the inbox.
+
 ## App releases
 
 The receiver knows the app's builds from one folder, `--releases-dir`, which it only reads.
@@ -371,7 +423,8 @@ at the result.
 
 ```sh
 gth receive serve --inbox ~/gth-inbox --data-dir data [--rom-dir ~/roms] [--port 47873] [--bind ADDR] \
-    [--credentials-dir DIR] [--games-dir DIR] [--lock FILE]
+    [--releases-dir DIR] [--offer-games] [--also-at HOST[:PORT]] [--credentials-dir DIR] \
+    [--games-dir DIR] [--lock FILE]
 ```
 
 It serves HTTPS on the LAN interface's address (`--bind` picks another; `0.0.0.0` and `::`
