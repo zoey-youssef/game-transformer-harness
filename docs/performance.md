@@ -257,8 +257,8 @@ for the next full run.
 ### Sprite masks cost, Apple M4 Mac, 2026-11-28
 
 The Psikyo owner plane (docs/recording-format.md, "Sprite masks") costs twice: the core
-writes it on every drawn frame, masks or not (our FBNeo fork's `59f8620`, docs/cores.md,
-"Forks"), and an export with `--sprite-masks yes` reads, compresses and stores it per sample.
+writes it on every drawn frame, masks or not (our FBNeo fork's `59f8620`; from `432bf59` on
+only when masks are exported, docs/cores.md, "Forks"), and an export with `--sprite-masks yes` reads, compresses and stores it per sample.
 Measured on Gunbird with a release build of the harness and two local FBNeo builds, the
 plane's commit and the one before it (`9ee23cb`, then pinned), alternating, two runs each,
 with other work on the machine (load average about 3). Single process, 256x256
@@ -380,6 +380,43 @@ at once and after the others, was the same for all four:
 So neither can be turned on for every core as it is: hiding frames is exact on these runs of
 `gunbird` and F-Zero, and not on Genesis. Resizing is a larger share on the consoles, whose
 frames are cheaper to emulate.
+
+### FBNeo speed-ups, Apple M4 Mac, 2026-12-16
+
+What our fork's four speed commits (docs/cores.md, "Forks") and `hide_unseen_frames`
+(docs/libretro.md, "Hidden frames") save: CPU µs per training step (frame skip 4, max-pool,
+160x112 gray, RAM variables and reward) on recorded play, each step holding one action. Every
+build ran in turn in fresh processes, with other jobs on the machine (load 4 to 7); the fastest
+of 3 passes, then the median over the rounds. The rows add up: each includes the ones above it.
+
+| Gunbird, 1500 steps, 7 rounds | µs per step | against today |
+|---|---|---|
+| the pinned build, `59f8620` | 1958 | |
+| + wait loops skipped | 1324 | -32% |
+| + less work per instruction | 1246 | -36% |
+| + faster screen clear | 1122 | -43% |
+| + owner plane only on request | 1069 | -45% |
+| + frames nobody sees hidden | 957 | -51% |
+
+On a recording of a trained agent (2,138 steps, 5 rounds) it goes from 1945 to 974 µs (-50%).
+
+The other games, 1000 steps, 3 rounds. They have no wait loops in the table, so only the other
+changes help:
+
+| Game | Pinned build | Four commits | and hidden frames |
+|---|---|---|---|
+| `s1945` | 1850 | 1542 (-17%) | 1421 (-23%) |
+| `ket` | 2490 | 2196 (-12%) | 1745 (-30%) |
+| `ddp3` | 2440 | 2156 (-12%) | 1714 (-30%) |
+| `ddpdojblk` | 2425 | 2113 (-13%) | 1699 (-30%) |
+| `bgaregga` | 1150 | 1058 (-8%) | not allowed |
+
+The screen clear alone, 320x224: 30 µs before, 3 µs after with clang at `-O2` and `-O3` and GCC 16 at
+`-O2` and `-O3` on arm64. A simple loop over the whole screen is as fast only where the compiler
+vectorises it: clang does at both levels, GCC at `-O3` (the Makefile's level) but takes 19 µs at
+`-O2` (its level for MSVC). For x86-64 only the code clang generates was inspected, where the old
+loop has no vector stores and the new one has, plus calls to `memcpy` and `bzero`; its speed, GCC's x86-64 code and
+MSVC weren't checked.
 
 ### TheaterPC
 

@@ -197,7 +197,43 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   saved by the build at `9ee23cb` loads in one at `59f8620` and continues frame-, RAM- and
   state-identical (checked on Gunbird and Strikers 1945, 120 frames after a load in a fresh
   process), and the state's size is unchanged. The write costs about 20 µs per emulated
-  Gunbird frame (docs/performance.md, "Sprite masks cost").
+  Gunbird frame (docs/performance.md, "Sprite masks cost"), which `432bf59` (below) avoids
+  unless masks are exported.
+- Four more commits make FBNeo cheaper to run, for training (docs/performance.md, "FBNeo
+  speed-ups"), without changing what it emulates:
+  - `d334072` skips known 68000 wait loops ("Wait loops", below);
+  - `6a4a721` drops work per instruction that nothing needs: the Z80's ZX Spectrum timing (kept
+    for Spectrum games, whose path is unchanged but was not run), a callback into an empty
+    function, and a slow path inside the 68000's instruction fetch;
+  - `3429822` clears the screen with `memcpy` and `memset`;
+  - `432bf59` keeps the Psikyo owner plane only once asked, by the control `owner plane`
+    (docs/libretro.md, "Controls").
+
+  Checked against the build at `59f8620`, all on the build at `432bf59`:
+
+  | What | How much | Result |
+  |---|---|---|
+  | Recordings of all six FBNeo games, every frame's picture, RAM and savestate | 49 recordings, 618,848 frames | identical |
+  | Their sound, also with two of every four frames hidden | one recording of each game, 12,000 frames | the same samples, and the same savestate at the end |
+  | Savestates saved by one build and loaded in the other, both ways, then 120 frames each | 7 recordings, 60 or 61 states each; the 122 Gunbird ones saved inside a wait loop | the same as the old build with its own states |
+  | Random input from boot on 34 sets, covering more sound chips, with the host's clock fixed | 6,000 frames each | pictures and RAM identical; savestates too, except on the five sets below that don't repeat even then |
+  | The owner plane, once asked for | 3 recordings, 108,000 frames | identical |
+
+  Eight of the 34 sets don't repeat from boot on either build, so compare a build with itself
+  before reading a difference as a fault:
+
+  | Set | What differs between two runs of one build | Why |
+  |---|---|---|
+  | `pulstar` | savestate and RAM, on another date the picture too | the Neo Geo's clock chip reads the host's time |
+  | `sonicwi2` | savestate, on another date RAM too | the same |
+  | `dspirit` | savestate | its key chip's random numbers are seeded with the host's time |
+  | `ddpdfk`, `espgal2`, `futaribl`, `mushisam` (CV1000), `xevious` | savestate, in some pairs of runs | not the clock: it happens with the clock fixed too; not looked into |
+
+  With `time()` fixed, the first three are identical in every run on both builds.
+
+  The savestate's size and layout are unchanged. Recordings made on `59f8620` don't replay on a
+  build of these commits, since the replayer checks `library_version`: they need the pin they
+  were made with.
 - Genesis Plus GX's fork (`b2b490f`) and PCE Fast's (`2696b35`) expose a frame's video
   state through `retro_get_memory_data`: VRAM as `RETRO_MEMORY_VIDEO_RAM` and private ids
   `0x4754xxxx` for the rest (Genesis: VDP registers, CRAM, VSRAM and the Mega-CD's word RAM,
@@ -314,6 +350,44 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   (docs/android.md, "Cores and licences"). Its NTSC filter, which the core links, is LGPL.
 - To try a fork commit before pushing it, pass the build script the local clone's absolute
   path as the repository (Builds, above; a relative one would resolve in the build's clone).
+
+## Wait loops
+
+Many games spend most of the CPU's time in a loop that waits for the next vblank. Our FBNeo fork
+fast-forwards such loops on the 68000 when it knows them (`src/cpu/m68000_waitloops.h`): it
+takes off the cycles of the passes it skips and advances the counter, if the loop keeps one.
+Interrupts are taken only when FBNeo starts a slice of CPU time, and other devices run only
+between slices or from I/O handlers, so once one whole pass has left every register as it was,
+the rest of the slice repeats it. The last whole pass always runs, so the CPU stops on the same
+instruction, with the same cycle count, as without the skip.
+
+The table has an entry per exact program: the driver's name and the CRC-32 of the program as the
+CPU reads it, and before each skip the loop's own code is compared again. Any other version of a
+game simply isn't skipped. Only Gunbird (World) has entries.
+
+To find the loops of another 68000 game:
+
+1. Count the program counter's values over some thousand frames of play, in a throwaway build:
+   a loop that waits shows as a few addresses with most of the instructions.
+2. Disassemble them. A loop fits if it is one straight run of instructions ending in a branch
+   back to its start, reads only memory or I/O registers whose reads have no side effects, writes
+   nothing but one 32-bit counter it adds 1 to, and leaves every register the same after a
+   pass. Read the driver's handlers for each I/O address: one that runs another CPU or
+   acknowledges something can't be skipped.
+3. Measure a pass's cycles in the same build, rather than adding them up from a manual: the
+   cycles left at two arrivals at the loop's start.
+4. Add the entry: start, branch address, cycles, counter, I/O addresses, the loop's words, the
+   program's length and CRC-32. A wrong cycle count or code only means no skips, which the
+   counter `wait loop skips` shows.
+5. Run whole recordings with the control `wait loops` at 2 (docs/libretro.md, "Controls"). It runs every
+   pass and compares the registers, the cycles, all writable memory and the I/O reads with
+   what the skip would have left, logs the first differences and counts them in `wait loop
+   mismatches`. It must stay 0 while `wait loop skips` grows. Then compare the same recordings
+   with the control at 1 and 0, every frame's picture, RAM and savestate.
+
+Gunbird's two loops passed over all 34 of its recordings: 2,672,490 skips in 246,141 frames, no
+mismatch. The checking mode does find wrong entries: it reported a counter left out, a wrong counter
+address and an I/O address left out.
 
 ## Master System
 
