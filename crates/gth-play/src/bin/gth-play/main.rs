@@ -2,7 +2,6 @@
 
 mod app;
 mod pads;
-mod sound;
 
 use std::num::NonZeroU32;
 use std::path::PathBuf;

@@ -13,6 +13,7 @@ use gth_play::display::{Screen, integer_scale};
 use gth_play::input::clean_opposites;
 use gth_play::latency;
 use gth_play::session::{Event, Session};
+use gth_play::sound::Sound;
 use gth_record::RewindCause;
 use softbuffer::{Context, Surface};
 use winit::application::ApplicationHandler;
@@ -23,7 +24,9 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 use crate::pads::Pads;
-use crate::sound::Sound;
+
+/// How much sound the device's queue aims to hold.
+const SOUND_TARGET_SECONDS: f64 = 0.05;
 
 /// Plays until the window closes, the quit hotkey, Cmd+Q (macOS) or Ctrl+C in the terminal;
 /// finishes any recording on every one of them. `quit_after`: quit after that many frames
@@ -68,7 +71,10 @@ pub fn run(
     }
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let pads = Pads::new(dir);
-    let sound = Sound::new(av.sample_rate);
+    // Without sound the game still plays.
+    let sound = (Sound::open(av.sample_rate, SOUND_TARGET_SECONDS))
+        .map_err(|error| eprintln!("gth-play: no audio ({error})"))
+        .ok();
     let mut app = App::new(
         format!("gth-play: {game_id}"),
         session,

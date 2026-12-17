@@ -15,7 +15,9 @@ workspace = true
 # The window, audio device, controllers and Ctrl-C handling of the `gth-play` binary. Off, the
 # library and `gth-verify` build for any target (docs/human-play.md, "Feature gate").
 default = ["desktop"]
-desktop = ["dep:cpal", "dep:ctrlc", "dep:gilrs", "dep:softbuffer", "dep:winit"]
+# The audio device alone, for a front end with a window of its own (crates/gth-tv).
+sound = ["dep:cpal"]
+desktop = ["sound", "dep:ctrlc", "dep:gilrs", "dep:softbuffer", "dep:winit"]
 
 [[bin]]
 name = "gth-play"

@@ -74,6 +74,11 @@ impl Screen {
         Ok((pipeline.out_width(), pipeline.out_height()))
     }
 
+    /// The last converted frame: RGB8 rows from the top, of the size `convert` returned.
+    pub fn rgb(&self) -> &[u8] {
+        &self.rgb
+    }
+
     /// Draws the last converted frame into `dst`, a `dst_w` x `dst_h` buffer of `0x00RRGGBB`
     /// pixels: scaled by the largest whole number that fits (at least 1, cut off if even
     /// that doesn't fit), centred on black. Returns the scale.
