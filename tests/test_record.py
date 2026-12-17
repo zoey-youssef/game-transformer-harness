@@ -17,19 +17,10 @@ from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.errors import ConfigError, DesyncError, HarnessError
 from gtharness.record import Record, Replayer
 from gtharness.rewards import score_delta
+from record_support import record
 
 FRAMESKIP = 3
 A = 1 << 8
-
-
-def record(directory: Path, checks_every: int = 60) -> Record:
-    return Record(
-        directory=directory,
-        recorder="scripted",
-        player="random",
-        license="CC0-1.0",
-        checks_every=checks_every,
-    )
 
 
 @pytest.fixture

@@ -559,7 +559,8 @@ impl Core {
     /// runs settle frames (a load or reset), which always decline. Not every core asks
     /// ([`asks_av_enable`](Self::asks_av_enable)), and one that does may keep other state
     /// than when it draws or sounds (docs/performance.md, "Cost split"), so only the cost
-    /// split sets it. It never changes a savestate's format.
+    /// split and [`run_sticky_hiding`](Self::run_sticky_hiding) set it. It never changes a
+    /// savestate's format.
     pub fn set_av_enable(&mut self, enable: Option<AvEnable>) {
         host::host().av_enable = enable;
     }
@@ -622,6 +623,35 @@ impl Core {
             let buttons = self.sticky_buttons(buttons, sticky_prob, rng);
             self.run_frames(1, buttons);
         }
+    }
+
+    /// Runs a step as [`run_sticky`](Self::run_sticky) does, telling the core that nobody will
+    /// see the frames the step's caller can't read: all but the last, or all but the last two
+    /// while the previous frame is kept
+    /// ([`set_keep_previous_frame`](Self::set_keep_previous_frame)). The frames shown are then
+    /// the same, and so are the game, its sound and the RNG's draws, but only with a core whose
+    /// games run the same undrawn: the caller decides that (docs/libretro.md, "Hidden frames").
+    /// [`set_av_enable`](Self::set_av_enable)'s setting holds for the shown frames and, for
+    /// sound, the hidden ones, and is back in place afterwards.
+    pub fn run_sticky_hiding(
+        &mut self,
+        frames: u32,
+        buttons: u16,
+        sticky_prob: f64,
+        rng: &mut Rng,
+    ) {
+        let shown = if self.keep_previous_frame { 2 } else { 1 };
+        let hidden = frames.saturating_sub(shown);
+        if hidden > 0 {
+            let setting = self.av_enable();
+            self.set_av_enable(Some(AvEnable {
+                video: false,
+                audio: setting.is_none_or(|enable| enable.audio),
+            }));
+            self.run_sticky(hidden, buttons, sticky_prob, rng);
+            self.set_av_enable(setting);
+        }
+        self.run_sticky(frames - hidden, buttons, sticky_prob, rng);
     }
 
     /// The buttons the next frame of a sticky step holds ([`run_sticky`](Self::run_sticky)):

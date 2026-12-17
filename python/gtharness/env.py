@@ -167,7 +167,13 @@ class RetroEnv(gym.Env[Observation, Action]):
             (Pillow's).
         record: where and how to record episodes (`gtharness.record.Record`), or None.
         game_id: the game's directory under ``games/``, kept in recordings; required with
-            ``record`` (`from_game` passes it).
+            ``record`` and ``hide_unseen_frames`` (`from_game` passes it).
+        hide_unseen_frames: whether each step tells the core not to draw the frames its
+            observation doesn't use: all but the last, or the last two under ``maxpool``.
+            Observations, RAM and savestates stay the same and the step is cheaper (a Gunbird
+            step by about a tenth, docs/performance.md). Only for the cores and games in
+            `gtharness.cores.HIDES_FRAMES` (by ``game_id``), and not with ``record``: ValueError
+            otherwise. Off unless asked for, so nothing but the caller switches it on.
     """
 
     metadata: dict[str, Any] = {"render_modes": []}  # noqa: RUF012 (gymnasium's convention)
@@ -194,6 +200,7 @@ class RetroEnv(gym.Env[Observation, Action]):
         interpolation: str = "area",
         record: Record | None = None,
         game_id: str | None = None,
+        hide_unseen_frames: bool = False,
     ) -> None:
         super().__init__()
         if (
@@ -202,7 +209,11 @@ class RetroEnv(gym.Env[Observation, Action]):
             or not 0 <= sticky_prob < 1
         ):
             raise ValueError(f"sticky_prob must be a number in [0, 1), not {sticky_prob!r}")
-        for name, value in (("maxpool", maxpool), ("grayscale", grayscale)):
+        for name, value in (
+            ("maxpool", maxpool),
+            ("grayscale", grayscale),
+            ("hide_unseen_frames", hide_unseen_frames),
+        ):
             if not isinstance(value, bool | np.bool_):
                 raise ValueError(f"{name} must be True or False, not {value!r}")
         if not _is_int(noop_max) or noop_max < 0:
@@ -222,6 +233,13 @@ class RetroEnv(gym.Env[Observation, Action]):
             )
         if record is not None and not game_id:
             raise ValueError("record needs the game_id")
+        if hide_unseen_frames and record is not None:
+            raise ValueError("hide_unseen_frames: a recorded episode is run with every frame drawn")
+        if hide_unseen_frames and game_id not in cores.HIDES_FRAMES.get(config.core, ()):
+            raise ValueError(
+                f"hide_unseen_frames: {game_id} on {config.core} isn't listed as looking and"
+                " playing the same with frames undrawn (gtharness.cores.HIDES_FRAMES)"
+            )
         if action_format not in ("dict", "flat"):
             raise ValueError(f'action_format must be "dict" or "flat", not {action_format!r}')
         if (reset_state is None) != (config.reset_state is None):
@@ -312,6 +330,7 @@ class RetroEnv(gym.Env[Observation, Action]):
             ) from error
         try:
             self._core.check_ram(config)
+            self._core.hide_unseen_frames = bool(hide_unseen_frames)
         except BaseException:
             self._core.close()
             raise
@@ -349,6 +368,7 @@ class RetroEnv(gym.Env[Observation, Action]):
         games_dir: str | os.PathLike[str] = GAMES_DIR,
         interpolation: str = "area",
         record: Record | None = None,
+        hide_unseen_frames: bool = False,
     ) -> RetroEnv:
         """The game ``games_dir/<game_id>/game.toml``, with its files found (docs/roms.md).
 
@@ -393,6 +413,7 @@ class RetroEnv(gym.Env[Observation, Action]):
             interpolation=interpolation,
             record=record,
             game_id=game_id,
+            hide_unseen_frames=hide_unseen_frames,
         )
 
     @property
@@ -409,6 +430,11 @@ class RetroEnv(gym.Env[Observation, Action]):
         if not isinstance(maxpool, bool | np.bool_):
             raise ValueError(f"maxpool must be True or False, not {maxpool!r}")
         self._core.maxpool = bool(maxpool)
+
+    @property
+    def hide_unseen_frames(self) -> bool:
+        """Whether steps leave the frames the observation doesn't use undrawn."""
+        return self._core.hide_unseen_frames
 
     @property
     def grayscale(self) -> bool:

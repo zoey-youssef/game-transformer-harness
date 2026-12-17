@@ -60,6 +60,8 @@ const MARKER: usize = 4;
 const OWNER_AREA: &CStr = c"gth_testcore owner plane";
 /// The control that offers [`OWNER_AREA`], 0 (the default) or 1, as our FBNeo fork's.
 const OWNER_CONTROL: &CStr = c"owner plane";
+/// A counter: the frames drawn since the load, so tests see which frames the host hid.
+const DRAWN_CONTROL: &CStr = c"frames drawn";
 /// What the plane holds from [`OWNER_CONTROL`] being turned on until a frame is drawn.
 const OWNER_NOT_DRAWN: u16 = 0xFFFF;
 /// Owner codes: the background, then the square and the button cells as two "tilemap
@@ -177,6 +179,8 @@ struct Game {
     owner: Box<[u16]>,
     /// [`OWNER_CONTROL`]: expose `owner`.
     owner_on: bool,
+    /// [`DRAWN_CONTROL`].
+    frames_drawn: i64,
     /// The fake video memory of `gth_testcore_video`, if on; derived from the frame number.
     video: Option<Video>,
     pixels: Vec<u32>,
@@ -613,6 +617,7 @@ impl Game {
             drawn: Box::new([0; SPRITES_SIZE]),
             owner: vec![OWNER_BACKDROP; WIDTH * HEIGHT].into_boxed_slice(),
             owner_on: false,
+            frames_drawn: 0,
             video: Video::new(options.video, options.line_log),
             pixels: vec![0; WIDTH * HEIGHT],
         };
@@ -689,6 +694,7 @@ impl Game {
     /// `skips`), blue the PRNG's, and with the lag
     /// option red is `previous` (below 0x80, so never a button cell's 0xFF).
     fn render(&mut self, buttons: u16) {
+        self.frames_drawn += 1;
         let red = if self.lag {
             u32::from(self.previous)
         } else {
@@ -1273,14 +1279,14 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
         };
         // SAFETY: the command takes a `const gth_area_interface *`, which the host copies.
         unsafe { environment(GTH_ENVIRONMENT_SET_AREA_INTERFACE, &mut interface) };
-        let mut controls = gth_control_interface {
-            version: GTH_CONTROL_INTERFACE_VERSION,
-            get_control: Some(get_control),
-            set_control: Some(set_control),
-        };
-        // SAFETY: the command takes a `const gth_control_interface *`, which the host copies.
-        unsafe { environment(GTH_ENVIRONMENT_SET_CONTROL_INTERFACE, &mut controls) };
     }
+    let mut controls = gth_control_interface {
+        version: GTH_CONTROL_INTERFACE_VERSION,
+        get_control: Some(get_control),
+        set_control: Some(set_control),
+    };
+    // SAFETY: the command takes a `const gth_control_interface *`, which the host copies.
+    unsafe { environment(GTH_ENVIRONMENT_SET_CONTROL_INTERFACE, &mut controls) };
     let descriptor = retro_memory_descriptor {
         flags: RETRO_MEMDESC_SYSTEM_RAM,
         ptr: ram.cast(),
@@ -1351,25 +1357,34 @@ unsafe extern "C" fn get_area(
     true
 }
 
-/// The harness's controls: [`OWNER_CONTROL`], while a game is loaded.
+/// The harness's controls, while a game is loaded: [`OWNER_CONTROL`], with the sprite list on, and
+/// [`DRAWN_CONTROL`].
 ///
 /// # Safety
 /// `name` is a C string and `value` is writable, as gth-libretro-sys documents.
 unsafe extern "C" fn get_control(name: *const c_char, value: *mut i64) -> bool {
-    // SAFETY: the caller passes a C string.
-    if name.is_null() || value.is_null() || unsafe { CStr::from_ptr(name) } != OWNER_CONTROL {
+    if name.is_null() || value.is_null() {
         return false;
     }
+    // SAFETY: the caller passes a C string.
+    let name = unsafe { CStr::from_ptr(name) };
     let guard = lock(&GAME);
     let Some(game) = guard.as_ref() else {
         return false;
     };
+    let current = if name == OWNER_CONTROL && game.sprites_on {
+        i64::from(game.owner_on)
+    } else if name == DRAWN_CONTROL {
+        game.frames_drawn
+    } else {
+        return false;
+    };
     // SAFETY: the caller's out-pointer.
-    unsafe { value.write(i64::from(game.owner_on)) };
+    unsafe { value.write(current) };
     true
 }
 
-/// Sets a control [`get_control`] knows.
+/// Sets [`OWNER_CONTROL`], the only control that isn't a counter.
 ///
 /// # Safety
 /// `name` is a C string.
@@ -1382,6 +1397,9 @@ unsafe extern "C" fn set_control(name: *const c_char, value: i64) -> bool {
     let Some(game) = guard.as_mut() else {
         return false;
     };
+    if !game.sprites_on {
+        return false;
+    }
     let on = match value {
         0 => false,
         1 => true,

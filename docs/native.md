@@ -124,6 +124,9 @@ path, so the env imports it from `_native` directly.
   None (the default) to decline its question; `asks_av_enable` is whether it has asked. For
   the cost split only: some cores keep other state when they skip work (docs/performance.md,
   "Cost split").
+- `hide_unseen_frames` (default False) has `step` tell the core not to draw the frames the
+  observation doesn't use (docs/libretro.md, "Hidden frames"). It has no effect while
+  recording. `Core` takes it for any core: `RetroEnv`, which sets it, checks the list.
 - `area(name)` copies a named state area (docs/libretro.md, "Named areas"), such as Psikyo's
   `Palette` or owner plane, or returns None; `RetroEnv.area` passes it on. Like `memory(id)`,
   it is for labels and tests, never a policy's input.

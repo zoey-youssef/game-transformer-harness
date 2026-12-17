@@ -52,7 +52,7 @@ which cores read as "not supported"):
 | `GET_SAVE_DIRECTORY` | a fresh temporary directory per `Core`, removed when it drops, so NVRAM, high scores and memory cards never carry over between loads or race between processes |
 | `SET_VARIABLES`, `GET_VARIABLE`, `SET_VARIABLE` | each option starts at the value `Core::load` was given for it (a game's `core_options`), or else its default (the first listed value); the core may set one. `Core::load` fails if a given option isn't declared or its value isn't listed |
 | `GET_VARIABLE_UPDATE` | always `false`: the host never changes options |
-| `GET_AUDIO_VIDEO_ENABLE` | `false` unless `Core::set_av_enable` is set and a `retro_run` is in progress: then whether the frame's picture and sound will be used. Never answered while saving or loading, where the answer picks the state's format in some cores. Only the cost split sets it (docs/performance.md, "Cost split") |
+| `GET_AUDIO_VIDEO_ENABLE` | `false` unless `Core::set_av_enable` is set and a `retro_run` is in progress: then whether the frame's picture and sound will be used. Never answered while saving or loading, where the answer picks the state's format in some cores. Only the cost split (docs/performance.md, "Cost split") and `hide_unseen_frames` (below, "Hidden frames") set it |
 | `GET_CORE_OPTIONS_VERSION` | 0 |
 | `SET_MEMORY_MAPS` | copies the descriptors; `read_mapped` reads a region as contiguous from `start` (mirrors aren't resolved) |
 | `GTH_ENVIRONMENT_SET_AREA_INTERFACE` | copies the core's `get_area` (below, "Named areas"); `false` for another `version` |
@@ -142,8 +142,30 @@ instead.
 | Control | Core | Values |
 |---|---|---|
 | `owner plane` | FBNeo (Psikyo games), test core | 1 keeps the board's owner plane and offers its area, 0 (default) neither. Until a frame is drawn after turning it on, the plane holds `0xFFFF`, a code no board has, so reading it too early fails instead of giving empty masks. `SpriteStream::bind_masks` turns it on, so sprite-mask exports need nothing more; code that reads the area itself (`RetroEnv.area`) turns it on first |
+| `frames drawn` | test core | counter: the frames it drew since the load, to test what the host hid |
 | `wait loops` | FBNeo | 1 (default) skips the 68000's known wait loops, 0 runs them, 2 runs them and compares with what the skip would have done (docs/cores.md, "Wait loops") |
 | `wait loops known`, `wait loop skips`, `wait loop passes`, `wait loop mismatches` | FBNeo | counters since the load: loops known for the loaded program, skips made (or compared), the loop passes they stood for, and the differences found |
+
+### Hidden frames
+
+With `hide_unseen_frames=True`, `RetroEnv` has each step tell the core, through
+`GET_AUDIO_VIDEO_ENABLE`, not to draw the frames its observation doesn't use: all but the last,
+or all but the last two with `maxpool` (`Core::run_sticky_hiding`; at a frame skip of 4, frames
+1 and 2). They still run in full, sound included. Nothing hides frames unless it passes that
+argument: training does it in its own environment settings. It is refused with `record`;
+replays, exports, `gth` commands and `gth-play` never do it, and `gth bench --split` only for its
+"hidden frames" measurement.
+
+A core may keep something from frame to frame in its drawing code, so the argument is allowed
+only for the cores and games in `gtharness.cores.HIDES_FRAMES`, and raises `ValueError` for any
+other. FBNeo is the only core there, with Gunbird, Strikers 1945, Ketsui, DoDonPachi Dai-Ou-Jou and
+its Black Label: over 542,843 recorded frames, showing the last one and the last two of every
+four, every shown picture and every frame's RAM and savestate were those of a run that drew
+everything. Battle Garegga isn't: RAM and savestates match, but the
+Toaplan driver computes the palette at the end of drawing, for the next frame to use, so about
+40% of the pictures shown had old colours. To add a game, add it to the list and run
+`tests/test_hidden_frames.py` with its ROM; then compare whole recordings the same way, since
+its scripted play sees only the first stage.
 
 `Core::reset` restores a savestate taken right after loading, so every reset starts from the
 same state. `retro_reset` is the console's reset button, and many cores keep RAM or NVRAM
@@ -297,8 +319,9 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   lists, reading it between frames gives what the next frame draws. The second area, `gth_testcore
   owner plane`, is an owner plane like our FBNeo fork's Psikyo one (docs/recording-format.md,
   "Sprite masks"), offered once the `owner plane` control (above, "Controls") is on: 320 x 240
-  native-endian u16 codes of what drew each pixel of the last drawn frame, 0 for the background, `0xFF00` for the square, `0xFF01` for a held button's cell and
-  1 + its index in the list for a marker, which a later marker covers where they overlap
+  native-endian u16 codes of what drew each pixel of the last drawn frame, 0 for the
+  background, `0xFF00` for the square, `0xFF01` for a held button's cell and 1 + its index in
+  the list for a marker, which a later marker covers where they overlap
   (the square's marker and a lives marker do when the square is near the top left). A
   repeated frame (`gth_testcore_dupe`) leaves it as the frame it repeats drew it. With the
   option `after` the core draws the same, but offers `gth_testcore drawn sprites` in place of

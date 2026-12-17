@@ -6,7 +6,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
 
-use gth_core::{AvEnable, Core, Error};
+use gth_core::{AvEnable, Core, Error, Rng};
 use gth_libretro_sys::*;
 use gth_test_support::{TempDir, serial};
 
@@ -152,6 +152,52 @@ fn audio_is_kept_only_while_captured() {
     core.take_audio(&mut audio);
     assert_eq!(audio.len(), 2 * 2 * 800);
     assert_eq!(core.audio_frames(), 4 * 800, "counted either way");
+}
+
+#[test]
+fn a_hiding_step_draws_only_the_frames_shown() {
+    let _serial = serial();
+    let mut core = load_settled(None, &[], 2).unwrap();
+    let run = |core: &mut Core, hide: bool, keep: bool, setting: Option<AvEnable>| {
+        core.reset();
+        core.set_keep_previous_frame(keep);
+        core.set_av_enable(setting);
+        let (drawn, audio) = (core.control("frames drawn").unwrap(), core.audio_frames());
+        let (mut rng, mut seen) = (Rng::new(7), Vec::new());
+        for frames in [4, 1, 2, 3, 7] {
+            if hide {
+                core.run_sticky_hiding(frames, A, 0.5, &mut rng);
+            } else {
+                core.run_sticky(frames, A, 0.5, &mut rng);
+            }
+            assert_eq!(core.av_enable(), setting, "back in place");
+            let shown = core.with_frames(|frame, previous| {
+                (
+                    frame.data.to_vec(),
+                    previous.map(|frame| frame.data.to_vec()),
+                )
+            });
+            seen.push((shown, ram(core), core.serialize().unwrap(), rng.next_f64()));
+        }
+        let drawn = core.control("frames drawn").unwrap() - drawn;
+        (seen, drawn, core.audio_frames() - audio)
+    };
+    for (keep, hidden_run) in [(false, 5), (true, 1 + 2 * 4)] {
+        let all = run(&mut core, false, keep, None);
+        let hiding = run(&mut core, true, keep, None);
+        assert!(all.0 == hiding.0, "same frames shown, game and draws");
+        assert_eq!((all.1, hiding.1), (17, hidden_run));
+        assert_eq!(all.2, hiding.2, "hidden frames still sound");
+    }
+    let silent = Some(AvEnable {
+        video: true,
+        audio: false,
+    });
+    assert_eq!(
+        run(&mut core, true, false, silent).2,
+        0,
+        "unless sound is off"
+    );
 }
 
 #[test]

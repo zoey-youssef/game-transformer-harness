@@ -35,6 +35,7 @@ on a game). pytest imports test files with `--import-mode=importlib`, so tests c
 each other: shared test code goes in a `conftest.py` fixture, or, for plain helpers that
 tests call, a module in `tests/` itself, which is on pytest's `pythonpath`
 (`testcore_files.py`; `ram_support.py`, which writes a game's work RAM through a savestate;
+`record_support.py`, the settings tests record with;
 `receive_support.py`, the helpers of the receiver's tests in
 `tests/receive/`, whose fixtures `setup` and `server` are in `tests/receive/conftest.py`).
 The test core is deterministic, so tests assert exact frames, RAM values and hashes rather than

@@ -33,6 +33,15 @@ ANDROID_TARGET = _native.ANDROID_TARGET
 """The phone's target, whose builds are a release per core (docs/cores.md, "The android
 releases")."""
 
+HIDES_FRAMES: dict[str, frozenset[str]] = {
+    "fbneo": frozenset({"ddp3", "ddpdojblk", "gunbird", "ket", "s1945"}),
+}
+"""The cores that may be told not to draw the frames of a step nobody sees (`RetroEnv`'s
+``hide_unseen_frames``), and for each the games shown to look and play the same that way. By
+game, since a core's drivers differ: Battle Garegga's computes the palette while it draws, for
+the next frame, so the frame after a hidden one has old colours. docs/libretro.md, "Hidden
+frames", says how to check a game before adding it."""
+
 Report = Callable[[str], None]
 
 

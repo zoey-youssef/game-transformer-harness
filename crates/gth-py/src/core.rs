@@ -27,6 +27,7 @@ pub struct Core {
     content_path: Option<PathBuf>,
     recorder: Option<gth_record::Recorder>,
     rng: gth_core::Rng,
+    hide_unseen_frames: bool,
 }
 
 fn closed() -> errors::Error {
@@ -168,7 +169,7 @@ impl Core {
     }
 
     /// Runs one sticky step (`gth_core::Core::run_sticky`), through the recorder while
-    /// recording.
+    /// recording, which shows the core every frame whatever `hide_unseen_frames` is.
     fn run_sticky(
         &mut self,
         py: Python<'_>,
@@ -178,8 +179,13 @@ impl Core {
     ) -> errors::Result<()> {
         let core = self.core.as_mut().ok_or_else(closed)?;
         let (recorder, rng) = (&mut self.recorder, &mut self.rng);
+        let hide = self.hide_unseen_frames;
         let result = py.detach(|| match recorder {
             Some(recorder) => recorder.run_sticky(core, frames, buttons, sticky_prob, rng),
+            None if hide => {
+                core.run_sticky_hiding(frames, buttons, sticky_prob, rng);
+                Ok(())
+            }
             None => {
                 core.run_sticky(frames, buttons, sticky_prob, rng);
                 Ok(())
@@ -248,6 +254,7 @@ impl Core {
             content_path,
             recorder: None,
             rng: gth_core::Rng::new(0),
+            hide_unseen_frames: false,
         })
     }
 
@@ -290,6 +297,19 @@ impl Core {
     fn set_maxpool(&mut self, maxpool: bool) -> errors::Result<()> {
         self.core()?.set_keep_previous_frame(maxpool);
         Ok(())
+    }
+
+    /// Whether `step` tells the core not to draw the frames of the step its observation doesn't
+    /// use (`gth_core::Core::run_sticky_hiding`). Off after loading, and without effect while
+    /// recording.
+    #[getter]
+    fn get_hide_unseen_frames(&self) -> bool {
+        self.hide_unseen_frames
+    }
+
+    #[setter]
+    fn set_hide_unseen_frames(&mut self, hide: bool) {
+        self.hide_unseen_frames = hide;
     }
 
     /// What the core is told will be used of the frames it runs, `(video, audio)`, or None
