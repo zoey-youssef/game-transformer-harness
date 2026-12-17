@@ -4,5 +4,6 @@
 //! way.
 
 pub mod controls;
+pub mod pacer;
 pub mod pad;
 pub mod runs;
