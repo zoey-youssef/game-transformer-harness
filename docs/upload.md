@@ -1,9 +1,10 @@
 # Uploading recordings to the Mac (`gth receive`)
 
 Recordings made by the Android app (docs/android.md) are uploaded over the home LAN to a
-receiver on the Mac, `gth receive`, which replays each one on the pinned desktop core before
-it counts. A recording that replays with no desync is `verified` and may feed
-`gth export-shards`; only then does the phone delete its copy.
+receiver on the Mac, `gth receive`. It stores every complete one first, whatever it is, and
+checks it later, apart from any request ("Checking"): one that replays on the pinned desktop core
+with no desync is `verified` and may feed `gth export-shards`. Only then does the phone delete
+its copy.
 
 **State of this document.** The protocol below is the contract between the upload
 clients, the app's (`android/.../upload/`) and the TV player's (`crates/gth-tv`, docs/tv.md,
@@ -11,8 +12,8 @@ clients, the app's (`android/.../upload/`) and the TV player's (`crates/gth-tv`,
 it says otherwise; the TV player never deletes its copy. Its names,
 sizes, patterns and wire types exist as code on both sides, with shared test vectors; the
 recording's names and directory-name rule come from Rust (`gth_record`). Both
-are implemented and tested on the host and in CI; an upload from a phone has not yet run
-(docs/android.md, "Device checklist").
+are implemented and tested on the host and in CI, and recordings have been uploaded from a phone.
+What is still to be checked on one is in docs/android.md, "Device checklist".
 
 ## Security model
 
@@ -28,22 +29,16 @@ The receiver takes files from the network and then runs an emulator on them, so:
   name, not what mDNS answers. Recordings hold start states derived from ROMs, which must
   not be shared (docs/roms.md), even on the home LAN.
 - **Nothing from the client names a path or a core.** The key, the file names and the
-  directory name are checked against fixed patterns, and the game must be one the repo has.
-  The uploaded `game.toml` is client data like the rest, and it names files (content,
-  parents, BIOS) and a core. It is parsed (under the file's size cap, as the commit's checks
-  already do; any error is a mismatch) and compared, field by field, with the checkout's
-  `games/<id>/game.toml` (`game_config_matches`, under Statuses): a recording that doesn't
-  match is stored but never replayed (`unverifiable`). A replay takes the content and BIOS
-  from this machine as the checkout's file names them, and the core from `cores.lock`. What
-  the replay reads of the recording's own `game.toml` (settle frames, core options, the
-  content's parents, RAM variables) is then the checkout's, except the RAM variables, which
-  may differ and only read the core's memory, bounds-checked. Every destination is resolved
-  and checked to lie under the inbox, and nothing is ever overwritten.
+  directory name are checked against fixed patterns. What a recording says of itself, its
+  `game.toml` included (it names files and a core), is client data that is only stored and
+  compared: a replay happens only with a game config of ours that matches it ("Checking"), and
+  takes the content, BIOS and core from this machine. Every destination is resolved and
+  checked to lie under the inbox, and nothing is ever overwritten.
 - **Sizes are capped** before a byte is read: a request with a body must give its
   `Content-Length` (chunked bodies are refused), which is checked against the file's cap
   (`MAX_FILE_BYTES`) or the commit's (`MAX_COMMIT_BYTES`), and no more than that is read.
   Decompression is capped when a recording is opened (docs/recording-format.md), and a
-  recording of more than `MAX_FRAMES` frames is refused before any replay.
+  recording of more than `MAX_FRAMES` frames is never replayed.
 
 ## Pairing
 
@@ -110,72 +105,49 @@ key names exactly one complete recording. The phone computes it before uploading
 uploaded in that order. A commit with files still missing answers `uploading` with
 `missing_files`, as a `GET` would.
 
-A commit checks, in order: that the key is the manifest's (`key-mismatch`); that every file
-is staged (else `uploading`) with the manifest's hash (`bad-recording`); that `meta.toml`
-parses, claims at most 1,000,000 frames, names a game the checkout has
-(`bad-recording`) and names parents and clips that pass the `dir_name` pattern
-(`bad-dir-name`); that the
-recording opens with every check of docs/recording-format.md and its decompression caps
-(`bad-recording`); and that no recording has the `dir_name` yet (`name-taken`).
+A commit looks only at whether the upload is whole: that the key is the manifest's
+(`key-mismatch`), and that every file is there (else `uploading`) with the manifest's hash
+(`bad-recording`). It reads nothing of what the recording says. Any game, core build, settings or
+label is stored, and so is one that doesn't open. If another recording already has the
+`dir_name`, this one is stored under `<key>.gthrec`.
 
 ### Statuses
 
 ```json
 {"status": "uploading", "missing_files": ["inputs.bin", "meta.toml"]}
-{"status": "stored", "game_config_matches": true}
-{"status": "verifying", "game_config_matches": true}
-{"status": "verified", "game_config_matches": true}
-{"status": "desynced", "frame": 1234, "detail": "frame hash differs", "game_config_matches": true}
-{"status": "unverifiable", "reason": "no ROM for gunhed in ~/roms", "game_config_matches": true}
+{"status": "stored"}
+{"status": "verifying"}
+{"status": "verified"}
+{"status": "desynced", "frame": 1234, "detail": "frame hash differs"}
+{"status": "unverifiable", "reason": "gunhed: gunhed.zip (by SHA-1) isn't in ~/roms"}
 ```
 
 | Status | Means | The phone |
 |---|---|---|
 | `uploading` | Not all files are there | PUTs `missing_files`, then commits |
-| `stored` | Committed, waiting for its verify | asks again later |
-| `verifying` | Being replayed | asks again later |
+| `stored` | **Safe on the Mac** (synced to its disk), not checked yet | has nothing left to send |
+| `verifying` | Safe; being replayed | the same |
 | `verified` | Replayed with no desync | **deletes its copy** |
-| `desynced` | The replay differed at `frame` | keeps its copy; shows the detail |
-| `unverifiable` | Couldn't be replayed here (`reason`) | keeps its copy; shows the reason |
+| `desynced` | Safe; the replay differed at `frame` | keeps its copy |
+| `unverifiable` | Safe; couldn't be replayed here (`reason`) so far | keeps its copy |
 
-`game_config_matches` (from commit on) says whether the uploaded `game.toml` matches the
-repo's `games/<id>/game.toml`, compared again at each verify: both parse, and every
-top-level field is equal except `ram`, `reward` and `episode`. Those are rules computed from
-RAM after the fact, tuned as a game is worked on; the replay drives the core with the
-recorded inputs alone (a continue script's frames are in `inputs.bin`) and checks the RAM
-variables the recording was made with, so they can't change its outcome. Every other field
-must be equal: the core, `settle_frames`, `core_options`, content and BIOS, which the replay
-loads the core with, and the buttons, reset, orientation, crop, `sprite_hw` and Atari
-action set, which the replay doesn't read but which define the game a recording is of. The
-two lists are `GAME_CONFIG_COMPARED` and `GAME_CONFIG_IGNORED` in
-`python/gtharness/receive/inbox.py`; a test fails when a `GameConfig` field is in neither.
-`false` means the app's bundled game list and the Mac's checkout differ in one of the
-compared fields: the recording is stored and reported `unverifiable` until they agree
-(security model above). The key's record and each receipt also keep
-`game_config_identical`, whether the file is byte for byte the canonical form
-(`GameConfig.to_toml()`, what a recorder writes) of the checkout's, so drift in the ignored
-fields stays visible; the phone isn't sent it. Matching is about replay only: a verified
-recording keeps its own `game.toml`, and `gth export-shards` labels it from that (its RAM
-variables, continue-script frames), not from the checkout's. A recording made before a game
-had today's RAM rules gives shards without the newer RAM columns, so reward and score code
-that needs them skips or refuses it; `game_config_identical: false` flags such recordings. Recordings are
-replayed one at a time, oldest commit first, each in a process of its own that is stopped
-(`unverifiable`) if it runs past a minute plus ten seconds per minute of game time. That
-allows replay at 6x realtime; the slowest game measured, `ddp3` on the pinned FBNeo,
-replays at about 21x on an M4 Mac under load.
-`unverifiable` recordings are tried again each time the receiver starts, so a status can
-still change from it. A status the client doesn't know is not
-final: it asks again later.
+A status can still change from `unverifiable`. One the client doesn't know isn't final: it asks
+again later.
+
+**`verified` is said only of the very files that were sent**, since the phone deletes its copy on
+it. The key is made of their hashes, so the receiver computes it again from the files it stored,
+before it checks them and each time it answers `verified`. If they were changed, replaced or
+removed since, it answers `unverifiable`.
 
 **Requests for one recording may overlap** (the phone repeats a request whose answer it
 lost while the first is still being handled). The receiver handles commits one at a time
 and replaces a key's record whole, so a repeated commit answers the status of the first
-and never a refusal, and of two recordings claiming one `dir_name` exactly one is stored.
+and never a refusal, and two recordings claiming one `dir_name` are both stored.
 
 **A committed key stays known.** The receiver writes the key's record to disk before it
 moves the files, so after a restart (the Mac slept, the process was killed) a `GET` for a
 committed key still answers `stored` or later, never `uploading`, and recordings that were
-waiting for their verify are queued again. `verified` is answered only once the recording
+waiting for their check are queued again. `verified` is answered only once the recording
 is in `verified/` (or `practice/`): a move that a crash interrupted is finished first.
 
 ### Refusals
@@ -184,8 +156,8 @@ A refused request answers `{"error": "<for a person>", "code": "<slug>"}`. The r
 about a recording (400, 409, 411, 413, 422) are final for it: a retry would be refused again,
 and the app shows it. 401, 403 and 404 say nothing about the recording (a wrong token, the
 wrong network, a receiver of another version): they block every upload until the pairing,
-network or receiver changes, and the app retries later. `5xx` and a failed connection are
-retried.
+network or receiver changes, and the app retries later. `5xx` (a full disk is one) and a
+failed connection are retried.
 
 The receiver reads a refused request's body to its end before answering (up to the file's
 cap for one of the five files, the commit's otherwise), so a client that sends the whole
@@ -206,14 +178,14 @@ reads it.
 | 401 | `unauthorized` | a missing or wrong token |
 | 403 | `forbidden-peer` | the peer isn't on the LAN |
 | 404 | `not-found` | no such request (method and path) |
-| 409 | `conflict` | different content for a file already uploaded or committed under this key, or a commit of a committed key under another `dir_name` |
-| 409 | `name-taken` | a recording with another key already has this `dir_name` |
+| 409 | `conflict` | different content for a file already uploaded or committed under this key |
 | 411 | `length-required` | a PUT or commit without `Content-Length` (chunked bodies included) |
 | 413 | `too-large` | `Content-Length` over the file's cap, or over the commit's |
-| 422 | `bad-dir-name` | `dir_name` (or a parent or clip name inside `meta.toml`) fails the pattern |
+| 422 | `bad-dir-name` | `dir_name` fails the pattern |
 | 422 | `key-mismatch` | the key isn't the SHA-256 of the manifest's lines |
-| 422 | `bad-recording` | a file's hash differs from the manifest, the recording doesn't open, has too many frames or names an unknown game |
+| 422 | `bad-recording` | a file's hash differs from the manifest |
 | 500 | `internal` | the receiver failed (logged on the Mac); retried |
+| 507 | `no-space` | the body would leave under 500 MB free on the inbox's disk; retried |
 
 **`dir_name`** is kept as the phone names it, because rewind clips name their parent by
 directory name (`[branch] parent`, `[[rewind]] clip`). It must be one plain path component
@@ -232,8 +204,8 @@ ending in the recording suffix, by the rule of `gth_record::is_recording_dir_nam
 | `start.state`, `checks.bin` | 64 MiB |
 | the commit body | 16 KiB |
 
-A recording of more than 1,000,000 frames is refused (a phone recording is split every 5
-minutes, about 18,000 frames).
+A recording of more than 1,000,000 frames is stored but never replayed (a phone recording is
+split every 5 minutes, about 18,000 frames).
 
 ### Test vectors
 
@@ -289,29 +261,57 @@ Under `--inbox`:
 |---|---|
 | `.staging/<key>/<name>` | an upload in progress |
 | `.staging/.partial/` | PUT bodies being received, renamed into place once whole and checked |
-| `keys/<key>.json` | the key's record, written at commit before the files move: `dir_name`, `game_id`, `practice`, `game_config_matches`, `game_config_identical`, the manifest's `files`, the commit time, then the outcome |
-| `received/<dir_name>/` | committed, waiting for or in its verify, and `unverifiable` ones |
-| `verified/<game_id>/<dir_name>/` | replayed with no desync: what `gth export-shards` reads |
-| `practice/<game_id>/<dir_name>/` | the same for practice tries (`[practice]`, docs/recording-format.md, "Practice"): apart, since `verified/` holds whole runs for training |
-| `desynced/<dir_name>/` | kept for the investigation; the frame and detail are in its record and receipt |
-| `receipts.jsonl` | one JSON line per outcome (a log; `keys/` is what the receiver reads) |
+| `keys/<key>.json` | the key's record, written at commit before the files move: `dir_name`, `folder` (the name it is stored under: its own, or one made of its key if another record or folder has that), the manifest's `files` and the commit time; its check adds `game_id`, `practice`, `game_config_identical` and the outcome |
+| `received/<folder>/` | stored: not checked yet, or it couldn't be |
+| `verified/<game_id>/<folder>/` | replayed with no desync: what `gth export-shards` reads |
+| `practice/<game_id>/<folder>/` | the same for practice tries (`[practice]`, docs/recording-format.md, "Practice"): apart, since `verified/` holds whole runs for training |
+| `desynced/<folder>/` | kept for the investigation; the frame and detail are in its record and receipt |
+| `receipts.jsonl` | one JSON line per check (a log; `keys/` is what the receiver reads) |
 
 A record is only ever replaced whole (a temporary file, fsync, rename, directory fsync), and
 every rename of a staged file or recording directory is followed by syncing both directories. A
-commit writes the record, then renames `.staging/<key>` to `received/<dir_name>`; a verify
+commit writes the record, then renames `.staging/<key>` to `received/<folder>`; a check
 writes the outcome, then moves the directory. A crash between the two is finished by the
 next request for the key or the next start, so the record is the truth.
 
-A verify replays the recording in a spawned process (one core per process), with:
+## Checking
 
-- the core `cores.lock` pins, loaded from `<data dir>/cores/` and checked against the
-  pinned hash;
-- the content, found as `gth` finds it (`--rom-dir`, `GTH_ROM_DIR` or the user config);
-- the BIOS from `<data dir>/system/`.
+A stored recording is checked in the background, one at a time, oldest first. The check never
+deletes a recording, and a request never waits for it. It needs, in this order:
 
-Each comes from this machine, never from the upload. When one is missing, or the uploaded
-`game.toml` doesn't match, the outcome is `unverifiable` with the reason, and the recording stays
-in `received/` to be tried again at the next start.
+1. **The recording opens**: `meta.toml` names a game and a core, has at most 1,000,000 frames,
+   names parents and clips that could be recordings' names, and the files pass the checks and
+   decompression caps of docs/recording-format.md.
+2. **Our settings of its game**: a `games/<id>/game.toml` of ours that its own matches. Both
+   parse, and every top-level field is equal except `ram`, `reward` and `episode`.
+3. **Its core**: the build `cores.lock` pins, by SHA-256, of the version its `meta.toml` gives.
+4. **The game's files**: the content, found as `gth` finds it (`--rom-dir`, `GTH_ROM_DIR` or the
+   user config), and the BIOS in `<data dir>/system/`.
+
+Then it is replayed in a process of its own (one core per process), stopped if it runs past a
+minute plus ten seconds per minute of game time. That allows replay at 6x realtime; the slowest
+game measured, `ddp3` on the pinned FBNeo, replays at about 21x on an M4 Mac under load.
+
+With no desync it is `verified`, with one `desynced`: both are settled. Without one of the four,
+or if the replay fails, it is `unverifiable` with the reason and stays in `received/`. It is
+tried again when the receiver starts, and within five minutes of a change to the checkout's games,
+the cores, the BIOS files or the ROMs.
+
+**Matching** (step 2) is about the replay only. The three fields that may differ are rules
+computed from RAM after the fact, tuned as a game is worked on: the replay drives the core with the
+recorded inputs alone (a continue script's frames are in `inputs.bin`) and checks the RAM
+variables the recording was made with, so they can't change its outcome. Every other field must
+be equal: the core, `settle_frames`, `core_options`, content and BIOS, which the replay loads the
+core with, and the buttons, reset, orientation, crop, `sprite_hw` and Atari action set, which it
+doesn't read but which define the game a recording is of. The two lists are
+`GAME_CONFIG_COMPARED` and `GAME_CONFIG_IGNORED` in `python/gtharness/receive/checking.py`; a
+test fails when a `GameConfig` field is in neither. The record and each receipt keep
+`game_config_identical`, whether the file is byte for byte the canonical form
+(`GameConfig.to_toml()`, what a recorder writes) of ours, so drift in the ignored fields stays
+visible. A verified recording keeps its own `game.toml`, and `gth export-shards` labels it from
+that (its RAM variables, continue-script frames). A recording made before a game had today's RAM
+rules gives shards without the newer RAM columns, so reward and score code that needs them skips
+or refuses it; `game_config_identical: false` flags such recordings.
 
 ## Running the receiver
 
@@ -322,7 +322,7 @@ gth receive serve --inbox ~/gth-inbox --data-dir data [--rom-dir ~/roms] [--port
 
 It serves HTTPS on the LAN interface's address (`--bind` picks another; `0.0.0.0` and `::`
 are refused) and prints the address and the certificate's fingerprint. On macOS it
-advertises itself over mDNS with `dns-sd -R`. It verifies what the last run left waiting
+advertises itself over mDNS with `dns-sd -R`. It checks what the last run left waiting
 before new uploads. It needs `gth receive pair` first, and `gth cores fetch data` for the
 cores (docs/cores.md). Exit status: 0 on Ctrl-C or SIGTERM, 2 on a usage or config error.
 
@@ -360,16 +360,16 @@ cores (docs/cores.md). Exit status: 0 on Ctrl-C or SIGTERM, 2 on a usage or conf
   Docker's default bridge with a published port. Behind that, a connection can appear to come
   from the bridge's own private address wherever it started, and the check for LAN peers
   ("Security model") would let every one through, leaving the token as the only lock.
-- **A `desynced` recording** is in `desynced/<dir_name>/`, with its first bad frame and the
+- **A `desynced` recording** is in `desynced/<folder>/`, with its first bad frame and the
   detail in `keys/<key>.json` and `receipts.jsonl`. It is never exported, and the phone
   keeps its copy. It usually means the app's core build or core options differ from the
   Mac's in a way that changes emulation: compare `[core]` in its `meta.toml` with
   `cores.lock`, and step through the frames before the desync with
   `gtharness.record.Replayer` (`run_to`, `native_frame`, `memory`).
 - **An `unverifiable` recording** says why in its status. Fetch the core, add the ROM or
-  BIOS, or update the app or the checkout so their `game.toml` files agree, then restart the
-  receiver, which tries it again.
-- **`recorded with core ..., replayed with ...`**: the recording was made on another build of
+  BIOS, or update the checkout so its `game.toml` agrees: the receiver tries again by itself
+  ("Checking").
+- **`recorded with ..., and cores.lock pins ...`**: the recording was made on another build of
   the core than this checkout's `cores.lock` pins, usually because the pin moved (docs/cores.md,
   "Bumping a pin"). If the app is the newer one, update the checkout. If the recording is the
   older one, updating anything only helps later recordings: this one needs the build it was made

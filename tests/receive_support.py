@@ -82,10 +82,11 @@ class Setup:
 
     def receiver(self, lock: _native.CoresLock | None = None) -> receive.Receiver:
         """A new receiver on the inbox: a new one is what a restart makes."""
-        return receive.Receiver(self.inbox, self.data, None, self.games, lock or self.lock)
+        checker = receive.Checker(self.data, None, self.games, lock or self.lock)
+        return receive.Receiver(self.inbox, checker)
 
 
-def pinned_lock(name: str, sha256: str | None) -> _native.CoresLock:
+def pinned_lock(name: str, sha256: str | None, library_version: str = "0.1.0") -> _native.CoresLock:
     artifacts = f'"{cores.TARGET}" = "{sha256}"\n' if sha256 else ""
     text = (
         'build = "test/glibc-0"\n'
@@ -93,7 +94,7 @@ def pinned_lock(name: str, sha256: str | None) -> _native.CoresLock:
         f"[cores.{name}]\n"
         'repo = "https://example.invalid/core"\n'
         'commit = "0123456789abcdef0123456789abcdef01234567"\n'
-        'library_version = "0"\n\n'
+        f'library_version = "{library_version}"\n\n'
         f"[cores.{name}.artifacts]\n{artifacts}"
     )
     return _native.CoresLock.parse(text, "test lock")

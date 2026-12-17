@@ -165,10 +165,7 @@ def test_a_status_carries_only_the_fields_that_apply():
         "missing_files": ["inputs.bin", "meta.toml"],
     }
     assert StatusReport(Status.UPLOADING).to_json() == {"status": "uploading", "missing_files": []}
-    assert StatusReport(Status.VERIFIED, game_config_matches=True).to_json() == {
-        "status": "verified",
-        "game_config_matches": True,
-    }
+    assert StatusReport(Status.VERIFIED).to_json() == {"status": "verified"}
     desynced = StatusReport(Status.DESYNCED, frame=1234, detail="frame hash differs")
     assert desynced.to_json() == {
         "status": "desynced",

@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ from gtharness import receive
 from gtharness.cores import LOCK
 from gtharness.env import GAMES_DIR
 from gtharness.receive import Manifest
-from receive_support import _ABC_SHA256, Setup, key_of, manifest_of
+from receive_support import _ABC_SHA256, Setup, key_of, manifest_of, upload
 
 
 def test_a_full_upload_over_https_verifies(server, setup: Setup):
@@ -43,7 +44,7 @@ def test_a_full_upload_over_https_verifies(server, setup: Setup):
         if report["status"] == "verified":
             break
         threading.Event().wait(0.1)
-    assert report == {"status": "verified", "game_config_matches": True}
+    assert report == {"status": "verified"}
     # After the commit (and the verify): the same content again is stored, other content
     # a conflict.
     for name in receive.FILE_NAMES:
@@ -55,6 +56,45 @@ def test_a_full_upload_over_https_verifies(server, setup: Setup):
     headers = {"X-Sha256": hashlib.sha256(other).hexdigest()}
     status, body = client.request("PUT", f"/recordings/{key}/files/meta.toml", other, headers)
     assert (status, body["code"]) == (409, "conflict")
+
+
+def test_nothing_ends_the_worker(
+    setup: Setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd
+):
+    monkeypatch.setattr("gtharness.receive.server.RECHECK_SECONDS", 0.01)
+    receiver = setup.receiver()
+    looked = threading.Event()
+    failed = threading.Event()
+    verify = receiver.verify
+
+    def broken_recheck() -> list[str]:
+        looked.set()
+        raise receive.ConfigError("a broken user config")
+
+    def verify_failing_once(key: str) -> receive.StatusReport:
+        if not failed.is_set():
+            failed.set()
+            raise OSError("a broken disk")
+        return verify(key)
+
+    monkeypatch.setattr(receiver, "recheck", broken_recheck)
+    monkeypatch.setattr(receiver, "verify", verify_failing_once)
+    made = receive.credentials(tmp_path / "config", create=True)
+    running = receive.ReceiverServer(receiver, made, "127.0.0.1", 0)
+    running.start_worker()
+    try:
+        assert looked.wait(30)
+        upload(receiver, setup.recordings[0].path)
+        assert failed.wait(30)
+        key, _ = upload(receiver, setup.recordings[1].path)
+        deadline = time.monotonic() + 60
+        while receiver.status(key).status is not receive.Status.VERIFIED:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+    finally:
+        running.stop_worker()
+        running.server_close()
+    assert "a broken user config" in capfd.readouterr().err
 
 
 def test_the_server_refuses_before_reading(server, setup: Setup, monkeypatch):

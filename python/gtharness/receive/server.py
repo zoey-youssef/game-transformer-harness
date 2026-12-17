@@ -6,6 +6,7 @@ from __future__ import annotations
 import hmac
 import ipaddress
 import json
+import queue
 import re
 import signal
 import socket
@@ -246,8 +247,8 @@ class ReceiverServer(ThreadingHTTPServer):
 
     def start_worker(self) -> None:
         """Queues what :meth:`Receiver.requeue` finds, then starts the verify worker."""
-        for dir_name in self.receiver.requeue():
-            self.receiver.pending.put(dir_name)
+        for key in self.receiver.requeue():
+            self.receiver.pending.put(key)
         self._worker.start()
 
     def stop_worker(self) -> None:
@@ -266,11 +267,21 @@ class ReceiverServer(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
     def _verify_all(self) -> None:
-        while dir_name := self.receiver.pending.get():
+        while True:
             try:
-                report = self.receiver.verify(dir_name)
-                print(f"gth receive: {dir_name}: {report.status.value}", file=sys.stderr)
-            except Exception:
+                key = self.receiver.pending.get(timeout=RECHECK_SECONDS)
+            except queue.Empty:
+                key = None
+            if key == "":
+                return
+            try:
+                if key is None:
+                    for again in self.receiver.recheck():
+                        self.receiver.pending.put(again)
+                else:
+                    report = self.receiver.verify(key)
+                    print(f"gth receive: {key[:12]}: {report.status.value}", file=sys.stderr)
+            except Exception:  # The only worker: nothing may end it.
                 traceback.print_exc()
 
 
@@ -287,6 +298,11 @@ def _advertise(port: int) -> subprocess.Popen[bytes] | None:
     except OSError as error:
         print(f"gth receive: no mDNS advert ({error}): the phone uses the paired host")
         return None
+
+
+RECHECK_SECONDS = 300.0
+"""How often the worker, when idle, looks whether a recording that couldn't be checked can be
+now."""
 
 
 class Stop:

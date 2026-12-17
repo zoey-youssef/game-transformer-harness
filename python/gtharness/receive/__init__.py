@@ -5,8 +5,9 @@
 The protocol is code both sides are held to: the names, sizes and patterns
 (:data:`FILE_NAMES`, :data:`MAX_FILE_BYTES`, :func:`check_key`, :func:`check_dir_name`), the
 wire types (:class:`Manifest`, :class:`StatusReport`, :class:`Pairing`) and who may connect
-(:func:`is_lan_peer`). :class:`Receiver` keeps the inbox and checks everything that enters
-it; :class:`ReceiverServer` puts it behind HTTPS; :func:`pair` makes the credentials.
+(:func:`is_lan_peer`). :class:`Receiver` keeps the inbox: it stores every complete upload, and
+files it once :class:`Checker` has replayed it; :class:`ReceiverServer` puts it behind HTTPS;
+:func:`pair` makes the credentials.
 
 Python only orchestrates here: a recording is opened and replayed in Rust
 (``_native.Replayer``), one spawned process per recording (one core per process).
@@ -14,8 +15,9 @@ Python only orchestrates here: a recording is opened and replayed in Rust
 One module per concern, each name re-exported here:
 
 - ``protocol``: the names, caps and checks, and the wire types;
-- ``inbox``: :class:`Receiver`, the inbox and the checks at commit;
-- ``replay``: the verify's replay in its own process, and its timeout;
+- ``inbox``: :class:`Receiver`, the inbox;
+- ``checking``: :class:`Checker`, what a stored recording is checked with;
+- ``replay``: the check's replay in its own process, and its timeout;
 - ``pairing``: the credentials, :func:`pair` and the LAN address;
 - ``server``: :class:`ReceiverServer`, the mDNS advert and :func:`serve`;
 - ``cli``: ``gth receive pair`` and ``serve``;
@@ -23,6 +25,7 @@ One module per concern, each name re-exported here:
 """
 
 from gtharness.errors import ConfigError
+from gtharness.receive.checking import Checker
 from gtharness.receive.cli import add_parser, credentials_dir, main
 from gtharness.receive.inbox import Receiver
 from gtharness.receive.pairing import Credentials, credentials, lan_address, pair
@@ -62,6 +65,7 @@ __all__ = [
     "PACKAGE",
     "PROTOCOL_VERSION",
     "SERVICE_TYPE",
+    "Checker",
     "ConfigError",
     "Credentials",
     "Manifest",

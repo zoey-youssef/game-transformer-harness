@@ -10,6 +10,7 @@ from gtharness import _native, cores
 from gtharness._args import add_games_dir, add_rom_dir
 from gtharness.errors import ConfigError
 from gtharness.receive._durable import _write_durably
+from gtharness.receive.checking import Checker
 from gtharness.receive.inbox import Receiver
 from gtharness.receive.pairing import pair
 from gtharness.receive.protocol import DEFAULT_PORT, PACKAGE
@@ -98,7 +99,8 @@ def main(args: argparse.Namespace) -> int:
             return 0
         stop = Stop.install()
         lock = _native.CoresLock.load(args.lock)
-        receiver = Receiver(args.inbox, args.data_dir, args.rom_dir, args.games_dir, lock)
+        checker = Checker(args.data_dir, args.rom_dir, args.games_dir, lock)
+        receiver = Receiver(args.inbox, checker)
         return serve(receiver, credentials_dir(args.credentials_dir), args.bind, args.port, stop)
     except (ConfigError, OSError) as error:
         print(f"gth receive {args.action}: {error}", file=sys.stderr)

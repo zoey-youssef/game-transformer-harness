@@ -76,7 +76,7 @@ def lock_pinning(name: str, library: Path) -> _native.CoresLock:
         f"[cores.{name}]\n"
         'repo = "https://example.invalid/core"\n'
         'commit = "0123456789abcdef0123456789abcdef01234567"\n'
-        'library_version = "0"\n\n'
+        f'library_version = "{_native.probe_core(library, library.parent)["library_version"]}"\n\n'
         f'[cores.{name}.artifacts]\n"{cores.TARGET}" = "{sha256}"\n'
     )
     return _native.CoresLock.parse(text, "upload join lock")
@@ -106,7 +106,8 @@ def main() -> int:
     pairing = receive.pair(config, port, adb=False, host="127.0.0.1")
     (work / "pairing.json").write_text(pairing.to_json(), encoding="utf-8")
     inbox = work / "inbox"
-    receiver = receive.Receiver(inbox, data, roms, GAMES_DIR, lock_pinning("gth_testcore", core))
+    checker = receive.Checker(data, roms, GAMES_DIR, lock_pinning("gth_testcore", core))
+    receiver = receive.Receiver(inbox, checker)
     ready = json.dumps({"recording": str(recording), "inbox": str(inbox)})
     (work / "ready.json.tmp").write_text(ready, encoding="utf-8")
     (work / "ready.json.tmp").replace(work / "ready.json")

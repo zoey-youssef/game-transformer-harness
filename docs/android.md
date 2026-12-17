@@ -7,9 +7,9 @@ Mac over the LAN, where each is replayed on the pinned desktop core before it co
 (`crates/gth-android`, which wraps `gth-play`'s headless half) through JNI.
 
 **State of this document.** The architecture, the contracts, the Rust runtime, the app and
-the upload client are in place and tested on the host and in CI. What has never run on a
-phone is listed in the ["Device checklist"](#device-checklist) at the end, one line per
-check; nothing in the code marks it.
+the upload client are in place and tested on the host and in CI. What is still to
+be checked on a phone is listed in the ["Device checklist"](#device-checklist) at the end, one line
+per check; nothing in the code marks it.
 
 ## Architecture
 
@@ -651,9 +651,10 @@ Nothing here needs a ROM or a real core in CI: the test core stands in.
 
 ## Device checklist
 
-**Not yet run.** Nothing below has run on a phone. Run each line on the phone with the user
-present and replace its line with the result (latency, late frames and underruns per core,
-every controller button and both d-pad forms, Continue-to-play time).
+**Not yet gone through line by line.** The app is used on a phone: games from several cores have
+been played with a controller and recorded, and their uploads ended `verified`. Run each line on
+the phone with the user present and replace its line with the result (latency, late frames and
+underruns per core, every controller button and both d-pad forms, Continue-to-play time).
 
 Display and runtime (`display.rs`, `runtime.rs`, `audio.rs`, `jni.rs`):
 
@@ -679,4 +680,5 @@ Upload (`android/.../upload/`, with the receiver advertising):
 
 - [ ] `Discovery.find` returns the Mac's address.
 - [ ] An upload still works with mDNS blocked (discovery finding nothing).
-- [ ] A full upload ends `verified` with the recording deleted.
+- [x] A full upload ends `verified`.
+- [ ] The phone then deletes its copy of the recording.

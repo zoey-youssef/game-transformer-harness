@@ -43,8 +43,11 @@ MAX_FILE_BYTES = {
 byte is written. Compressed sizes; decompression has its own caps in ``Recording::open``."""
 
 MAX_FRAMES = 1_000_000
-"""A ``meta.frames`` above this is refused at commit, before any replay (a phone recording
-is split every 5 minutes, about 18,000 frames)."""
+"""A recording whose ``meta.frames`` is above this is stored but never replayed (a phone
+recording is split every 5 minutes, about 18,000 frames)."""
+
+RECORDING_SUFFIX = _native.RECORDING_SUFFIX
+"""What a recording directory's name ends with (`gth_record::RECORDING_SUFFIX`)."""
 
 MAX_DIR_NAME_BYTES = _native.MAX_DIR_NAME_BYTES
 """The longest recording directory name accepted (`gth_record::MAX_DIR_NAME_BYTES`)."""
@@ -57,8 +60,8 @@ _KEY = re.compile(r"[0-9a-f]{64}")
 
 
 class Refused(Exception):
-    """A request the receiver refuses for good: a retry would be refused again. ``code`` is
-    the machine-readable reason in the response body, ``status`` the HTTP status."""
+    """A request the receiver refuses: for good with a 4xx ``status`` (a retry would be refused
+    again), for now with a 5xx. ``code`` is the machine-readable reason in the response body."""
 
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
@@ -130,8 +133,8 @@ def is_lan_peer(address: str) -> bool:
 
 
 class Status(StrEnum):
-    """Where a recording is (docs/upload.md, "Statuses"). The phone deletes its copy only on
-    ``verified``; ``desynced`` and ``unverifiable`` copies stay on both sides."""
+    """Where a recording is (docs/upload.md, "Statuses"). From ``stored`` on it is safe here.
+    The phone deletes its copy only on ``verified``."""
 
     UPLOADING = "uploading"
     STORED = "stored"
@@ -154,16 +157,13 @@ class StatusReport:
     """``desynced`` only: what differed there."""
     reason: str | None = None
     """``unverifiable`` only: why it couldn't be replayed (no ROM or core on the Mac)."""
-    game_config_matches: bool | None = None
-    """From commit on: whether the uploaded ``game.toml`` is byte-identical to the repo's
-    ``games/<id>/game.toml`` (a mismatch means the APK's game list is stale)."""
 
     def to_json(self) -> dict[str, Any]:
         """The wire form: ``status`` plus the fields that apply, nothing set to null."""
         body: dict[str, Any] = {"status": self.status.value}
         if self.status is Status.UPLOADING:
             body["missing_files"] = list(self.missing_files)
-        for name in ("frame", "detail", "reason", "game_config_matches"):
+        for name in ("frame", "detail", "reason"):
             value = getattr(self, name)
             if value is not None:
                 body[name] = value

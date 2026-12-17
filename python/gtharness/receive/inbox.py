@@ -1,31 +1,29 @@
-""":class:`Receiver`, the inbox behind the three requests: staging, commit and its checks,
-the keys' records, and verify-on-arrival (docs/upload.md, "Files on the Mac")."""
+""":class:`Receiver`, the inbox behind the three requests: staging, commit, the keys' records,
+and filing a stored recording by its check (docs/upload.md, "Files on the Mac")."""
 
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import queue
 import secrets
+import shutil
+import sys
 import threading
 import time
-import tomllib
 from pathlib import Path
 from typing import Any
 
-from gtharness import _native, cores
 from gtharness._hashing import file_hexdigest
-from gtharness._isolated import ChildError, IsolatedTimeout, ProcessDied, describe_error
-from gtharness._isolated import run as run_isolated
-from gtharness.env import find_content
-from gtharness.errors import HarnessError
 from gtharness.receive._durable import _sync_dirs, _write_durably
+from gtharness.receive.checking import Checked, Checker
 from gtharness.receive.protocol import (
     _KEY,
     FILE_NAMES,
     MAX_FILE_BYTES,
-    MAX_FRAMES,
+    RECORDING_SUFFIX,
     Manifest,
     Refused,
     Status,
@@ -35,41 +33,45 @@ from gtharness.receive.protocol import (
     check_key,
     recording_key,
 )
-from gtharness.receive.replay import _replay_child, replay_timeout
-from gtharness.record import check_recording
+
+KEEP_FREE_BYTES = 500_000_000
+"""Room on the disk an upload never takes: a full disk would fail the records too."""
+
+_SETTLED = (Status.VERIFIED, Status.DESYNCED)
+"""The outcomes another check wouldn't change."""
 
 
 class Receiver:
-    """The state behind the three requests: an inbox directory and the checks on everything
-    that enters it. It knows nothing of HTTP, so tests call it directly as well as through
-    the server.
+    """The state behind the three requests: an inbox directory and the rules for what enters
+    it. It knows nothing of HTTP, so tests call it directly as well as through the server.
+
+    **Storing comes first, and looks at nothing but integrity.** Every complete upload whose
+    files have the hashes it gives is kept, whatever it is a recording of and whether or not it
+    can be replayed. :meth:`verify` then has a :class:`Checker` look at it, apart from any
+    request, and files it. Nothing here deletes a stored recording.
 
     Layout under ``inbox`` (docs/upload.md, "Files on the Mac")::
 
         .staging/<key>/<name>       files of an upload in progress
         .staging/.partial/          PUT bodies being received, renamed into place when whole
-        keys/<key>.json             written at commit: the key's dir_name, game_id, outcome
-        received/<dir_name>/        committed, waiting for or in its verify
-        verified/<game_id>/<dir_name>/
-        practice/<game_id>/<dir_name>/   verified practice tries ([practice])
-        desynced/<dir_name>/
-        receipts.jsonl              one line per outcome (a log; ``keys/`` is the truth)
+        keys/<key>.json             written at commit: the key's dir_name, folder, outcome
+        received/<folder>/          stored: not checked yet, or it couldn't be
+        verified/<game_id>/<folder>/
+        practice/<game_id>/<folder>/   verified practice tries, which aren't whole runs
+        desynced/<folder>/
+        receipts.jsonl              one line per check (a log; ``keys/`` is the truth)
 
-    The rule every method keeps (plan review M3): **no path and no core comes from a client
-    field.** ``key`` passes :func:`check_key` before it names ``.staging/<key>`` or
-    ``keys/<key>.json``; names pass :func:`check_file_name` and :func:`check_dir_name`;
-    ``game_id`` (from the uploaded ``meta.toml``) must be one of ``game_ids``, compared as a
-    string. The uploaded ``game.toml`` is client data too, and it names files (content,
-    parents, BIOS) and a core: a replay takes the content, BIOS and core from this machine
-    (the checkout's ``games/<game_id>/game.toml`` and ``lock``), and a recording whose
-    ``game.toml`` doesn't match the checkout's (:func:`game_config_matches`: equal in every
-    field but the RAM-derived ``ram``, ``reward`` and ``episode``) is never replayed
-    (``unverifiable``). What the replay reads of the uploaded file itself (the recording's
-    settle frames, core options, content parents and RAM variables, gth-record's
-    ``Recording``) is therefore the checkout's, except the RAM variables, which only read
-    the core's memory, bounds-checked. Every destination is
-    resolved and checked to lie under ``inbox`` before a write, and an existing destination
-    is never overwritten.
+    ``folder`` is the recording's own name, or one made of its key when another has that name.
+
+    **``verified`` is only ever said about the bytes that were checked**, since the phone deletes
+    its copy on it. The key is a hash of the five files' hashes, so it is computed again from the
+    files in the folder: before they are checked, and whenever ``verified`` is answered.
+
+    **No path comes from a client field unchecked.** ``key`` passes :func:`check_key` before it
+    names ``.staging/<key>`` or ``keys/<key>.json``; names pass :func:`check_file_name` and
+    :func:`check_dir_name`; a ``game_id`` names a directory only once its check found our own
+    settings of that game. Every destination is resolved and checked to lie under ``inbox``
+    before a write, and an existing one is never overwritten.
 
     Requests arrive on several threads (the server is threaded, and the phone repeats a
     request whose answer it lost while the first is still running), so every method that
@@ -81,31 +83,19 @@ class Receiver:
     killed): the key's record in ``keys/`` is written before the commit's rename, so a
     committed key is never mistaken for a new one.
 
-    Committed recordings are put on :attr:`pending` (their ``dir_name``) for whoever runs
-    :meth:`verify`: ``gth receive serve`` drains it with one worker thread, so one replay
-    runs at a time.
+    The keys to check are put on :attr:`pending` for whoever runs :meth:`verify`: ``gth receive
+    serve`` drains it with one worker thread, so one replay runs at a time.
     """
 
-    def __init__(
-        self,
-        inbox: Path,
-        data_dir: Path,
-        rom_dir: Path | None,
-        games_dir: Path,
-        lock: _native.CoresLock,
-    ) -> None:
+    def __init__(self, inbox: Path, checker: Checker) -> None:
         self.inbox = Path(os.path.abspath(inbox))
-        self.data_dir = Path(data_dir)
-        self.rom_dir = rom_dir
-        self.games_dir = games_dir
-        self.lock = lock
-        self.game_ids = frozenset(
-            path.parent.name for path in games_dir.glob("*/game.toml")
-        )  # listed once: a game_id is only ever compared against this set
+        self.checker = checker
         self.pending: queue.Queue[str] = queue.Queue()
-        """``dir_name`` of each recording committed and waiting for :meth:`verify`."""
+        """The key of each recording waiting for :meth:`verify`."""
         self._mutex = threading.RLock()
         self._verifying: str | None = None  # the key being replayed now, if any
+        self._unsettled: set[str] = set()  # checked, to be tried again when something changes
+        self._surroundings: object = None  # the checker's, as of the last look
 
     # Paths. Each is built from a checked key or name and checked to stay under the inbox.
 
@@ -123,19 +113,47 @@ class Receiver:
     def _record_path(self, key: str) -> Path:
         return self._under("keys", f"{check_key(key)}.json")
 
-    def _received(self, dir_name: str) -> Path:
-        return self._under("received", check_dir_name(dir_name))
+    def _received(self, folder: str) -> Path:
+        return self._under("received", check_dir_name(folder))
 
-    def _verified(self, game_id: str, dir_name: str, practice: bool) -> Path:
-        """Where a recording goes once verified. Practice tries (``[practice]``) go apart:
-        ``verified/<game_id>/`` holds whole runs for training."""
-        if game_id not in self.game_ids:
-            raise Refused(422, "bad-recording", f"unknown game {game_id!r}")
-        kind = "practice" if practice else "verified"
-        return self._under(kind, game_id, check_dir_name(dir_name))
+    def _filed(self, record: dict[str, Any]) -> Path:
+        """Where a recording goes with the outcome in its record. Verified practice tries go
+        apart: ``verified/<game_id>/`` holds whole runs for training."""
+        folder = check_dir_name(_folder(record))
+        status = (record.get("outcome") or {}).get("status")
+        if status == Status.DESYNCED:
+            return self._under("desynced", folder)
+        if status == Status.VERIFIED:
+            kind = "practice" if record.get("practice") else "verified"
+            return self._under(kind, record["game_id"], folder)
+        return self._received(folder)
 
-    def _desynced(self, dir_name: str) -> Path:
-        return self._under("desynced", check_dir_name(dir_name))
+    def _free_folder(self, key: str, dir_name: str) -> str:
+        """The name to store ``key`` under: its own, unless another recording's record claims
+        that (its files may not be there yet) or something is stored under it."""
+        # Without case: macOS takes A and a for one file.
+        claimed = {_folder(other).casefold() for k, other in self._records() if k != key}
+
+        def free(name: str) -> bool:
+            kept = [self._received(name), self._under("desynced", name)]
+            for kind in ("verified", "practice"):
+                kept += (self.inbox / kind).glob(f"*/{name}")  # A checked name has no wildcard.
+            return name.casefold() not in claimed and not any(path.exists() for path in kept)
+
+        names = itertools.chain(
+            (dir_name, f"{key}{RECORDING_SUFFIX}"),
+            (f"{key}-{n}{RECORDING_SUFFIX}" for n in itertools.count(1)),
+        )
+        return next(name for name in names if free(name))
+
+    @staticmethod
+    def _holds(key: str, directory: Path) -> bool:
+        """Whether ``directory`` has exactly the files ``key`` was made of."""
+        try:
+            files = {name: file_hexdigest(directory / name, "sha256") for name in FILE_NAMES}
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        return recording_key(files) == key
 
     # Records.
 
@@ -167,64 +185,43 @@ class Receiver:
         found.sort(key=lambda item: (item[1].get("committed_unix", 0), item[0]))
         return found
 
-    def _key_of(self, dir_name: str) -> tuple[str, dict[str, Any]] | None:
-        for key, record in self._records():
-            if record["dir_name"] == dir_name:
-                return key, record
-        return None
-
     def _finish(self, key: str, record: dict[str, Any]) -> None:
         """Completes what a crash may have interrupted: a commit's rename (the record is
-        written, the staging directory not yet moved) and a verify's move (the outcome is
+        written, the staging directory not yet moved) and a check's move (the outcome is
         written, the directory still in ``received/``). Under the lock."""
-        dir_name = record["dir_name"]
-        received = self._received(dir_name)
+        received = self._received(_folder(record))
         staging = self._staging(key)
-        if staging.is_dir() and not received.exists():
+        if staging.is_dir():
+            if received.exists():  # Put there by hand since the record was written.
+                record["folder"] = self._free_folder(key, record["dir_name"])
+                self._write_record(key, record)
+                received = self._received(record["folder"])
             received.parent.mkdir(parents=True, exist_ok=True)
             os.rename(staging, received)
             _sync_dirs(staging.parent, received.parent)
-        status = (record.get("outcome") or {}).get("status")
-        if status in (Status.VERIFIED, Status.DESYNCED) and received.is_dir():
-            if status == Status.VERIFIED:
-                # A record from before practice was accepted has no such field.
-                practice = record.get("practice", False)
-                destination = self._verified(record["game_id"], dir_name, practice)
-            else:
-                destination = self._desynced(dir_name)
-            if not destination.exists():
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                os.rename(received, destination)
-                _sync_dirs(received.parent, destination.parent)
+        destination = self._filed(record)
+        if destination != received and received.is_dir() and not destination.exists():
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(received, destination)
+            _sync_dirs(received.parent, destination.parent)
 
     def _report(self, key: str, record: dict[str, Any]) -> StatusReport:
-        matches = record.get("game_config_matches")
         if self._verifying == key:
-            return StatusReport(Status.VERIFYING, game_config_matches=matches)
+            return StatusReport(Status.VERIFYING)
         outcome = record.get("outcome")
         if outcome is None:
-            return StatusReport(Status.STORED, game_config_matches=matches)
+            return StatusReport(Status.STORED)
+        if outcome["status"] == Status.VERIFIED and not self._holds(key, self._filed(record)):
+            return StatusReport(
+                Status.UNVERIFIABLE,
+                reason="it was verified, but its files aren't here unchanged any more",
+            )
         return StatusReport(
             Status(outcome["status"]),
             frame=outcome.get("frame"),
             detail=outcome.get("detail"),
             reason=outcome.get("reason"),
-            game_config_matches=matches,
         )
-
-    def _compare_game_config(self, game_id: str, uploaded: Path) -> tuple[bool, bool]:
-        """Whether the ``game.toml`` at ``uploaded`` matches this checkout's
-        ``games/<game_id>/game.toml`` (:func:`game_config_matches`), and whether it is
-        identical to its canonical form (what a recorder writes as a recording's
-        ``game.toml``). Loaded afresh each time, so a checkout updated while the receiver
-        runs counts at once."""
-        try:
-            path = self.games_dir / game_id / "game.toml"
-            checkout = _native.GameConfig.load(path).to_toml()
-            data = uploaded.read_bytes()
-        except (HarnessError, OSError):
-            return False, False
-        return game_config_matches(data, checkout), data == checkout.encode()
 
     # The three requests.
 
@@ -233,7 +230,7 @@ class Receiver:
         with all five files missing: the phone needs no separate "create". Everything comes
         from disk, so the answer survives a restart; a commit or a verify that a crash cut
         short is finished first (``verified`` is only answered once the recording is in
-        ``verified/`` or ``practice/``, since the phone deletes its copy on it)."""
+        ``verified/``, since the phone deletes its copy on it)."""
         check_key(key)
         with self._mutex:
             record = self._read_record(key)
@@ -256,6 +253,7 @@ class Receiver:
             raise Refused(413, "too-large", f"{name}: {size} bytes is over the cap")
         if not isinstance(sha256, str) or not _KEY.fullmatch(sha256):
             raise Refused(400, "bad-hash", "X-Sha256 isn't 64 lowercase hex digits")
+        self._check_room(size)
         target = self._staging(key) / name
 
         def settled() -> bool:
@@ -306,29 +304,33 @@ class Receiver:
         finally:
             partial.unlink(missing_ok=True)
 
-    def commit(self, key: str, manifest: Manifest) -> StatusReport:
-        """``POST /v1/recordings/{key}/commit``: checks the staged upload and moves it into
-        ``received/``, queued for its verify. Committing again with the same ``dir_name``
-        returns the current status (also after a restart); with another, 409 ``conflict``.
-        A commit with files still missing answers ``uploading`` and what is missing.
+    def _check_room(self, size: int) -> None:
+        """507 when ``size`` more bytes would leave too little room: the phone keeps its copy
+        and tries again later."""
+        there = self.inbox
+        while not there.exists():
+            there = there.parent
+        if shutil.disk_usage(there).free < size + KEEP_FREE_BYTES:
+            raise Refused(507, "no-space", "the receiver's disk is full")
 
-        All of it holds the lock, from the record lookup to the rename: the checks take
-        seconds (the recording is opened), the phone retries a commit that timed out, and a
-        second request must find the first one's record, not race it to the rename."""
+    def commit(self, key: str, manifest: Manifest) -> StatusReport:
+        """``POST /v1/recordings/{key}/commit``: moves the staged upload into ``received/`` and
+        queues its check. From then on it is safe here. Only its integrity is looked at: the
+        key is the manifest's, and every file is here with the manifest's hash. Committing again
+        returns the current status (also after a restart). A commit with files still missing
+        answers ``uploading`` and what is missing.
+
+        All of it holds the lock, from the record lookup to the rename: the phone retries a
+        commit that timed out, and a second request must find the first one's record, not race
+        it to the rename."""
         check_key(key)
         with self._mutex:
             record = self._read_record(key)
             if record is not None:
-                if record["dir_name"] != manifest.dir_name:
-                    raise Refused(
-                        409, "conflict", "the recording is committed under another dir_name"
-                    )
                 self._finish(key, record)
                 return self._report(key, record)
-            # 1. The key names this manifest, so it covers every file's bytes.
             if recording_key(manifest.files) != key:
                 raise Refused(422, "key-mismatch", "the key isn't the manifest's")
-            # 2. Every file staged, with the manifest's hash.
             staging = self._staging(key)
             report = self.status(key)
             if report.missing_files:
@@ -336,247 +338,104 @@ class Receiver:
             for name in FILE_NAMES:
                 if file_hexdigest(staging / name, "sha256") != manifest.files[name]:
                     raise Refused(422, "bad-recording", f"{name}'s SHA-256 isn't the manifest's")
-            meta_bytes = (staging / _native.META_TOML).read_bytes()
-            # 4, before opening: what meta.toml says bounds what opening it costs.
-            game_id, practice = _check_meta(meta_bytes, self.game_ids)
-            # 3. It opens as a recording: hashes, counts, decompression caps.
-            try:
-                check_recording(staging)
-            except HarnessError as error:
-                raise Refused(422, "bad-recording", _without_path(error, staging)) from None
-            matches, identical = self._compare_game_config(game_id, staging / _native.GAME_TOML)
-            # 5 and 6. The name is free, and every destination lies under the inbox.
-            destinations = [
-                self._received(manifest.dir_name),
-                self._verified(game_id, manifest.dir_name, practice=False),
-                self._verified(game_id, manifest.dir_name, practice=True),
-                self._desynced(manifest.dir_name),
-            ]
-            if any(path.exists() for path in destinations) or self._key_of(manifest.dir_name):
-                raise Refused(
-                    409, "name-taken", f"another recording is named {manifest.dir_name!r}"
-                )
-            # Durably, in this order: the record, then the rename (status() and requeue()
-            # finish a rename a crash cut short), then the queue.
+            dir_name = manifest.dir_name
+            folder = self._free_folder(key, dir_name)
+            # Durably, in this order: the record, then the rename (status(), verify() and
+            # requeue() finish one that a crash or an error cut short). Queued before the
+            # rename, so a failed one isn't forgotten; the worker waits for this lock.
             record = {
-                "dir_name": manifest.dir_name,
-                "game_id": game_id,
-                "practice": practice,
-                "game_config_matches": matches,
-                "game_config_identical": identical,
+                "dir_name": dir_name,
+                "folder": folder,
                 "files": dict(manifest.files),
                 "committed_unix": time.time(),
                 "outcome": None,
             }
             self._write_record(key, record)
+            self.pending.put(key)
             self._finish(key, record)
-            self.pending.put(manifest.dir_name)
             return self._report(key, record)
 
-    def verify(self, dir_name: str) -> StatusReport:
-        """Replays ``received/<dir_name>`` and files it by the outcome: ``verified/<game_id>/``
-        (``practice/<game_id>/`` for a practice try) with no desync, ``desynced/`` with its
-        first bad frame, or left in ``received/`` as
-        ``unverifiable`` with the reason (no ROM, BIOS or pinned core here, or a
-        ``game.toml`` that doesn't match this checkout's, :func:`game_config_matches`).
-        Each outcome is appended to ``receipts.jsonl``. The replay runs in a spawned process
-        (one core per process) outside the lock."""
-        check_dir_name(dir_name)
+    # Checking, apart from the requests.
+
+    def verify(self, key: str) -> StatusReport:
+        """Has the checker look at a stored recording and files it by the outcome:
+        ``verified/<game_id>/`` (or ``practice/<game_id>/``) when it replays with no desync,
+        ``desynced/`` when it doesn't, or left in ``received/`` as ``unverifiable`` with the
+        reason. Each outcome is appended to ``receipts.jsonl``. The check runs outside the
+        lock."""
+        check_key(key)
         with self._mutex:
-            found = self._key_of(dir_name)
-            if found is None:
-                raise Refused(404, "not-found", f"no committed recording {dir_name!r}")
-            key, record = found
+            record = self._read_record(key)
+            if record is None:
+                raise Refused(404, "not-found", f"no committed recording {key}")
             self._finish(key, record)
-            if (record.get("outcome") or {}).get("status") in (Status.VERIFIED, Status.DESYNCED):
+            if (record.get("outcome") or {}).get("status") in _SETTLED:
+                self._unsettled.discard(key)
                 return self._report(key, record)
-            # Compared again: the checkout (or the app) may have been updated since.
-            uploaded = self._received(dir_name) / _native.GAME_TOML
-            matches, identical = self._compare_game_config(record["game_id"], uploaded)
-            if (matches, identical) != (
-                record["game_config_matches"],
-                record.get("game_config_identical"),
-            ):
-                record["game_config_matches"] = matches
-                record["game_config_identical"] = identical
-                self._write_record(key, record)
             self._verifying = key
         try:
-            outcome = self._replay(record)
+            stored = self._received(_folder(record))
+            if stored.is_dir() and not self._holds(key, stored):
+                reason = f"the files in {stored.name} aren't the ones that were sent"
+                outcome = {"status": Status.UNVERIFIABLE.value, "reason": reason}
+                checked = Checked(outcome, None, None)
+            else:
+                checked = self.checker.check(stored)
         finally:
             with self._mutex:
                 self._verifying = None
         with self._mutex:
-            record = self._read_record(key) or record
-            record["outcome"] = outcome
+            record["outcome"] = checked.outcome
+            if checked.recorded is not None:
+                record["game_id"] = checked.recorded.game_id
+                record["practice"] = checked.recorded.practice
+            record["game_config_identical"] = checked.game_config_identical
             self._write_record(key, record)
             self._finish(key, record)
-            receipt = {"time_unix": time.time(), "key": key} | {
-                name: record.get(name)
-                for name in (
-                    "dir_name",
-                    "game_id",
-                    "practice",
-                    "game_config_matches",
-                    "game_config_identical",
-                )
-            }
+            if checked.outcome["status"] in _SETTLED:
+                self._unsettled.discard(key)
+            else:
+                self._unsettled.add(key)
+            kept = ("dir_name", "folder", "game_id", "practice", "game_config_identical")
+            receipt = {"time_unix": time.time(), "key": key} | {n: record.get(n) for n in kept}
             with open(self.inbox / "receipts.jsonl", "a", encoding="utf-8") as receipts:
-                receipts.write(json.dumps(receipt | outcome) + "\n")
+                receipts.write(json.dumps(receipt | checked.outcome) + "\n")
             return self._report(key, record)
 
-    def _replay(self, record: dict[str, Any]) -> dict[str, Any]:
-        """The outcome of replaying a committed recording: everything it loads comes from
-        this machine (the checkout's game config, the lock's core in ``data_dir``)."""
-
-        def unverifiable(reason: str) -> dict[str, Any]:
-            return {"status": Status.UNVERIFIABLE.value, "reason": reason}
-
-        game_id, dir_name = record["game_id"], record["dir_name"]
-        recording = self._received(dir_name)
-        if not recording.is_dir():
-            return unverifiable(f"received/{dir_name} is missing")
-        if not record["game_config_matches"]:
-            return unverifiable(
-                "its game.toml differs from this checkout's in what the replay depends on "
-                "(anything but ram, reward and episode): update the app or the checkout"
-            )
-        try:
-            config = _native.GameConfig.load(self.games_dir / game_id / "game.toml")
-            core = config.core
-            if core not in self.lock.names:
-                return unverifiable(f"cores.lock pins no core {core!r}")
-            core_path = self.data_dir / "cores" / _native.library_file(core, cores.TARGET)
-            if not self.lock.pins(core, cores.TARGET, core_path):
-                return unverifiable(
-                    f"{core_path} isn't the build cores.lock pins: run gth cores fetch"
-                )
-            system = self.data_dir / "system"
-            missing = config.missing_bios(system)
-            if missing:
-                return unverifiable(f"BIOS files missing from {system}: {missing}")
-            meta = tomllib.loads((recording / _native.META_TOML).read_text(encoding="utf-8"))
-            content = find_content(config, game_id, self.rom_dir) if "content" in meta else None
-        except (HarnessError, OSError) as error:
-            return unverifiable(str(error))
-        task = {
-            "recording_dir": str(recording),
-            "core_path": str(core_path),
-            "content_path": None if content is None else str(content),
-            "system_dir": str(system),
-        }
-        frames = meta.get("frames")
-        timeout = replay_timeout(frames if isinstance(frames, int) else MAX_FRAMES)
-        # Daemonic, so stopping the receiver doesn't wait for a verify in progress.
-        try:
-            result: dict[str, Any] = run_isolated(_replay_child, task, daemon=True, timeout=timeout)
-        except IsolatedTimeout:
-            return unverifiable(f"the replay took over {timeout:.0f} s: stopped")
-        except ProcessDied as died:
-            return unverifiable(f"the replay's process died (exit code {died.exitcode})")
-        except ChildError as error:  # A SystemExit: _replay_child returns every Exception.
-            return unverifiable(f"the replay failed: {describe_error(error)}")
-        if "error" in result:
-            return unverifiable(f"the replay failed: {result['error']}")
-        return result
-
     def requeue(self) -> list[str]:
-        """At startup: the ``dir_name`` of every committed recording that still needs its
-        verify, oldest first, for the worker's queue: those with no outcome, and the
-        ``unverifiable`` ones (a ROM may have been added, the checkout updated). Commits and
-        verifies a crash cut short are finished on the way."""
-        names = []
+        """At startup: the key of every recording that still needs a check, oldest first, for
+        the worker's queue: those with no outcome, and those that couldn't be checked. Commits
+        and moves a crash cut short are finished on the way."""
+        self._surroundings = self.checker.surroundings()
+        keys = []
         with self._mutex:
             for key, record in self._records():
-                self._finish(key, record)
-                status = (record.get("outcome") or {}).get("status")
-                if status in (None, Status.UNVERIFIABLE):
-                    names.append(record["dir_name"])
-        return names
+                unfinished = False
+                try:
+                    self._finish(key, record)
+                except OSError as error:  # One recording's: the others still count.
+                    print(f"gth receive: {key[:12]}: {error}", file=sys.stderr)
+                    unfinished = True
+                if unfinished or (record.get("outcome") or {}).get("status") not in _SETTLED:
+                    keys.append(key)
+        return keys
+
+    def recheck(self) -> list[str]:
+        """Now and then: the keys of the recordings that couldn't be checked, if something a
+        check depends on has changed since the last look (a ROM was added, say)."""
+        with self._mutex:
+            keys = sorted(self._unsettled)
+        if not keys:
+            return []
+        surroundings = self.checker.surroundings()
+        if surroundings == self._surroundings:
+            return []
+        self._surroundings = surroundings
+        return keys
 
 
-GAME_CONFIG_COMPARED = frozenset(
-    {
-        "core",
-        "settle_frames",
-        "content",
-        "bios",
-        "core_options",
-        "buttons",
-        "reset",
-        "orientation",
-        "crop",
-        "sprite_hw",
-        "atari_minimal_actions",
-    }
-)
-"""The top-level ``game.toml`` fields (gth-config's ``GameConfig``) that must be equal for an
-uploaded recording to be replayed (docs/upload.md, "Statuses"). The first five are what the
-replay loads the core with (the core, its settle frames and options, the content and its
-parents, the BIOS). The rest aren't read by the receiver's replay, which feeds the recorded
-inputs to the core from the start state, but they define the game's action space, start and
-observations: a difference there is another game definition, not a tuned rule, so it stays a
-mismatch. Every field is in this set or :data:`GAME_CONFIG_IGNORED` (a test parses
-``GameConfig`` to check), so a new field needs a decision."""
-
-GAME_CONFIG_IGNORED = frozenset({"ram", "reward", "episode"})
-"""The top-level ``game.toml`` fields that may differ: rules computed from RAM after the fact
-(variables, reward weights, the terminate condition and continue script), which change as a
-game's rules are tuned. The replay drives the core only with the recorded inputs (a continue
-script's frames are in ``inputs.bin``) and decodes the checks' RAM variables with the
-recording's own ``ram``, which its ``checks.bin`` was written with, so none of them changes
-what the replay does or whether it desyncs."""
-
-
-def game_config_matches(uploaded: bytes, checkout: str) -> bool:
-    """Whether an uploaded ``game.toml`` (``uploaded``, client data under the file's size cap)
-    matches ``checkout`` (the checkout's ``game.toml`` text): both parse as a ``GameConfig``
-    and their canonical forms agree in every field but :data:`GAME_CONFIG_IGNORED`. Parsing
-    is all that is done with ``uploaded``; any error is a mismatch."""
-    try:
-        theirs = _native.GameConfig.parse(uploaded.decode("utf-8"), _native.GAME_TOML)
-        ours = _native.GameConfig.parse(checkout, "the checkout's game.toml")
-    except (UnicodeDecodeError, HarnessError):
-        return False
-
-    def compared(config: _native.GameConfig) -> dict[str, Any]:
-        fields = tomllib.loads(config.to_toml())
-        return {name: value for name, value in fields.items() if name not in GAME_CONFIG_IGNORED}
-
-    return compared(theirs) == compared(ours)
-
-
-def _check_meta(meta_bytes: bytes, game_ids: frozenset[str]) -> tuple[str, bool]:
-    """Commit step 4 on the uploaded ``meta.toml``: at most ``MAX_FRAMES`` frames, a game
-    this checkout has, and parent and clip names that pass :func:`check_dir_name`. Returns
-    the game's id and whether it is a practice try (``[practice]``)."""
-    try:
-        meta = tomllib.loads(meta_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-        raise Refused(422, "bad-recording", f"meta.toml doesn't parse: {error}") from None
-    frames = meta.get("frames")
-    if not isinstance(frames, int) or isinstance(frames, bool) or frames < 0:
-        raise Refused(422, "bad-recording", "meta.toml has no frame count")
-    if frames > MAX_FRAMES:
-        raise Refused(422, "bad-recording", f"{frames} frames is over {MAX_FRAMES}")
-    game_id = meta.get("game_id")
-    if not isinstance(game_id, str) or game_id not in game_ids:
-        raise Refused(422, "bad-recording", f"no game {game_id!r} in this checkout")
-    names = []
-    branch = meta.get("branch")
-    if branch is not None:
-        names.append(branch.get("parent") if isinstance(branch, dict) else None)
-    rewinds = meta.get("rewind", [])
-    for rewind in rewinds if isinstance(rewinds, list) else [None]:
-        names.append(rewind.get("clip") if isinstance(rewind, dict) else None)
-    for name in names:
-        if not isinstance(name, str):
-            raise Refused(422, "bad-dir-name", "a [branch] parent or [[rewind]] clip isn't a name")
-        check_dir_name(name)
-    return game_id, "practice" in meta
-
-
-def _without_path(error: Exception, directory: Path) -> str:
-    """``error``'s message with the staging directory's path left out: the phone has no use
-    for the Mac's paths."""
-    return str(error).replace(f"{directory}{os.sep}", "").replace(str(directory), "the upload")
+def _folder(record: dict[str, Any]) -> str:
+    """The name a recording is stored under. Records from before there was a choice have
+    none: their own."""
+    folder: str = record.get("folder") or record["dir_name"]
+    return folder

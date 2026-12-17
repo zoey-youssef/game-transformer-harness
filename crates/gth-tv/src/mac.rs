@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 const VERSION: u32 = 1;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-/// The receiver opens a whole recording before it answers a commit.
+/// The receiver hashes a whole recording before it answers a commit.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
 /// An answer is a line of JSON.
 const MAX_ANSWER_BYTES: u64 = 64 * 1024;

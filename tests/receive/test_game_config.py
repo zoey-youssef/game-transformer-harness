@@ -8,7 +8,7 @@ import pytest
 
 from gtharness import _native
 from gtharness.env import GAMES_DIR
-from gtharness.receive.inbox import (
+from gtharness.receive.checking import (
     GAME_CONFIG_COMPARED,
     GAME_CONFIG_IGNORED,
     game_config_matches,
