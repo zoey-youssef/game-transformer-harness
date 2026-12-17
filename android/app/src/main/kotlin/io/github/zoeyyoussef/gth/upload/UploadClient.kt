@@ -1,6 +1,9 @@
 package io.github.zoeyyoussef.gth.upload
 
+import io.github.zoeyyoussef.gth.update.AppOffer
+import io.github.zoeyyoussef.gth.update.OfferClient
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.Socket
@@ -40,9 +43,9 @@ interface UploadClient {
 class UploadRefused(val httpStatus: Int, val code: String, message: String) : Exception(message)
 
 /**
- * [UploadClient] over HTTPS to the paired Mac (docs/upload.md, "Security model"), with
- * `HttpsURLConnection` (no OkHttp). Pure of Android: tested on the JVM against a local HTTPS
- * server (`HttpsUploadClientTest`).
+ * [UploadClient] and [OfferClient] over HTTPS to the paired Mac (docs/upload.md, "Security
+ * model"), with `HttpsURLConnection` (no OkHttp). Pure of Android: tested on the JVM against a
+ * local HTTPS server (`HttpsUploadClientTest`).
  *
  * - **Trust** is the pinned certificate alone ([PinnedTrustManager]): no system
  *   authorities, and any host name, since the certificate is self-signed for no particular
@@ -60,7 +63,7 @@ class HttpsUploadClient(
     private val pairing: Pairing,
     private val addresses: () -> List<Address>,
     private val onReached: (Address) -> Unit = {},
-) : UploadClient {
+) : UploadClient, OfferClient {
     private val socketFactory = SSLContext.getInstance("TLS")
         .apply { init(null, arrayOf(PinnedTrustManager(pairing.certSha256)), null) }
         .socketFactory
@@ -86,7 +89,74 @@ class HttpsUploadClient(
             ),
         )
 
+    override fun app(): AppOffer {
+        val text = request("GET", "app", null)
+        try {
+            return AppOffer.parse(text)
+        } catch (error: JSONException) {
+            throw IOException("the receiver's answer isn't an offer", error)
+        }
+    }
+
+    override fun download(
+        path: String,
+        sha256: String,
+        size: Long,
+        part: File,
+        stopped: () -> Boolean,
+    ): Boolean {
+        if (part.length() > size) part.delete()
+        if (part.length() < size && !append(path, size, part, stopped)) return false
+        if (Protocol.sha256(part) != sha256) {
+            part.delete()
+            throw IOException("the download's SHA-256 is wrong")
+        }
+        return true
+    }
+
+    /** Appends what [part] lacks of the [size] bytes at [path]. False when [stopped]. */
+    private fun append(path: String, size: Long, part: File, stopped: () -> Boolean): Boolean {
+        val from = part.length()
+        val connection = connect("GET", path, if (from > 0) Body.Rest(from) else null)
+        try {
+            val code = connection.responseCode
+            if (code in 400..499) throw refusal(code, readCapped(connection.errorStream))
+            // A 200 to a Range starts over; a 206 must go on exactly where the part ends.
+            val goesOn = code == 206 &&
+                connection.getHeaderField("Content-Range") == "bytes $from-${size - 1}/$size"
+            if (code != 200 && !goesOn) {
+                throw IOException("the receiver answered HTTP $code to a download")
+            }
+            noteAccepted()
+            connection.inputStream.use { input ->
+                FileOutputStream(part, goesOn).use { output ->
+                    val block = ByteArray(256 * 1024)
+                    var held = if (goesOn) from else 0L
+                    while (held < size) {
+                        if (stopped()) return false
+                        val read = input.read(block, 0, minOf(block.size.toLong(), size - held).toInt())
+                        if (read < 0) throw IOException("the download ended early")
+                        output.write(block, 0, read)
+                        held += read
+                    }
+                    output.fd.sync() // whole on disk before anyone renames it
+                }
+            }
+            return true
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun noteAccepted() {
+        if (accepted) return
+        accepted = true
+        reached?.let(onReached)
+    }
+
     private sealed interface Body {
+        /** No body: the answer's bytes from [from] on. */
+        class Rest(val from: Long) : Body
         class OfFile(val file: File, val sha256: String) : Body
         class OfJson(val bytes: ByteArray) : Body
     }
@@ -100,17 +170,14 @@ class HttpsUploadClient(
                     body.file.inputStream().use { it.copyTo(output, 64 * 1024) }
                 }
                 is Body.OfJson -> connection.outputStream.use { it.write(body.bytes) }
-                null -> {}
+                is Body.Rest, null -> {}
             }
             val code = connection.responseCode
             val stream = if (code < 400) connection.inputStream else connection.errorStream
             val text = readCapped(stream)
             return when (code) {
                 in 200..299 -> {
-                    if (!accepted) {
-                        accepted = true
-                        reached?.let(onReached)
-                    }
+                    noteAccepted()
                     text
                 }
                 in 400..499 -> throw refusal(code, text)
@@ -182,6 +249,7 @@ class HttpsUploadClient(
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setFixedLengthStreamingMode(body.bytes.size.toLong())
             }
+            is Body.Rest -> connection.setRequestProperty("Range", "bytes=${body.from}-")
             null -> {}
         }
         return connection

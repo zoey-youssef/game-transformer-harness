@@ -3,8 +3,9 @@
 The app records human play on a phone with a controller, in the same `.gthrec` format as
 `gth-play` (docs/human-play.md, docs/recording-format.md), and uploads the recordings to the
 Mac over the LAN, where each is replayed on the pinned desktop core before it counts
-(docs/upload.md). It is a thin Kotlin shell (`android/`) over the Rust session
-(`crates/gth-android`, which wraps `gth-play`'s headless half) through JNI.
+(docs/upload.md). It updates itself from there too (["Updates"](#updates)). It is a thin Kotlin
+shell (`android/`) over the Rust session (`crates/gth-android`, which wraps `gth-play`'s headless
+half) through JNI.
 
 **State of this document.** The architecture, the contracts, the Rust runtime, the app and
 the upload client are in place and tested on the host and in CI. What is still to
@@ -161,11 +162,11 @@ assert the same literal lines, so a change on one side fails a test.
 | Thread | Runs | May block on |
 |---|---|---|
 | UI | Activities, every `Native` call except the three slow ones, the event poll (every 100 ms while Play is shown) | `pause` and `clearSurface` only, each for less than a frame plus a recording's finish |
-| `GthApp.gameWorker`, one for the process | `Native.open`, `Native.close`, in the order queued: a close queued by a screen that is going away runs before the next screen's open | core load |
+| `GthApp.gameWorker`, one for the process | `Native.open`, `Native.close`, in the order queued: a close queued by a screen that is going away runs before the next screen's open. Also the last step of an install, so no game opens during it (["Updates"](#updates)) | core load; up to a minute for an install |
 | Home's worker | `Native.library` | file hashing |
 | `gth-game` (Rust) | The game loop: one frame, then sleep until the next is due. Paused, it sleeps on its command channel and uses no CPU | nothing while running; disk when a recording starts, finishes or rewinds |
 | Audio callback (cpal/AAudio) | `Queue::fill`: lock, copy, return | the queue's mutex, held by the game thread for one frame's push |
-| WorkManager | `UploadWorker` | the network |
+| WorkManager | `UploadWorker`, `UpdateWorker` | the network |
 
 Rules:
 
@@ -311,7 +312,7 @@ behaviour are in the ["Device checklist"](#device-checklist).*
 
 | Screen | Shows | Does |
 |---|---|---|
-| Home (`HomeActivity`) | "Continue <last game>", the upload count, every game in a collapsible category per platform (`Library.categories`: the platform comes from the config's core, `Library.platform`, one line per core; a core without one is listed under its own name, a config that didn't load under "Other"; categories by name), each game with its screenshot (a grey box until it has one) and its name or what it lacks (ready games first, each group by id); which categories are collapsed is kept in the settings (`CollapseState`). Then one selectable `adb push` line per missing ROM, parent set or BIOS file, with the phone's real paths (`Library`). The test core's game shows only in a debuggable build that bundles it | Starts a game (a tap on its row); first sends the player to Settings if player or license is empty, and asks the game's rewind length if it was never chosen |
+| Home (`HomeActivity`) | The app's update, if there is one (["Updates"](#updates)), "Continue <last game>", the upload count, every game in a collapsible category per platform (`Library.categories`: the platform comes from the config's core, `Library.platform`, one line per core; a core without one is listed under its own name, a config that didn't load under "Other"; categories by name), each game with its screenshot (a grey box until it has one) and its name or what it lacks (ready games first, each group by id); which categories are collapsed is kept in the settings (`CollapseState`). Then one selectable `adb push` line per missing ROM, parent set or BIOS file, with the phone's real paths (`Library`). The test core's game shows only in a debuggable build that bundles it | Starts a game (a tap on its row); first sends the player to Settings if player or license is empty, and asks the game's rewind length if it was never chosen |
 | Play (`PlayActivity`) | Full screen (the bars come back for a moment on a swipe from the edge). The game at the top, below the camera cutout; a red "REC" mark while a recording is open; the pause menu (Resume, Rewind, Start over, Quit) over the top of the picture, a title over one row of buttons on a light scrim (about 100 dp tall, so most of the frozen frame stays visible), so it stays in sight with the controller clipped to the phone's lower half (in a tate game too, whose picture may reach the bottom) | A tap outside the menu pauses a running game (`hold`) and resumes a paused one (`resume`, as the menu's Resume), but not while a dialog (Start over's confirmation, an error) is open; the menu takes its own touches, so a tap between its buttons does nothing (`Tap`). Passes the surface, keys, axes and lifecycle to `Native`; reacts to events. A controller that changes its name under the same id is removed and added again (its bindings go by name). `stats` events go to logcat (`adb logcat -s gth`). Takes the game's screenshot for Home once ("File layout", Screenshots). Start over (after the same confirmation as Settings', `StartOver`): `pause` finishes the recording and queues it, `close`, the resume state is deleted on `GthApp.gameWorker`, and a fresh Play screen opens the game at its beginning and records again |
 | Settings (`SettingsActivity`) | Player, license, scaling, each played game's rewind length, "Start <game> over" for each game with a resume state, the fixed recording constants, the pairing, the receiver's address | Saves them; an address typed for the receiver is tried before any other, at once (docs/upload.md, "Moving the receiver"); a rewind length change is kept at once and applies from the game's next open; starting over (after a confirmation, `StartOver`) deletes `states/<id>.resume` and its `.resume.toml` on `GthApp.gameWorker`, so never while the game is open |
 | About (`AboutActivity`) | The build, the cores in it, each pinned core's licence and source link (cores.lock's repo at its commit), and the notices: the harness's MIT `LICENSE` and the cores' files in `assets/licences/` | |
@@ -346,6 +347,7 @@ makes it:
   states/<id>.resume, <id>.resume.toml
   bindings/gamepad-<name>.toml
   screenshots/<id>.png                 Home's picture of the game, taken on the phone
+  update/                              the app's next version ("Updates")
   pairing.json                         written by `gth receive pair --adb`
 /sdcard/Android/data/io.github.zoeyyoussef.gth/files/    adb pushes here, no permission needed
   roms/                                the user's ROMs (found by hash, any names)
@@ -524,7 +526,8 @@ signed with this key, from the secret.
 
 ### Releases
 
-The phone updates from a public GitHub release of this repo, without a cable.
+A public GitHub release of this repo, which a phone can install without a cable. The receiver on
+the LAN offers its own builds instead (["Updates"](#updates)).
 `.github/workflows/release.yml`:
 
 ```mermaid
@@ -636,6 +639,51 @@ pass killed half-way is finished at the next start and counted once. A `Worker` 
 interrupted when WorkManager stops or replaces it, so a pass checks `isStopped` before every
 request and records nothing once stopped; "Retry uploads now" leaves running passes alone.
 
+## Updates
+
+The app gets its next version from the paired receiver (docs/upload.md, "Updates and games" and
+"App releases") and installs it over itself with Android's `PackageInstaller`. `update/`:
+
+```mermaid
+flowchart LR
+  check["UpdateWorker: GET /app when Home shows, and when the last recording is safe"] --> part["download to <sha256>.apk.part, going on after a lost connection"]
+  part --> apk["SHA-256 right: <sha256>.apk"]
+  apk --> gate{"UpdateGate"}
+  gate -- "held up" --> home["Home says by what"]
+  gate -- "app out of sight for 5 s" --> silent["install without asking"]
+  gate -- "Home's button" --> tapped["install; Android may ask"]
+  silent --> replaced["ReplacedReceiver, in the new version: deletes the APK, resumes the uploads"]
+  tapped --> replaced
+```
+
+- **What holds an install up** (`UpdateGate`): a game that is open, played or paused; a recording
+  that isn't safe on the Mac yet; too little free space (3 times the APK and 600 MB, since Android
+  refuses an install that leaves under 500 MB; the download needs the APK's size on top).
+  Recordings the Mac has but didn't verify don't hold it up, and neither do the ones it refused: the
+  update keeps every file of the app, and one such recording would otherwise block updates for good.
+- **No game during an install.** The commit runs on `GthApp.gameWorker`, where games open and close,
+  and holds it until Android answers. A game started meanwhile opens once the install has failed.
+- **Who checks what.** The SHA-256 says the download is whole and is the file the receiver named.
+  Android checks the signature: without this app's key ("Signing") nothing installs over it, whoever
+  offers it. It also refuses a lower version. A failed or interrupted install leaves the installed
+  app and its files as they were.
+- **Asking.** Android installs an update without asking when the app updates itself, targets a recent
+  API level, holds `UPDATE_PACKAGES_WITHOUT_USER_ACTION` and has "Install unknown apps" turned on,
+  from Android 12 on. Home's button leads to that setting the first time. Until it is on, nothing
+  installs by itself. Android may still ask: it does when an app was updated less than about 30
+  seconds ago, and each try seems to start that time again. So the app tries a release by itself
+  only once; after that Home has a button, and its tap shows Android's question.
+- **The installed app must already have this.** One without it is updated by `adb install -r` or a
+  GitHub release, once.
+- **Cores and game settings come with the app.** While the phone and the receiver have different
+  ones, the receiver checks a recording with the ones it was made with (docs/upload.md, "Checking"),
+  so the order of updates doesn't matter.
+
+`update.json` beside the download keeps the offer, the last failure of a release and whether Android
+asked (`UpdateState`). `UpdateWorker.fetch`, `UpdateGate`, `UpdateState` and `UpdateText` are pure
+Kotlin, tested on the JVM; `Installer` and the two broadcast receivers were run on an emulator
+(Android 16).
+
 ## Tests
 
 | What | Where | Runs |
@@ -648,6 +696,7 @@ request and records nothing once stopped; "Retry uploads now" leaves running pas
 | The JSON `StorageLayout` builds for `open` and `library` is the shared fixtures, and the Rust side accepts them | `android/app/src/test/.../NativeConfigTest.kt` and `crates/gth-android/tests/contract.rs` | CI job `android-app`; `cargo test`, every OS |
 | The Android-only Rust compiles and lints; the library links and exports the JNI functions | CI job `android` | Linux |
 | Event and game-list parsing, the upload protocol's client side | `android/app/src/test/` (JVM) | CI job `android-app` |
+| An update's download, what it leaves on disk, what holds it up, what Home says | `android/app/src/test/.../update/` (JVM) | CI job `android-app` |
 | The upload protocol's server side | `tests/receive/` | pytest, every OS |
 | The window, sound, controllers, the lifecycle, an upload | by hand on the phone, the [device checklist](#device-checklist) | the user |
 
@@ -686,3 +735,8 @@ Upload (`android/.../upload/`, with the receiver advertising):
 - [ ] An upload still works with mDNS blocked (discovery finding nothing).
 - [x] A full upload ends `verified`.
 - [ ] The phone then deletes its copy of the recording.
+
+Updates (`android/.../update/`):
+
+- [ ] The first update from Home's button: the "Install unknown apps" screen, then whether the phone's own protections (Play Protect, Samsung's Auto Blocker) let it through.
+- [ ] The next one installs by itself a few seconds after the app leaves the screen, and the recordings, resume states and settings are still there.

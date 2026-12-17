@@ -137,7 +137,8 @@ label is stored, and so is one that doesn't open. If another recording already h
 | `unverifiable` | Safe; couldn't be replayed here (`reason`) so far | keeps its copy |
 
 A status can still change, from `unverifiable` too. One the client doesn't know isn't taken for
-safe: it asks again later.
+safe: it asks again later, and no app update installs meanwhile. So a new status needs a new
+protocol version, or must never go to an app that doesn't know it.
 
 **`verified` is said only of the very files that were sent**, since the phone deletes its copy on
 it. The key is made of their hashes, so the receiver computes it again from the files it stored,

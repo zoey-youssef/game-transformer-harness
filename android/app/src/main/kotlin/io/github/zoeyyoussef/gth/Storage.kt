@@ -44,6 +44,9 @@ class Storage(private val context: Context) : StorageLayout(
         File(statesDir, "$gameId.resume.toml").delete()
     }
 
+    /** What Android would let this app write to its internal storage now. */
+    fun filesDirFreeBytes(): Long = files.usableSpace
+
     /** Where [gameId]'s screenshot is, once Play has taken it. */
     fun screenshot(gameId: String): File = File(screenshotsDir, "$gameId.png")
 

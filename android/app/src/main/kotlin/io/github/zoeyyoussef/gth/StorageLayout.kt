@@ -21,6 +21,7 @@ import org.json.JSONObject
  *   states/<id>.resume[.toml]    resume states; never uploaded
  *   bindings/gamepad-<name>.toml one per controller model
  *   screenshots/<id>.png         Home's picture of each game, from the player's own play
+ *   update/                      the app's next version, downloading or ready (update/)
  *   pairing.json                 written by `gth receive pair --adb` (docs/upload.md)
  * getExternalFilesDir()/         /sdcard/Android/data/<package>/files: adb pushes here
  *   roms/                        the user's ROMs, any names (found by hash)
@@ -38,6 +39,7 @@ open class StorageLayout(protected val files: File, external: File) {
     val statesDir = File(files, "states")
     val bindingsDir = File(files, "bindings")
     val screenshotsDir = File(files, "screenshots")
+    val updateDir = File(files, "update")
     val pairingFile = File(files, "pairing.json")
     val romDir = File(external, "roms")
     val systemDir = File(external, "system")

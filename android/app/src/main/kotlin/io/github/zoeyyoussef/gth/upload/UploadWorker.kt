@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import io.github.zoeyyoussef.gth.Storage
+import io.github.zoeyyoussef.gth.update.UpdateWorker
 import java.io.File
 import java.io.IOException
 
@@ -35,12 +36,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
         if (!dir.isDirectory) return Result.success() // cleared in Settings
         val pairing = Pairing.load(Storage(applicationContext).pairingFile)
             ?: return Result.retry() // not paired yet: the recording waits
-        val client = HttpsUploadClient(
-            pairing,
-            addresses = { state.candidates(Discovery(applicationContext).find(), pairing) },
-            onReached = { address -> state.reached(address, System.currentTimeMillis()) },
-        )
-        val outcome = step(dir, client) { isStopped }
+        val outcome = step(dir, client(applicationContext, pairing, state)) { isStopped }
         // A stopped or replaced pass may still be running here (a Worker isn't
         // interrupted): it records nothing, the pass that replaced it does.
         if (isStopped) return Result.retry()
@@ -48,10 +44,15 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
         return when (outcome) {
             is Outcome.Done -> {
                 val report = outcome.report
+                val before = state.read(dir.name)?.status?.let { RecordingStatus.fromWire(it) }
                 if (report.status == RecordingStatus.VERIFIED) {
                     state.markVerified(dir, now)
                 } else {
                     state.record(dir, report.status.wire, report.detail, now)
+                }
+                // An update waits for the recordings to be safe: this was the last.
+                if (before?.safe != true && state.summary().waiting == 0) {
+                    UpdateWorker.check(applicationContext)
                 }
                 Result.success()
             }
@@ -95,6 +96,13 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
 
     companion object {
         const val KEY_DIR = "dir"
+
+        /** A client for one pass, looking for the receiver wherever it may be. */
+        fun client(context: Context, pairing: Pairing, state: UploadState) = HttpsUploadClient(
+            pairing,
+            addresses = { state.candidates(Discovery(context).find(), pairing) },
+            onReached = { address -> state.reached(address, System.currentTimeMillis()) },
+        )
 
         /**
          * The Mac's refusals that are about this phone or the connection, not the recording:

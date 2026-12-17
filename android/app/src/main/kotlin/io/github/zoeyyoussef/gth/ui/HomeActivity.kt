@@ -7,8 +7,12 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -25,6 +29,10 @@ import io.github.zoeyyoussef.gth.Native
 import io.github.zoeyyoussef.gth.NativeException
 import io.github.zoeyyoussef.gth.Settings
 import io.github.zoeyyoussef.gth.Storage
+import io.github.zoeyyoussef.gth.update.Installer
+import io.github.zoeyyoussef.gth.update.UpdateState
+import io.github.zoeyyoussef.gth.update.UpdateText
+import io.github.zoeyyoussef.gth.update.UpdateWorker
 import io.github.zoeyyoussef.gth.upload.UploadQueue
 import io.github.zoeyyoussef.gth.upload.UploadState
 import io.github.zoeyyoussef.gth.upload.UploadText
@@ -41,9 +49,16 @@ import java.util.concurrent.Executors
  */
 class HomeActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
+    /** The update's own thread: an install blocks it, and the game list shouldn't wait. */
+    private val updates = Executors.newSingleThreadExecutor()
+    private var updateShown: UpdateText.Shown? = null
     private lateinit var settings: Settings
     private lateinit var storage: Storage
     private lateinit var list: LinearLayout
+    /** The app's update, if any: its line and button, kept up to date while in sight. */
+    private lateinit var updateBox: LinearLayout
+    private val ui = Handler(Looper.getMainLooper())
+    private val refreshUpdate = Runnable { loadUpdate() }
     /** What [showLibrary] last showed, to show again when a category opens or closes. */
     private var redraw: (() -> Unit)? = null
     private var askedAtMs = 0L
@@ -55,6 +70,8 @@ class HomeActivity : Activity() {
         list = LinearLayout(this)
         list.orientation = LinearLayout.VERTICAL
         list.setPadding(32, 96, 32, 32)
+        updateBox = LinearLayout(this)
+        updateBox.orientation = LinearLayout.VERTICAL
         val scroll = ScrollView(this)
         scroll.addView(list, MATCH_PARENT, WRAP_CONTENT)
         setContentView(scroll)
@@ -75,7 +92,9 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        show(listOf(text("Looking for games…")))
+        show(listOf(updateBox, text("Looking for games…")))
+        worker.execute { UpdateWorker.check(applicationContext) }
+        loadUpdate()
         val query = storage.libraryQueryJson()
         val recordings = storage.recordingsDir
         val box = dp(THUMB_WIDTH_DP) to dp(THUMB_HEIGHT_DP)
@@ -100,6 +119,56 @@ class HomeActivity : Activity() {
         }
     }
 
+    override fun onPause() {
+        ui.removeCallbacks(refreshUpdate)
+        super.onPause()
+    }
+
+    /** Shows the update, and again every [UPDATE_POLL_MS]: it downloads and may fail here. */
+    private fun loadUpdate() {
+        ui.removeCallbacks(refreshUpdate)
+        ui.postDelayed(refreshUpdate, UPDATE_POLL_MS)
+        updates.execute {
+            val state = UpdateState(storage.updateDir)
+            val shown = state.offer()
+                ?.takeIf { it.versionCode > Installer.installedVersion(this) }
+                ?.let { release ->
+                    UpdateText.home(
+                        release,
+                        state.downloaded(release),
+                        Installer.blocker(this, release),
+                        state.failure(release),
+                    )
+                }
+            runOnUiThread { if (!isDestroyed) showUpdate(shown) }
+        }
+    }
+
+    private fun showUpdate(shown: UpdateText.Shown?) {
+        if (shown == updateShown) return // or a tap could land on a button being replaced
+        updateShown = shown
+        updateBox.removeAllViews()
+        shown?.line?.let { updateBox.addView(text(it)) }
+        shown?.button?.let { updateBox.addView(button(it) { installUpdate() }) }
+    }
+
+    /** The first time, Android has to be told to let the app install anything. */
+    private fun installUpdate() {
+        if (Installer.allowed(this)) {
+            updates.execute { Installer.installNow(applicationContext) }
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Allow updates")
+            .setMessage(UpdateText.ALLOW)
+            .setPositiveButton("Open the setting") { _, _ ->
+                val uri = Uri.fromParts("package", packageName, null)
+                startActivity(Intent(ACTION_MANAGE_UNKNOWN_APP_SOURCES, uri))
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     /**
      * The screenshots Play took ([Storage.screenshot]), by game id, each decoded no larger
      * than it needs to fill [box] (width to height, in pixels). Reads files: a worker's.
@@ -121,9 +190,9 @@ class HomeActivity : Activity() {
         pictures: Map<String, Bitmap>,
     ) {
         val games = result.getOrElse { error ->
-            return show(listOf(text(error.message ?: "the game list didn't load")))
+            return show(listOf(updateBox, text(error.message ?: "the game list didn't load")))
         }
-        val views = mutableListOf<android.view.View>()
+        val views = mutableListOf<android.view.View>(updateBox)
         games.firstOrNull { it.id == settings.lastGame && it.ready }?.let { last ->
             val continueButton = button("Continue ${last.id}") { play(last) }
             continueButton.textSize = 24f
@@ -254,6 +323,7 @@ class HomeActivity : Activity() {
 
     override fun onDestroy() {
         worker.shutdown()
+        updates.shutdown()
         super.onDestroy()
     }
 
@@ -263,6 +333,8 @@ class HomeActivity : Activity() {
         /** A 4:3 box: tate and wide pictures fit inside it. */
         private const val THUMB_WIDTH_DP = 120
         private const val THUMB_HEIGHT_DP = 90
+
+        private const val UPDATE_POLL_MS = 2_000L
 
         /**
          * The largest power of two that [BitmapFactory] can divide a [width] x [height]

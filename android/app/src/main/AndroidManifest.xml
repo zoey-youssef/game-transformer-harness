@@ -2,8 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Uploads to the Mac's receiver on the LAN (docs/upload.md). Nothing else uses the network. -->
+    <!-- The Mac's receiver on the LAN: uploads, and the app's updates (docs/upload.md).
+         Nothing else uses the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The app installs its own updates (docs/android.md, "Updates"). The first still needs
+         "install unknown apps", which only the player can turn on. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <uses-feature
         android:name="android.hardware.gamepad"
@@ -38,5 +43,16 @@
 
         <activity android:name=".ui.SettingsActivity" />
         <activity android:name=".ui.AboutActivity" />
+
+        <receiver
+            android:name=".update.InstallReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".update.ReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

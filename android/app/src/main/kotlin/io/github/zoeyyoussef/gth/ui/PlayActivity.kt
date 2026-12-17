@@ -127,6 +127,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
             val exists = target.exists() // a disk read: off the UI thread
             try {
                 val opened = Native.open(config) // slow: finds the ROM by hash, loads the core
+                GthApp.gameOpen = true
                 ui.post {
                     taken = exists
                     onOpened(opened, gameId, settings)
@@ -195,6 +196,7 @@ class PlayActivity : Activity(), SurfaceHolder.Callback, InputManager.InputDevic
             } catch (_: NativeException) {
                 // Already closed: nothing is left to unload.
             }
+            GthApp.gameOpen = false
         }
     }
 

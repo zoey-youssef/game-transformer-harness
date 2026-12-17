@@ -14,6 +14,7 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import org.junit.After
 import org.junit.AfterClass
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -136,6 +137,81 @@ class HttpsUploadClientTest {
         }
     }
 
+    private fun download(mac: FakeHttpsMac, part: File, sha256: String = mac.offeredSha256) =
+        client(mac.address)
+            .download("app/${mac.offeredSha256}", sha256, OFFERED.size.toLong(), part) { false }
+
+    @Test
+    fun aDownloadIsWholeOrGoesOnWhereItStopped() {
+        val mac = mac(right)
+        val part = File(temp.root, "x.part")
+        assertTrue(download(mac, part))
+        assertArrayEquals(OFFERED, part.readBytes())
+        assertNull(mac.requests.last().range)
+
+        part.writeBytes(OFFERED.copyOf(1000))
+        assertTrue(download(mac, part))
+        assertArrayEquals(OFFERED, part.readBytes())
+        assertEquals("bytes=1000-", mac.requests.last().range)
+
+        // Already whole: checked, not asked for again.
+        val before = mac.requests.size
+        assertTrue(download(mac, part))
+        assertEquals(before, mac.requests.size)
+
+        // A server that ignores Range sends it all: never appended to what was there.
+        mac.ignoresRange = true
+        part.writeBytes(OFFERED.copyOf(1000))
+        assertTrue(download(mac, part))
+        assertArrayEquals(OFFERED, part.readBytes())
+    }
+
+    @Test
+    fun aDownloadCutOffKeepsWhatCameAndAWrongHashKeepsNothing() {
+        val mac = mac(right)
+        val part = File(temp.root, "x.part")
+        mac.cutAfter = 70_000
+        try {
+            download(mac, part)
+            fail("a download that ended early must fail")
+        } catch (_: IOException) {
+            // expected
+        }
+        assertTrue("kept ${part.length()}", part.length() in 1..70_000)
+        mac.cutAfter = null
+        assertTrue(download(mac, part))
+        assertArrayEquals(OFFERED, part.readBytes())
+
+        part.writeBytes(ByteArray(1000)) // not the file's first 1000 bytes
+        try {
+            download(mac, part)
+            fail("a wrong hash must fail")
+        } catch (_: IOException) {
+            // expected
+        }
+        assertFalse("starts over next time", part.exists())
+    }
+
+    @Test
+    fun aDownloadStopsBetweenBlocksAndARefusalIsOne() {
+        val mac = mac(right)
+        val part = File(temp.root, "x.part")
+        var asked = 0
+        val path = "app/${mac.offeredSha256}"
+        val size = OFFERED.size.toLong()
+        assertFalse(
+            client(mac.address).download(path, mac.offeredSha256, size, part) { asked++ >= 1 },
+        )
+        assertTrue("kept ${part.length()}", part.length() in 1 until size)
+        try {
+            client(mac.address)
+                .download("app/${"0".repeat(64)}", "0".repeat(64), size, part) { false }
+            fail("a 404 must be a refusal")
+        } catch (refused: UploadRefused) {
+            assertEquals(404, refused.httpStatus)
+        }
+    }
+
     @Test
     fun thePinIsSixtyFourLowercaseHexDigits() {
         try {
@@ -153,6 +229,7 @@ class HttpsUploadClientTest {
         val contentLength: String?,
         val transferEncoding: String?,
         val sha256: String?,
+        val range: String?,
     )
 
     /** The Mac's side of docs/upload.md, over HTTPS, enough for one recording. */
@@ -189,11 +266,13 @@ class HttpsUploadClientTest {
                 headers.getFirst("Content-Length"),
                 headers.getFirst("Transfer-Encoding"),
                 headers.getFirst("X-Sha256"),
+                headers.getFirst("Range"),
             )
             failWith?.let { return answer(exchange, it, "{\"code\":\"busy\",\"error\":\"later\"}") }
             if (headers.getFirst("Authorization") != "Bearer $TOKEN") {
                 return answer(exchange, 401, "{\"code\":\"unauthorized\",\"error\":\"bad token\"}")
             }
+            if (path == "/v1/app/$offeredSha256") return offer(exchange)
             val parts = path.removePrefix("/v1/recordings/").split("/")
             when {
                 exchange.requestMethod == "GET" && parts.size == 1 ->
@@ -212,6 +291,29 @@ class HttpsUploadClientTest {
                 }
                 else -> answer(exchange, 404, "{\"code\":\"not-found\",\"error\":\"x\"}")
             }
+        }
+
+        val offeredSha256 = Protocol.sha256(OFFERED)
+
+        @Volatile
+        var ignoresRange = false
+
+        /** Ends a download's connection after this many bytes. */
+        @Volatile
+        var cutAfter: Int? = null
+
+        private fun offer(exchange: HttpExchange) {
+            val range = exchange.requestHeaders.getFirst("Range").takeIf { !ignoresRange }
+            val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+            val rest = OFFERED.copyOfRange(from, OFFERED.size)
+            if (range != null) {
+                exchange.responseHeaders
+                    .add("Content-Range", "bytes $from-${OFFERED.size - 1}/${OFFERED.size}")
+            }
+            exchange.sendResponseHeaders(if (range == null) 200 else 206, rest.size.toLong())
+            // Not `use`: closing a body that is short of its length throws.
+            exchange.responseBody.write(rest, 0, cutAfter ?: rest.size)
+            exchange.responseBody.flush()
         }
 
         private fun status(): String {
@@ -266,6 +368,7 @@ class HttpsUploadClientTest {
 
     companion object {
         private val TOKEN = "a1".repeat(32)
+        private val OFFERED = ByteArray(1_000_000) { (it * 31 + it / 256).toByte() }
         private lateinit var dir: File
         private lateinit var right: Keys
         private lateinit var wrong: Keys
