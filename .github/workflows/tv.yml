@@ -43,8 +43,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows is what it's for; the Mac is where its picture is checked by eye.
-        os: [windows-latest, macos-latest]
+        # Windows is what it's for; the Mac is where its picture is checked by eye. macOS runs
+        # on the Mac before a push instead (scripts/check-mac.sh; docs/development.md, "Mac
+        # checks"), and here only in a run started by hand.
+        os: >-
+          ${{ github.event_name == 'workflow_dispatch'
+            && fromJSON('["windows-latest", "macos-latest"]')
+            || fromJSON('["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -88,8 +93,11 @@ jobs:
         env:
           GTH_TV_RUN_PROGRAM: 1
 
+  # On the Mac before a push instead (scripts/check-mac.sh), and here only in a run started by
+  # hand.
   upload-join:
     name: upload join (TV player, Python receiver)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 45
     defaults:
@@ -255,7 +263,8 @@ jobs:
   release:
     name: release
     if: github.ref_type == 'tag'
-    needs: [check, upload-join, package]
+    # Not upload-join: that is the Mac's, checked before the tag was pushed (scripts/check-mac.sh).
+    needs: [check, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write

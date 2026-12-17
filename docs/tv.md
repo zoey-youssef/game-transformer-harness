@@ -25,8 +25,9 @@ one shared lock could move versions or features of the other crates. So:
 - The harness crates it uses write the recordings, so they must build from the same versions in
   both locks: `scripts/check-tv-lock.py` checks it, in CI too. When it fails after a bump in the
   root lock, run `cargo update -p <crate> --precise <version>` in `crates/gth-tv`.
-- CI is `.github/workflows/tv.yml` (Windows and macOS), on pushes that change the player, a
-  crate it uses, the games or the toolchain.
+- CI is `.github/workflows/tv.yml` (Windows), on pushes that change the player, a crate it
+  uses, the games or the toolchain. Its macOS jobs run on the Mac before such a push, from the
+  pre-push hook (docs/development.md, "Mac checks").
 
 ## The program
 
@@ -341,8 +342,8 @@ its recording replayed, the pause menu, runs left or stopped midway, practice tr
 without its ROM, recordings that can't be written, the settings, a display mode on trial or refused,
 uploads that wait for a run to end, and an unknown controller set up on the screen.
 
-`tests/upload.rs` uploads to the real receiver, which `scripts/upload-join.sh --tv` starts; CI runs
-it on the Mac.
+`tests/upload.rs` uploads to the real receiver, which `scripts/upload-join.sh --tv` starts; the
+Mac's pre-push hook runs it (docs/development.md, "Mac checks").
 
 `tests/program.rs` runs the real program in a window, with its buttons from a file (`--drive`,
 `drive.rs`), and replays the recording it made. It opens a window, so it runs only with

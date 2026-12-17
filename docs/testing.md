@@ -96,8 +96,9 @@ round on the Mac), so a change that breaks this fails CI.
 ## CPU tests in CI
 
 CI (`.github/workflows/ci.yml`, docs/development.md) runs `cargo fmt --check`, clippy with
-`-D warnings`, `cargo test`, `ruff check`, `ruff format --check` and pytest on Linux, macOS (arm64)
-and Windows, for every pushed branch. These jobs have no ROMs, no real cores and no GPU: a test
+`-D warnings`, `cargo test`, `ruff check`, `ruff format --check` and pytest on Linux and Windows
+for every pushed branch, and on macOS (arm64) on the Mac before each push (docs/development.md,
+"Mac checks"). These jobs have no ROMs, no real cores and no GPU: a test
 that needs one of those skips there (ROMs) or doesn't run there (GPU), and whatever it covers
 that the test core can reproduce gets a test-core test too, so CI still checks it.
 
@@ -109,7 +110,8 @@ and binaries' ELF headers, and uploads `gth-verify` and `libgth_testcore.so` as 
 CI's `upload-join` job (Linux) joins the two sides of the upload protocol: the app's Kotlin
 client on the JVM against the real `gth receive` server on loopback, on a test-core
 recording it makes itself (docs/upload.md, "Testing the join"). `tv.yml`'s job of the same name
-does it with the TV player's client.
+does it with the TV player's client, on macOS: the Mac runs it before a push (docs/development.md,
+"Mac checks").
 
 ## Core tests
 
@@ -270,7 +272,8 @@ deselect it.
 Every commit passes the checks CI runs, on its own, so any commit of a branch can be
 bisected or merged. CI checks only a branch's head, so before pushing a branch with several
 commits, run the CI commands (docs/development.md, "Commands") on each one, for example with
-`git rebase --exec '<script running them>' origin/main`.
+`git rebase --exec '<script running them>' origin/main`. On the Mac, the pre-push hook already
+runs the macOS checks on each commit it sends (docs/development.md, "Mac checks").
 
 Judge a run by its exit code, not by its filtered output: `cargo test | grep "test result"`
 exits 0 whatever the tests did. Run a check unpiped (or with `set -o pipefail`) when its

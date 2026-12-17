@@ -24,8 +24,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest is Apple silicon (arm64); pinned macOS labels get retired (macos-14 was).
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS runs on the Mac before a push instead (scripts/check-mac.sh, from the pre-push
+        # hook; docs/development.md, "Mac checks"): GitHub's macOS runners can leave a run queued
+        # for hours. A run started by hand still has it. macos-latest is Apple silicon (arm64);
+        # pinned macOS labels get retired (macos-14 was).
+        os: >-
+          ${{ github.event_name == 'workflow_dispatch'
+            && fromJSON('["ubuntu-latest", "macos-latest", "windows-latest"]')
+            || fromJSON('["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -54,6 +60,12 @@ jobs:
       - name: check-glibc.sh
         if: runner.os != 'Windows'
         run: scripts/test-check-glibc.sh
+
+      # The Mac checks' driver and pre-push hook (docs/development.md, "Mac checks"), with a stub
+      # for the checks themselves.
+      - name: check-mac.sh and the pre-push hook
+        if: runner.os != 'Windows'
+        run: scripts/test-check-mac.sh
 
       - name: cargo fmt
         run: cargo fmt --all --check

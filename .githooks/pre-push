@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Runs the macOS checks (scripts/check-mac.sh) on each commit a push sends, and refuses the push
+# if one fails (docs/development.md, "Mac checks"). On macOS only; elsewhere it does nothing
+# (except under scripts/test-check-mac.sh, which sets GTH_CHECK_MAC_STUB).
+# Enable it once per clone: git config core.hooksPath .githooks
+#
+# Branches: every commit the push sends that no remote-tracking branch has yet, oldest first,
+# each against its first parent (so the TV player's part runs where tv.yml's `paths:` would).
+# Tags: the tagged commit, by the tag's name (tv.yml runs on its `tags:` whatever the paths).
+# Deletions: nothing.
+set -euo pipefail
+
+[ "$(uname -s)" = Darwin ] || [ -n "${GTH_CHECK_MAC_STUB:-}" ] || exit 0
+
+check=$(git rev-parse --show-toplevel)/scripts/check-mac.sh
+if [ ! -x "$check" ]; then
+    echo "pre-push: $check is missing; push refused (git push --no-verify skips the checks)" >&2
+    exit 1
+fi
+
+zero() { [[ $1 =~ ^0+$ ]]; }
+
+# Its input is not the hook's: that holds the refs still to read.
+run() {
+    "$check" "$@" < /dev/null || {
+        echo "pre-push: the Mac checks failed; push refused (git push --no-verify skips them)" >&2
+        exit 1
+    }
+}
+
+while read -r _ local_sha remote_ref remote_sha; do
+    zero "$local_sha" && continue
+    case "$remote_ref" in
+        refs/tags/*)
+            # A tag of something other than a commit has nothing to check.
+            commit=$(git rev-parse --verify --quiet "$local_sha^{commit}") || continue
+            run --tag "${remote_ref#refs/tags/}" "$commit"
+            ;;
+        refs/heads/*)
+            exclude=(--not --remotes)
+            if ! zero "$remote_sha" && git cat-file -e "$remote_sha^{commit}" 2> /dev/null; then
+                exclude+=("$remote_sha")
+            fi
+            while read -r commit; do
+                if git rev-parse --verify --quiet "$commit^" > /dev/null; then
+                    run --base "$commit^" "$commit"
+                else
+                    run "$commit"
+                fi
+            done < <(git rev-list --reverse --topo-order "$local_sha" "${exclude[@]}")
+            ;;
+    esac
+done

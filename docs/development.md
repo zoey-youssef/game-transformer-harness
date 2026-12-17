@@ -47,8 +47,9 @@ cargo check -p gth-play --no-default-features   # without its desktop feature (d
   directory (docs/tv.md, "Its own workspace"). After bumping a version in the root lock, run
   `python scripts/check-tv-lock.py`.
 - `gth-py` has no Rust tests (`test = false`): it is glue, and pytest tests it through Python.
-- CI (`.github/workflows/ci.yml`) runs the commands above on Linux, macOS (arm64) and Windows, on
-  every pushed branch (a PR shows its branch's push run). CI has no ROMs, and a real core in one
+- CI (`.github/workflows/ci.yml`) runs the commands above on Linux and Windows on every pushed
+  branch (a PR shows its branch's push run), and on macOS (arm64) only in a run started by hand:
+  the Mac runs them itself before a push (below, "Mac checks"). CI has no ROMs, and a real core in one
   job only: `snes9x` builds that core at its pin and runs `tests/test_snes_core.py`
   (docs/testing.md, "Core tests"). `astral-sh/setup-uv` publishes no major-version tag, so the
   workflow pins an exact release and bumping it is manual. It also pins uv itself to the version
@@ -83,6 +84,60 @@ cargo check -p gth-play --no-default-features   # without its desktop feature (d
   that touch what it reads (itself, the actions it uses, the Gradle build, the licence
   notices, `cores.lock`) run it as a dry run that uploads nothing. A core added to `cores.lock` for the phone needs a
   row in its licence table.
+
+## Mac checks
+
+GitHub's macOS runners often have none free, so a run can sit queued for hours. The macOS jobs
+therefore run on the Mac, before a push, and on GitHub only in a run started by hand
+(`gh workflow run ci.yml --ref <branch>`, or `tv.yml`):
+
+| What | Where |
+| --- | --- |
+| `ci.yml`'s `check` on Linux and Windows, `snes9x`, `android`, `android-app`, `upload-join` (Linux) | GitHub, every push |
+| `ci.yml`'s `check` on macOS | the Mac, before every push (part `ci`) |
+| `tv.yml`'s `check` on Windows, `package`, `release` | GitHub, on pushes `paths:` matches and on `gth-tv-v*` tags |
+| `tv.yml`'s `check` on macOS and `upload-join` | the Mac, before the same pushes (part `tv`) |
+| `cores.yml`, `release.yml` (macOS jobs included) | GitHub, unchanged |
+
+`scripts/check-mac.sh [<commit>]` runs both parts on a commit (default `HEAD`) with the
+workflows' own commands. A command it runs that its workflow no longer has, word for word, fails
+the check; a step added to those macOS jobs, or a changed `if:` or `env:`, isn't noticed: copy
+it into the script by hand. It checks the commit in a detached worktree of its own with its own
+build directory (`<git common dir>/gth-mac-checks/`, kept between runs, so builds are
+incremental: about 4 GB), never in your checkout, so uncommitted changes don't count. A tree that
+passed is recorded there and not checked again. Checks run one at a time (another waits for the
+lock, unless all it has to check has passed). It refuses to build unless 3 GB stay free after the
+build: 7 GB free without a build directory (a build from nothing writes about 3.9 GB), 4 GB with
+one. It starts the build directory afresh once it reaches 10 GB.
+
+The parts run as on a runner: without your `GTH_*` variables (so no `GTH_ROM_DIR` or
+`GTH_CORES_DIR`), cargo target and flag variables and Python environment, and without your user
+config (its `rom_dir`), so the ROM tests skip as on CI. They need rustup, and uv at the version
+the workflows pin, on `PATH` or given as `GTH_UV=<path to uv>`; part `tv` runs the TV player's
+GPU tests on the Mac's GPU. `scripts/check-mac.sh --part ci` (or `tv`) runs one part in the
+current checkout instead (with its ignored files, such as `data/`).
+
+The pre-push hook `.githooks/pre-push` runs it, on macOS only, for each commit a push sends that
+no remote-tracking branch has yet, oldest first, against the commit's parent: part `tv` only
+where `tv.yml`'s `paths:` would run it. For a pushed tag it checks the commit the tag names:
+part `ci`, and part `tv` if the tag matches `tv.yml`'s `tags:` (`gth-tv-v*`; GitHub ignores
+`paths:` for tags). A failure refuses the push; deleting a branch checks nothing. A commit
+without the script whose `ci.yml` still runs macOS on every push predates it and is left to
+GitHub; any other commit without it is refused. Enable the hook once per clone (worktrees
+share it):
+
+```sh
+git config core.hooksPath .githooks
+```
+
+`git push --no-verify` skips it. A long check keeps the push's connection to GitHub idle; if a
+push fails after its checks passed, push again (the checks then pass from their records), or
+keep the connection alive with `ServerAliveInterval 60` for `github.com` in `~/.ssh/config`. A
+`gth-tv-v*` tag's release no longer waits for the macOS upload join: push the tag from the Mac,
+so the hook has checked it. `scripts/test-check-mac.sh` tests the script's driver and the hook in
+scratch repositories, with a stub for the checks (`GTH_CHECK_MAC_STUB`); CI runs it on Linux.
+To free the disk, remove the checkout with
+`git worktree remove --force <git common dir>/gth-mac-checks/worktree`.
 
 ## Build directory
 
