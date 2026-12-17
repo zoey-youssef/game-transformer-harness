@@ -17,10 +17,12 @@ use gth_record::RecorderKind;
 use crate::buttons::{ButtonSetup, Layouts, Pad, Progress};
 use crate::controls::{GameButtons, MenuControls, Play, PlayControls, Press};
 use crate::games::{self, Game};
+use crate::mac::Pairing;
 use crate::picture::{Size, Turn};
 use crate::practice::{self, Spot};
 use crate::runs::{self, Run, WARM_UP_RUNS, standing};
 use crate::setup::{Kind, Remembered, Setup};
+use crate::uploads::Uploads;
 use crate::view::{Item, Menu, View};
 
 /// Frames between a recording's checks, as in every recording of the training set so far.
@@ -209,14 +211,17 @@ pub struct App {
     had_focus: bool,
     /// Unix seconds at the last tick.
     unix: u64,
+    /// `None` without a pairing, else the thread that sends recordings or why there's none.
+    uploads: Option<Result<Uploads, String>>,
     /// Lines about the program's timing, for the Settings page.
     report: Vec<String>,
     quit: bool,
 }
 
 impl App {
-    /// `remembered` is the path of `remembered.toml`; `controllers.toml` is beside it. Starts looking for the games' files on a
-    /// thread of its own, since hashing them takes seconds.
+    /// `remembered` is the path of `remembered.toml`; `controllers.toml`,
+    /// `pairing.json` and `uploads.toml` are beside it. Starts looking for the games' files on
+    /// a thread of its own, since hashing them takes seconds.
     pub fn new(setup: Setup, remembered: PathBuf) -> Result<App, String> {
         let games = games::list(&setup.games_dir)?;
         let (send, checks) = channel();
@@ -231,6 +236,15 @@ impl App {
                 }
             }
         });
+        let uploads = match Pairing::load(&remembered.with_file_name("pairing.json")) {
+            Ok(None) => None,
+            Ok(Some(pairing)) => Some(Uploads::start(
+                pairing,
+                setup.recordings.clone(),
+                remembered.with_file_name("uploads.toml"),
+            )),
+            Err(error) => Some(Err(error)),
+        };
         let layouts = Layouts::load(remembered.with_file_name("controllers.toml"));
         let remembered_path = remembered;
         let remembered = Remembered::load(&remembered_path);
@@ -259,9 +273,15 @@ impl App {
             focus: true,
             had_focus: true,
             unix: 0,
+            uploads,
             report: Vec::new(),
             quit: false,
         })
+    }
+
+    /// Sends the recordings with `uploads`, whatever the pairing says.
+    pub fn set_uploads(&mut self, uploads: Uploads) {
+        self.uploads = Some(Ok(uploads));
     }
 
     /// How the whole picture is turned now.
@@ -347,8 +367,9 @@ impl App {
     }
 
     /// One step, with the controllers as they are at `now` (any clock that only goes forward),
-    /// the RetroPad buttons held otherwise (`keys`), and the Unix time. While [`frame_rate`](Self::frame_rate) is something, call it once per
-    /// game frame; in menus, about as often as the screen refreshes.
+    /// the RetroPad buttons held otherwise (`keys`), and the Unix time. While
+    /// [`frame_rate`](Self::frame_rate) is something, call it once per game frame; in menus,
+    /// about as often as the screen refreshes.
     pub fn tick(&mut self, now: Duration, unix: u64, pads: &[Pad], keys: u16) -> Tick {
         let had_picture = self.picture().is_some();
         let ran = self.step(now, unix, pads, keys);
@@ -366,6 +387,11 @@ impl App {
         };
         self.held = held;
         self.unix = unix;
+        // Whatever is open over it, such as the pause menu.
+        let playing = matches!(self.place, Place::Starting { .. }) || self.playing().is_some();
+        if let Some(Ok(uploads)) = &mut self.uploads {
+            uploads.set_playing(playing);
+        }
         let missing = |some: &[Pad], from: &[Pad]| {
             (some.iter()).any(|pad| from.iter().all(|other| other.id != pad.id))
         };
@@ -963,7 +989,7 @@ impl App {
             Place::Games { selected } => self.games_menu(*selected),
             Place::Settings { selected } => Menu {
                 title: "Settings".into(),
-                lines: self.report.clone(),
+                lines: [self.report.clone(), self.upload_lines(&[""])].concat(),
                 items: (SETTINGS.iter()).map(|s| self.setting(*s)).collect(),
                 selected: *selected,
                 hint: "Left and right: change · Bomb: back".into(),
@@ -1012,6 +1038,15 @@ impl App {
         Some(View::Menu(menu))
     }
 
+    /// What became of the recordings under `prefixes` on the Mac.
+    fn upload_lines(&self, prefixes: &[&str]) -> Vec<String> {
+        match &self.uploads {
+            None => Vec::new(),
+            Some(Ok(uploads)) => uploads.lines(prefixes),
+            Some(Err(error)) => vec![format!("Recordings stay here: {error}")],
+        }
+    }
+
     fn games_menu(&self, selected: usize) -> Menu {
         let items = self.entries().into_iter().map(|entry| match entry {
             Entry::Settings => Item::new("Settings"),
@@ -1054,6 +1089,8 @@ impl App {
             ));
         }
         lines.extend(chosen.last.clone());
+        let id = &game.id;
+        lines.extend(self.upload_lines(&[&format!("{id}/"), &format!("practice/{id}/")]));
         if let Some(loaded) = &chosen.loaded {
             if !loaded.session.sees_game_over() {
                 lines.push("This game's end isn't known: end the run from the pause menu.".into());

@@ -199,6 +199,15 @@ if (-not (Test-Path -LiteralPath $settings)) {
     [IO.File]::WriteAllText($settings, ($lines -join "`n") + "`n")
 }
 
+# The pairing with the Mac holds a secret, so it moves from where it could be copied to into the
+# player's own directory.
+$pairing = Join-Path $Data 'pairing.json'
+if (Test-Path -LiteralPath $pairing) {
+    Copy-Item -LiteralPath $pairing -Destination (Join-Path $Root 'pairing.json') -Force
+    Remove-Item -LiteralPath $pairing
+    Write-Host 'Paired with the Mac.'
+}
+
 if (-not $NoShortcuts) {
     $shell = New-Object -ComObject WScript.Shell
     foreach ($folder in 'Desktop', 'Programs') {

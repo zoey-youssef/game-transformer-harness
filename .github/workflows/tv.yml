@@ -21,6 +21,10 @@ on:
       - "cores.lock"
       - "scripts/check-tv-lock.py"
       - "scripts/package-tv.py"
+      # The upload's other side.
+      - "python/gtharness/receive/**"
+      - "scripts/upload-join.sh"
+      - "tests/upload_join.py"
   workflow_dispatch:
 
 permissions:
@@ -84,6 +88,38 @@ jobs:
         env:
           GTH_TV_RUN_PROGRAM: 1
 
+  upload-join:
+    name: upload join (TV player, Python receiver)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/gth-tv -> ../../target/tv
+            .
+
+      - uses: astral-sh/setup-uv@v10.4.0  # no major tag after v7: bump by hand
+        with:
+          version: "0.13.10"  # as in ci.yml; bump both together
+
+      - name: Python env (uv.lock)
+        run: uv sync --locked
+
+      - name: maturin develop
+        run: uv run --locked maturin develop --uv --locked
+
+      - name: Upload join test
+        run: scripts/upload-join.sh --tv
+
   package:
     name: package
     runs-on: windows-latest
@@ -139,7 +175,12 @@ jobs:
           }
           ./install.ps1 @options -Player 'CI' -License 'CC0-1.0'
           $before = Get-Content -Raw "$env:RUNNER_TEMP\tv\gth-tv.toml"
+          Set-Content "$env:RUNNER_TEMP\tv data\pairing.json" '{}'
           ./install.ps1 @options
+          if ((Test-Path "$env:RUNNER_TEMP\tv data\pairing.json") -or
+              -not (Test-Path "$env:RUNNER_TEMP\tv\pairing.json")) {
+            throw 'the pairing is not where the player looks'
+          }
           $after = Get-Content -Raw "$env:RUNNER_TEMP\tv\gth-tv.toml"
           if ($before -ne $after) { throw 'the update changed the settings' }
           Get-ChildItem "$env:RUNNER_TEMP\tv", "$env:RUNNER_TEMP\tv\cores"
@@ -192,7 +233,7 @@ jobs:
   release:
     name: release
     if: github.ref_type == 'tag'
-    needs: [check, package]
+    needs: [check, upload-join, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write

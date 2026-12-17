@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# The upload join test (docs/upload.md, "Testing the join"): the app's real upload client
-# (UploadJoinTest.kt, on the JVM) against the real receiver (tests/upload_join.py) over
-# loopback HTTPS, until the receiver answers `verified`. The receiver is stopped with SIGTERM
-# (`uv run` passes that on, not SIGINT).
+# The upload join test (docs/upload.md, "Testing the join"): a real upload client against the
+# real receiver (tests/upload_join.py) over loopback HTTPS, until the receiver answers
+# `verified`. The client is the app's (UploadJoinTest.kt, on the JVM) or, with --tv, the TV
+# player's (crates/gth-tv/tests/upload.rs). The receiver is stopped with SIGTERM (`uv run`
+# passes that on, not SIGINT).
 #
 #   scripts/upload-join.sh [gradle arguments...]
+#   scripts/upload-join.sh --tv
 #
-# Needs what pytest needs (`uv sync`, `maturin develop`; docs/development.md) and what the
-# Gradle build needs (JAVA_HOME at a JDK 21, ANDROID_HOME). Gradle arguments are passed on,
+# Needs what pytest needs (`uv sync`, `maturin develop`; docs/development.md) and, for the app,
+# what the Gradle build needs (JAVA_HOME at a JDK 21, ANDROID_HOME). Gradle arguments are passed on,
 # e.g. `--no-daemon -Pgth.native=skip`. Exit status: 0 only if Gradle passed and its JUnit
 # report shows the join test ran (not skipped: it skips without GTH_UPLOAD_JOIN), else 1.
 set -euo pipefail
@@ -39,6 +41,15 @@ done
 if [ ! -f "$work/join/ready.json" ]; then
     echo "upload-join: the receiver wasn't ready in 5 minutes" >&2
     exit 1
+fi
+
+if [ "${1:-}" = --tv ]; then
+    cd "$root/crates/gth-tv"
+    GTH_UPLOAD_JOIN="$work/join" cargo test --locked --test upload -- --nocapture |
+        tee "$work/test.log"
+    # It passes too when it skips.
+    grep -q 'the upload join ran' "$work/test.log"
+    exit
 fi
 
 # --rerun: the test's input is the receiver, which Gradle doesn't see, so it is never

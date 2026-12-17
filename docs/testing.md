@@ -108,7 +108,8 @@ and binaries' ELF headers, and uploads `gth-verify` and `libgth_testcore.so` as 
 
 CI's `upload-join` job (Linux) joins the two sides of the upload protocol: the app's Kotlin
 client on the JVM against the real `gth receive` server on loopback, on a test-core
-recording it makes itself (docs/upload.md, "Testing the join").
+recording it makes itself (docs/upload.md, "Testing the join"). `tv.yml`'s job of the same name
+does it with the TV player's client.
 
 ## Core tests
 

@@ -3,18 +3,23 @@
 
 mod home;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use gth_config::RetroButton;
 use gth_play::game::verify;
-use gth_record::Recording;
+use gth_record::{RECORDING_FILES, Recording};
 use gth_test_support::{load_testcore, serial, testcore_game};
 use gth_tv::app::App;
 use gth_tv::buttons::{Pad, SETUP_WAITS};
+use gth_tv::mac::{Ask, Request};
 use gth_tv::pad::{Input, PadState, layout, xinput};
 use gth_tv::picture::Turn;
 use gth_tv::runs;
 use gth_tv::setup::{Kind, Remembered};
+use gth_tv::uploads::Uploads;
 use gth_tv::view::{Menu, View};
 use home::Home;
 
@@ -477,6 +482,63 @@ fn practice_tries_again_on_select() {
     found.sort_unstable();
     lengths.sort_unstable();
     assert_eq!(found, lengths);
+}
+
+/// The Mac is asked for nothing from a run's start to its end, and for everything after it.
+#[test]
+fn uploads_wait_for_the_end_of_a_run() {
+    struct Slow(Arc<AtomicU32>, Receiver<()>);
+    impl Ask for Slow {
+        fn ask(&mut self, _: &Request) -> Result<(u16, Vec<u8>), String> {
+            if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                self.1.recv().unwrap();
+            }
+            Ok((200, br#"{"status": "verified"}"#.to_vec()))
+        }
+    }
+    let _serial = serial();
+    let home = Home::new();
+    for name in ["a", "b"] {
+        let dir = (home.setup.recordings).join(format!("testcore/{name}.gthrec"));
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in RECORDING_FILES {
+            std::fs::write(dir.join(file), name).unwrap();
+        }
+    }
+    let mut player = home.start();
+    let requests = Arc::new(AtomicU32::new(0));
+    let (answer, wait) = channel();
+    let uploads = Uploads::with(
+        Slow(requests.clone(), wait),
+        "mac".into(),
+        home.setup.recordings.clone(),
+        home.dir.join("uploads.toml"),
+    );
+    player.app.set_uploads(uploads.unwrap());
+    let sent = |count| requests.load(Ordering::SeqCst) == count;
+    let soon = || std::thread::sleep(Duration::from_millis(50));
+    player.until("the first request", 0, |_| sent(1));
+    player.pads = vec![xbox(0, 0)];
+    player.tick(0);
+    player.play();
+    answer.send(()).unwrap();
+    soon();
+    player.tick(SCORE);
+    assert!(sent(1), "sent in play");
+    // The pause menu is part of it, and so is the button setup opened over it.
+    for held in [&[][..], &[3], &[]] {
+        player.pads = vec![odd_pad(held)];
+        player.tick(0);
+        soon();
+    }
+    assert_eq!(player.menu().title, "Buttons");
+    assert!(sent(1), "sent in a pause");
+    player.press(BACK);
+    player.choose("End the run");
+    player.until("all are checked", 0, |player| {
+        (player.menu().lines.iter()).any(|line| line == "mac: 3 checked")
+    });
+    assert!(sent(3));
 }
 
 /// A controller without a layout picked up in the pause menu is set up there, and the run goes

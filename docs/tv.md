@@ -224,6 +224,38 @@ read.
   recording. A run's countdown does the same.
 - A try has no end of its own. After a game over, Select starts the spot again.
 
+### Upload
+
+Paired with the Mac, the player sends each finished recording to `gth receive`, which replays it
+there (docs/upload.md has the protocol, and the same client as the phone's app). A game's page and
+Settings say how many are checked, safe there but not checked yet, on the way or in trouble, and
+why they wait. Without a pairing recordings just stay.
+
+- **Nothing is sent during play**, from a run's start to its end, the pause menu included: a thread
+  of its own (`uploads.rs`) works in the other menus. Once a run begins it makes no new request;
+  only one already under way is finished. When the run ends it looks again, whatever it was doing.
+- **A recording that can't be sent doesn't hold up the others**: one whose files can't be read, or
+  that the receiver fails on (5xx). The screen says why, and it's tried again after play, or after
+  30 s and then ever more rarely. When the Mac itself can't be reached, all wait, and the next
+  attempt starts with another recording.
+- **The recordings directory is the queue.** Every request can be repeated, so quitting or
+  switching off midway loses nothing. `uploads.toml` keeps the Mac's word on each recording. What
+  the Mac couldn't check or refused is asked about again at each start of the player.
+- **The player's copy stays**, checked or not: the Gunbird runs so far take about 30 kB each.
+- **Only the paired Mac** gets anything, the token included (`mac.rs`): TLS 1.3 to the one
+  certificate the pairing names, at its address when paired or, if the router has moved it, under
+  its name in `.local`.
+
+**To pair**, on the Mac run `gth receive pair --file ~/pairing.json` (not into a checkout: it holds
+the token), copy the file over ssh to the data directory on the PC (`D:\gth-tv\pairing.json`),
+delete the Mac's copy, and run the installer again: it moves the file to where only the player's
+account can read it.
+
+TLS is rustls with *ring*. rustls deprecates *ring* from 0.23.48 because it has no post-quantum key
+exchange. The other provider, aws-lc-rs, has it but builds a much larger C library, and recordings
+on the home network don't need it. So the version stays at 0.23.47; an advisory against it means
+moving to aws-lc-rs.
+
 ### Menus
 
 The app makes a `view::View`, plain text and a chosen item; `paint.rs` draws it on the CPU, only
@@ -238,6 +270,8 @@ withdrawn (unsound when used in a way ab_glyph's users can't), and 0.2.33 was da
   the player's name and the recordings' licence. Every field is required; relative paths are
   from the file. The installer writes it once.
 - `controllers.toml` beside it (`buttons::Layouts`): the layouts set up, by model.
+- `pairing.json` beside it: the pairing with the Mac, whose token is a secret. `uploads.toml`: the
+  Mac's word on each recording.
 - `remembered.toml` beside it (`setup::Remembered`): what was chosen on the screen. The program
   writes it; a broken one is as good as none.
 
@@ -277,7 +311,8 @@ Unit tests beside the code: the raw inputs' text form and the XInput mapping (`p
 combination at several timings and orders, presses held across a menu, and that no `game.toml`
 uses Select or Start (`controls.rs`); the pacer against a simulated screen: lag, average speed,
 repeated pictures, misses, stalls and variable refresh (`pacer.rs`); the warm-up rule and a log
-cut short (`runs.rs`); the button setup and its file (`buttons.rs`).
+cut short (`runs.rs`); the button setup and its file (`buttons.rs`); the upload
+against a receiver in memory (`uploads.rs`).
 
 `tests/gpu.rs` draws off screen on the real GPU, with wgpu's validation on, and compares every
 pixel with the picture worked out on the CPU, for all four turns, several screens and the menu
@@ -288,6 +323,9 @@ in CI.
 its recording replayed, the pause menu, runs left or stopped midway, practice tries, a game
 without its ROM, recordings that can't be written, the settings, and an unknown controller set
 up on the screen.
+
+`tests/upload.rs` uploads to the real receiver, which `scripts/upload-join.sh --tv` starts; CI runs
+it on the Mac.
 
 `tests/program.rs` runs the real program in a window, with its buttons from a file (`--drive`,
 `drive.rs`), and replays the recording it made. It opens a window, so it runs only with

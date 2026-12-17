@@ -1,12 +1,14 @@
-# Uploading recordings from the phone (`gth receive`)
+# Uploading recordings to the Mac (`gth receive`)
 
 Recordings made by the Android app (docs/android.md) are uploaded over the home LAN to a
 receiver on the Mac, `gth receive`, which replays each one on the pinned desktop core before
 it counts. A recording that replays with no desync is `verified` and may feed
 `gth export-shards`; only then does the phone delete its copy.
 
-**State of this document.** The protocol below is the contract between the app's upload
-client (`android/.../upload/`) and the receiver (`python/gtharness/receive/`). Its names,
+**State of this document.** The protocol below is the contract between the upload
+clients, the app's (`android/.../upload/`) and the TV player's (`crates/gth-tv`, docs/tv.md,
+"Upload"), and the receiver (`python/gtharness/receive/`). "The phone" below is either, unless
+it says otherwise; the TV player never deletes its copy. Its names,
 sizes, patterns and wire types exist as code on both sides, with shared test vectors; the
 recording's names and directory-name rule come from Rust (`gth_record`). Both
 are implemented and tested on the host and in CI; an upload from a phone has not yet run
@@ -268,6 +270,11 @@ and JDK 21:
 ```sh
 JAVA_HOME=$(/usr/libexec/java_home -v 21) scripts/upload-join.sh -Pgth.native=skip
 ```
+
+`scripts/upload-join.sh --tv` does the same with the TV player's client (docs/tv.md, "Upload";
+`crates/gth-tv/tests/upload.rs`), in tv.yml's `upload-join` job: a run and a practice try are
+sent until both are verified and filed, and a receiver with another certificate gets nothing. It
+needs the Python env only.
 
 A field renamed on one side only (say the commit's `dir_name`, with the Kotlin tests updated
 to match) passes every Kotlin unit test and fails this one (`bad-manifest`).
