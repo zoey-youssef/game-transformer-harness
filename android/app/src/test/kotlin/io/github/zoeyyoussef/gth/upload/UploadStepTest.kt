@@ -30,7 +30,7 @@ class UploadStepTest {
     @Test
     fun aFreshRecordingSendsEveryFileInOrderThenCommits() {
         val outcome = UploadWorker.step(dir, mac)
-        assertEquals(UploadWorker.Outcome.Wait(report(RecordingStatus.STORED)), outcome)
+        assertEquals(UploadWorker.Outcome.Done(report(RecordingStatus.STORED)), outcome)
         assertEquals(
             listOf("status") + Protocol.FILE_NAMES.map { "put $it" } + "commit",
             mac.calls,
@@ -59,8 +59,8 @@ class UploadStepTest {
     }
 
     @Test
-    fun aFinalStatusEndsThePassWithoutUploading() {
-        for (status in listOf(RecordingStatus.VERIFIED, RecordingStatus.UNVERIFIABLE)) {
+    fun aRecordingSafeOnTheMacEndsThePassWithoutUploading() {
+        for (status in RecordingStatus.entries - RecordingStatus.UPLOADING) {
             mac.calls.clear()
             mac.fixed = report(status, "why")
             val outcome = UploadWorker.step(dir, mac)
@@ -74,11 +74,13 @@ class UploadStepTest {
     }
 
     @Test
-    fun storedAndVerifyingWait() {
-        for (status in listOf(RecordingStatus.STORED, RecordingStatus.VERIFYING)) {
-            mac.fixed = report(status)
-            assertEquals(UploadWorker.Outcome.Wait(report(status)), UploadWorker.step(dir, mac))
-        }
+    fun aMacThatLostARecordingIsSentItAgain() {
+        mac.afterCommit = report(RecordingStatus.UNVERIFIABLE, "no ROM")
+        UploadWorker.step(dir, mac)
+        mac = FakeMac() // a new, empty inbox
+        val outcome = UploadWorker.step(dir, mac)
+        assertEquals(UploadWorker.Outcome.Done(report(RecordingStatus.STORED)), outcome)
+        assertEquals(Protocol.FILE_NAMES.toSet(), mac.stored)
     }
 
     @Test
@@ -99,7 +101,7 @@ class UploadStepTest {
     fun aPassOverlappingOneThatCommittedEndsWithTheCurrentStatus() {
         mac.otherPassCommitsDuring = "put inputs.bin"
         assertEquals(
-            UploadWorker.Outcome.Wait(report(RecordingStatus.STORED)),
+            UploadWorker.Outcome.Done(report(RecordingStatus.STORED)),
             UploadWorker.step(dir, mac),
         )
         assertEquals(

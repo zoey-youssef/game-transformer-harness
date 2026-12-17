@@ -41,10 +41,10 @@ class UploadQueue(private val context: Context) {
     }
 
     /**
-     * At app start, off the UI thread: finishes what a killed pass left and enqueues every
+     * When the app opens, off the UI thread: finishes what a killed pass left and enqueues every
      * recording that still needs a pass ([UploadState.reconcile]): the process may have
-     * died between `RecordingFinished` and [enqueue], and `unverifiable` ones are asked
-     * about again.
+     * died between `RecordingFinished` and [enqueue], a recording safe on the Mac may be
+     * verified by now, and a refused one is sent again.
      */
     fun resumeAll(recordingsDir: File) {
         if (resumeIfRepaired(recordingsDir)) return
@@ -66,14 +66,14 @@ class UploadQueue(private val context: Context) {
     }
 
     /**
-     * Settings' "retry now": every recording not verified or desynced, refused ones too,
-     * restarting its backoff. A pass that is running is left alone: replacing it would leave
-     * it running beside its replacement (a `Worker` isn't interrupted). Off the UI thread.
+     * Settings' "retry now": as [resumeAll], restarting each recording's backoff. A pass that is
+     * running is left alone: replacing it would leave it running beside its replacement (a
+     * `Worker` isn't interrupted). Off the UI thread.
      */
     fun retryAll(recordingsDir: File) {
         val state = UploadState(recordingsDir)
         Pairing.load(Storage(context).pairingFile)?.let { state.unblockIfRepaired(it.id) }
-        restart(state.reconcile(includeRefused = true))
+        restart(state.reconcile())
     }
 
     /** Enqueues [dirs] afresh (no backoff), leaving the ones whose pass is running alone. */
@@ -88,13 +88,15 @@ class UploadQueue(private val context: Context) {
 
     /**
      * Deletes the recordings among [names] (the ones the confirmation showed) whose last
-     * status is still [status] (one of [UploadState.PROBLEMS]), after cancelling their work:
-     * the only way they leave the phone. Off the UI thread. Returns how many.
+     * status is still one of [statuses], after cancelling their work. Off the UI thread.
+     * Returns how many.
      */
-    fun clear(recordingsDir: File, status: String, names: Set<String>): Int {
-        require(status in UploadState.PROBLEMS) { "only problems are cleared: $status" }
+    fun clear(recordingsDir: File, statuses: Set<String>, names: Set<String>): Int {
+        require(UploadState.UNVERIFIED.plus(UploadState.REFUSED).containsAll(statuses)) {
+            "only refused and unverified recordings are cleared: $statuses"
+        }
         val state = UploadState(recordingsDir)
-        val dirs = state.withStatus(status).filter { it.name in names }
+        val dirs = state.withStatus(statuses).filter { it.name in names }
         val work = WorkManager.getInstance(context)
         for (dir in dirs) {
             work.cancelUniqueWork(workName(dir)).result.get()

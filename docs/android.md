@@ -598,12 +598,15 @@ The protocol, pairing and security are in docs/upload.md; how the client behaves
 retries, discovery, what Home and Settings show) is in its "Client" section. In the app:
 
 - `UploadQueue.enqueue` is called for every `recording_finished` and every `rewound` clip;
-  `HomeActivity` calls `UploadQueue.resumeAll` at start on its worker thread. The
+  `HomeActivity` calls `UploadQueue.resumeAll` on its worker thread when it comes to the front, at
+  most every 10 minutes. The
   recordings directory is the queue's truth; WorkManager only schedules.
 - `UploadWorker` runs one recording through the protocol (its class comment lists the
-  steps) on an unmetered network with exponential backoff. **The phone deletes a recording
-  only when the Mac reports it `verified`** (`UploadState.markVerified`). `desynced`,
-  `unverifiable` and refused recordings stay until the user clears them in Settings.
+  steps) on an unmetered network with exponential backoff, until it is safe on the Mac
+  (`RecordingStatus.safe`: stored, whatever its check says later). **The phone deletes a recording
+  only when the Mac reports it `verified`** (`UploadState.markVerified`), which it asks again
+  whenever `resumeAll` runs. `desynced`, `unverifiable` and refused recordings stay until then or
+  until the user clears them in Settings.
 - `UploadWorker.step` (one pass), `UploadState` (the files below), `HttpsUploadClient` and
   `PinnedTrustManager`, `UploadText` (Home's and Settings' strings) and `Protocol.kt` are
   pure Kotlin, tested on the JVM. `Discovery` (NsdManager) and the WorkManager glue are

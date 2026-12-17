@@ -8,28 +8,24 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Uploads one recording directory and waits for the Mac's verdict (docs/upload.md,
- * "Client"). The steps, each safe to repeat after a retry or a killed process:
+ * Uploads one recording directory until it is safe on the Mac (docs/upload.md, "Client"); the
+ * Mac checks it in its own time. The steps, each safe to repeat after a retry or a killed process:
  *
  * 1. Hash the five files; `key` = [Protocol.recordingKey] of those hashes.
  * 2. `GET` the status. `uploading`: `PUT` each of `missing_files` (in upload order), then
  *    `POST` the commit.
- * 3. `stored` or `verifying`: retry later (the verify takes as long as the replay).
- * 4. `verified`: delete the phone's copy. This is the only place a recording is deleted
+ * 3. `verified`: delete the phone's copy. This is the only place a recording is deleted
  *    for being uploaded ([UploadState.markVerified]).
- * 5. `desynced`: keep the copy, record the detail for Home, succeed (no retry: only the
- *    user clears these, in Settings).
- * 6. `unverifiable`: keep the copy and record the reason for Home, as for `desynced`, but
- *    ask again when the app next starts ([UploadQueue.resumeAll]): the Mac tries these
- *    again each time its receiver starts (a ROM was added, the app's game list and the
- *    Mac's checkout agree again).
+ * 4. Any other status from `stored` on: the recording is safe. Keep the copy, record the
+ *    status and succeed. The Mac is asked again when the app next opens
+ *    ([UploadQueue.resumeAll]), which is when a copy verified meanwhile goes.
  *
  * A failed connection, a server error or a status this build doesn't know is a retry,
  * with WorkManager's exponential backoff. A refusal of the recording (4xx) is recorded as
- * `refused` and ends the work; a refusal of the phone (401, 403, 404) is recorded once for
- * Settings and retried. Two passes that overlap (a retry, "retry now") need nothing special:
- * the Mac answers the same PUT again with 200, also once committed, and a repeated commit
- * with the current status.
+ * `refused` and ends the work until the app next opens; a refusal of the phone (401, 403, 404)
+ * is recorded once for Settings and retried. Two passes that overlap (a retry, "retry now") need
+ * nothing special: the Mac answers the same PUT again with 200, also once committed, and a
+ * repeated commit with the current status.
  */
 class UploadWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -76,16 +72,16 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
 
     /** What one pass over a recording decided. */
     sealed interface Outcome {
-        /** A final status: [report] says which. */
+        /** Safe on the Mac ([RecordingStatus.safe]): [report] says how far its check is. */
         data class Done(val report: StatusReport) : Outcome
 
         /**
-         * Not final yet ([report] says where it is), or the Mac is unreachable or answered
+         * Not all there yet ([report] says so), or the Mac is unreachable or answered
          * something this build doesn't know ([report] null): try again later.
          */
         data class Wait(val report: StatusReport?) : Outcome
 
-        /** The Mac refused the recording for good, or the phone can't send it. */
+        /** The Mac refused the recording, or the phone can't send it. */
         data class Refused(val reason: String) : Outcome
 
         /**
@@ -151,6 +147,6 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
         }
 
         private fun outcomeOf(report: StatusReport): Outcome =
-            if (report.status.final) Outcome.Done(report) else Outcome.Wait(report)
+            if (report.status.safe) Outcome.Done(report) else Outcome.Wait(report)
     }
 }

@@ -27,7 +27,7 @@ import java.util.concurrent.Executors
  * required before the first game), how the picture is scaled, each game's rewind length and
  * "start over", and, read-only, the fixed recording constants and whether the phone is
  * paired with the Mac; then the uploads: retry now, and clearing the recordings the Mac
- * didn't verify.
+ * refused or didn't verify.
  */
 class SettingsActivity : Activity() {
     private lateinit var settings: Settings
@@ -177,9 +177,9 @@ class SettingsActivity : Activity() {
     }
 
     /**
-     * The upload queue: the counts, when the Mac last answered, "retry now", and one button
-     * per kind of recording the Mac didn't verify, to delete them: the only way those leave
-     * the phone. Rebuilt after every change.
+     * The upload queue: the counts, when the Mac last answered, "retry now", and a button
+     * for the recordings it refused and one for those it has but didn't verify, if any: why,
+     * and deleting them from the phone. Rebuilt after every change.
      */
     private fun showUploads() {
         val recordings = storage.recordingsDir
@@ -204,30 +204,40 @@ class SettingsActivity : Activity() {
                 }
             },
         )
-        if (summary.problems.isNotEmpty()) {
-            uploads.addView(label(UploadText.problems(summary.problems)))
+        val refused = summary.refused
+        if (refused.isNotEmpty()) {
+            val title = UploadText.refusedButton(refused.size)
+            uploads.addView(button(title) { explain(refused, onMac = false) })
         }
-        for (status in UploadState.PROBLEMS) {
-            val names = summary.problems.filter { it.status == status }.map { it.name }.toSet()
-            if (names.isNotEmpty()) {
-                uploads.addView(
-                    button(UploadText.clearButton(status, names.size)) {
-                        confirmClear(status, names)
-                    },
-                )
-            }
+        val unverified = summary.unverified
+        if (unverified.isNotEmpty()) {
+            val title = UploadText.unverifiedButton(unverified.size)
+            uploads.addView(button(title) { explain(unverified, onMac = true) })
         }
     }
 
-    /** Deletes the recordings [names] the Mac reported [status] for, after asking. */
-    private fun confirmClear(status: String, names: Set<String>) {
+    /** Why each of [recordings] is refused, or ([onMac]) not verified, and deleting them. */
+    private fun explain(recordings: List<UploadState.Problem>, onMac: Boolean) {
         AlertDialog.Builder(this)
-            .setTitle(UploadText.clearButton(status, names.size) + "?")
-            .setMessage(UploadText.clearWarning(status))
+            .setTitle(if (onMac) "Safe on the Mac, not verified" else "Refused by the Mac")
+            .setMessage(UploadText.problems(recordings))
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Delete from the phone…") { _, _ ->
+                confirmClear(recordings.map { it.name }.toSet(), onMac)
+            }
+            .show()
+    }
+
+    /** Deletes the phone's copies of the recordings [names], after asking. */
+    private fun confirmClear(names: Set<String>, onMac: Boolean) {
+        val statuses = if (onMac) UploadState.UNVERIFIED else setOf(UploadState.REFUSED)
+        AlertDialog.Builder(this)
+            .setTitle(UploadText.clearTitle(names.size))
+            .setMessage(UploadText.clearWarning(onMac))
             .setPositiveButton("Delete") { _, _ ->
                 val recordings = storage.recordingsDir
                 worker.execute {
-                    UploadQueue(applicationContext).clear(recordings, status, names)
+                    UploadQueue(applicationContext).clear(recordings, statuses, names)
                     runOnUiThread { if (!isDestroyed) showUploads() }
                 }
             }

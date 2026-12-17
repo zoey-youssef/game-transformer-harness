@@ -33,24 +33,24 @@ class UploadState(private val recordingsDir: File) {
     /** A recording's last known status. [detail] is the desync, the reason or the refusal. */
     data class Entry(val status: String, val detail: String?, val timeMs: Long)
 
-    /** A recording the Mac didn't verify, for Home's list and Settings' clearing. */
+    /** A recording the Mac refused or didn't verify, for the lists and Settings' clearing. */
     data class Problem(val name: String, val status: String, val detail: String?)
 
-    /** Home's counts. [verified] counts every recording verified (and deleted) so far. */
     data class Summary(
-        val queued: Int,
-        val uploaded: Int,
-        val verified: Int,
-        val desynced: Int,
-        val unverifiable: Int,
-        val refused: Int,
-        val problems: List<Problem>,
+        /** Not safe on the Mac yet, and still being tried: what an app update waits for. */
+        val waiting: Int,
+        /** Safe on the Mac: the phone's copies it holds too, and every one verified so far. */
+        val safe: Int,
+        /** Safe, but the Mac's check found a difference or couldn't be made: kept here too. */
+        val unverified: List<Problem>,
+        /** Not on the Mac, which won't take them. */
+        val refused: List<Problem>,
         /** When the Mac last accepted a request (a 2xx), or null if it never did. */
         val lastContactMs: Long?,
         /**
          * Why the Mac refused this phone (a 401, 403 or 404) since it last accepted a
          * request, or null: every upload waits until that changes (re-pairing, the LAN).
-         * Null too when no recording waits for a pass any more: nothing is held up.
+         * Null too when no recording is [waiting]: nothing is held up.
          */
         val blocked: String?,
     )
@@ -207,49 +207,41 @@ class UploadState(private val recordingsDir: File) {
         Address(ledger.optString(host, ""), ledger.optInt(port, 0)).takeIf { it.isValid }
 
     fun summary(): Summary {
-        var queued = 0
-        var uploaded = 0
-        var desynced = 0
-        var unverifiable = 0
-        var refused = 0
-        val problems = mutableListOf<Problem>()
+        val ledger = readLedger()
+        var waiting = 0
+        var safe = ledger.optInt("verified")
+        val unverified = mutableListOf<Problem>()
+        val refused = mutableListOf<Problem>()
         for (dir in recordings()) {
             val entry = read(dir.name)
-            when (entry?.status) {
-                RecordingStatus.STORED.wire, RecordingStatus.VERIFYING.wire -> uploaded++
-                RecordingStatus.VERIFIED.wire -> {} // being deleted: counted as verified next
-                RecordingStatus.DESYNCED.wire -> desynced++
-                RecordingStatus.UNVERIFIABLE.wire -> unverifiable++
-                REFUSED -> refused++
-                else -> queued++ // never seen, uploading, or a status this build doesn't know
-            }
-            if (entry != null && entry.status in PROBLEMS) {
-                problems += Problem(dir.name, entry.status, entry.detail)
+            val problem = entry?.let { Problem(dir.name, it.status, it.detail) }
+            if (entry?.status == REFUSED) {
+                refused += problem!!
+            } else if (entry != null && RecordingStatus.fromWire(entry.status)?.safe == true) {
+                safe++
+                if (entry.status in UNVERIFIED) unverified += problem!!
+            } else {
+                waiting++ // never seen, uploading, or a status this build doesn't know
             }
         }
-        val ledger = readLedger()
         return Summary(
-            queued = queued,
-            uploaded = uploaded,
-            verified = ledger.optInt("verified"),
-            desynced = desynced,
-            unverifiable = unverifiable,
+            waiting = waiting,
+            safe = safe,
+            unverified = unverified,
             refused = refused,
-            problems = problems,
             lastContactMs = ledger.optLong("last_contact").takeIf { ledger.has("last_contact") },
             blocked = ledger.optString("blocked", "").ifEmpty { null }
-                .takeIf { queued + uploaded + unverifiable > 0 },
+                .takeIf { waiting > 0 },
         )
     }
 
     /**
-     * At app start: finishes deletions a killed pass left, drops status files whose
-     * recording is gone, and returns the recordings that need a pass: every complete one
-     * without a final status, and the `unverifiable` ones (the Mac tries those again each
-     * time its receiver starts). With [includeRefused] (Settings' "retry now"), the refused
-     * ones too.
+     * When the app opens: finishes deletions a killed pass left, drops status files whose
+     * recording is gone, and returns the recordings that need a pass: the ones to send, the
+     * refused ones (a newer receiver may take them), and the safe ones whose check may have
+     * ended since. Only `desynced` is settled.
      */
-    fun reconcile(includeRefused: Boolean = false): List<File> {
+    fun reconcile(): List<File> {
         for (file in recordingsDir.listFiles().orEmpty()) {
             if (!file.name.endsWith(STATUS_SUFFIX)) continue
             val dir = File(recordingsDir, file.name.removeSuffix(".upload"))
@@ -257,17 +249,14 @@ class UploadState(private val recordingsDir: File) {
             if (!dir.exists()) file.delete()
         }
         return recordings().filter { dir ->
-            when (read(dir.name)?.status) {
-                RecordingStatus.DESYNCED.wire, RecordingStatus.VERIFIED.wire -> false
-                REFUSED -> includeRefused
-                else -> true
-            }
+            val status = read(dir.name)?.status
+            status != RecordingStatus.DESYNCED.wire && status != RecordingStatus.VERIFIED.wire
         }
     }
 
-    /** The recordings whose last status is [status] ([PROBLEMS]), for Settings to clear. */
-    fun withStatus(status: String): List<File> =
-        recordings().filter { read(it.name)?.status == status }
+    /** The recordings whose last status is one of [statuses], for Settings to clear. */
+    fun withStatus(statuses: Set<String>): List<File> =
+        recordings().filter { read(it.name)?.status in statuses }
 
     /** Deletes [dir] and its status file: the user cleared it in Settings. */
     fun delete(dir: File) {
@@ -307,12 +296,11 @@ class UploadState(private val recordingsDir: File) {
     }
 
     companion object {
-        /** The worker's status for a recording the Mac refused for good (a 4xx). */
+        /** The worker's status for a recording the Mac refused (a 4xx). */
         const val REFUSED = "refused"
 
-        /** The statuses that keep a recording on the phone until the user clears it. */
-        val PROBLEMS =
-            listOf(RecordingStatus.DESYNCED.wire, RecordingStatus.UNVERIFIABLE.wire, REFUSED)
+        /** Safe on the Mac, whose check didn't verify it: the phone keeps its copy. */
+        val UNVERIFIED = setOf(RecordingStatus.DESYNCED.wire, RecordingStatus.UNVERIFIABLE.wire)
 
         private const val SUFFIX = Protocol.DIR_SUFFIX
         private const val STATUS_SUFFIX = "$SUFFIX.upload"

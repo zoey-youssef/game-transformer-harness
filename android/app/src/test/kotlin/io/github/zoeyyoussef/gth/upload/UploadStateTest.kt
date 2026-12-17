@@ -61,19 +61,18 @@ class UploadStateTest {
         state.record(recording("re"), UploadState.REFUSED, "bad-recording (422): x", 1)
         state.record(recording("fu"), "from_the_future", null, 1)
         val summary = state.summary()
-        assertEquals(3, summary.queued) // new, uploading, unknown
-        assertEquals(2, summary.uploaded)
-        assertEquals(0, summary.verified)
-        assertEquals(1, summary.desynced)
-        assertEquals(1, summary.unverifiable)
-        assertEquals(1, summary.refused)
+        assertEquals(3, summary.waiting) // new, uploading, unknown
+        assertEquals(4, summary.safe) // stored, verifying, desynced, unverifiable
         assertEquals(
             listOf(
                 UploadState.Problem("de.gthrec", "desynced", "frame 1: x"),
-                UploadState.Problem("re.gthrec", UploadState.REFUSED, "bad-recording (422): x"),
                 UploadState.Problem("un.gthrec", "unverifiable", "no ROM"),
             ),
-            summary.problems,
+            summary.unverified,
+        )
+        assertEquals(
+            listOf(UploadState.Problem("re.gthrec", UploadState.REFUSED, "bad-recording (422): x")),
+            summary.refused,
         )
         assertNull(summary.lastContactMs)
     }
@@ -84,10 +83,10 @@ class UploadStateTest {
         state.markVerified(a, 10)
         assertFalse(a.exists())
         assertFalse(File(root, "a.gthrec.upload").exists())
-        assertEquals(1, state.summary().verified)
+        assertEquals(1, state.summary().safe)
         assertFalse(state.finishVerified(a))
         state.reconcile()
-        assertEquals(1, state.summary().verified)
+        assertEquals(1, state.summary().safe)
     }
 
     @Test
@@ -96,7 +95,7 @@ class UploadStateTest {
         state.markVerified(a, 10)
         state.markVerified(a, 11) // a second pass that got "verified" too
         assertFalse(File(root, "a.gthrec.upload").exists())
-        assertEquals(1, state.summary().verified)
+        assertEquals(1, state.summary().safe)
     }
 
     @Test
@@ -126,10 +125,10 @@ class UploadStateTest {
     fun aRefusalHoldingNothingUpIsNotShown() {
         val a = recording("a")
         state.blocked("forbidden-peer (403): not on the LAN", PAIRED, 5)
-        state.record(a, RecordingStatus.DESYNCED.wire, "frame 9", 6)
-        assertNull("only a desynced recording is left", state.summary().blocked)
-        state.record(a, RecordingStatus.UNVERIFIABLE.wire, "no ROM", 7)
+        state.record(a, RecordingStatus.UPLOADING.wire, null, 6)
         assertEquals("forbidden-peer (403): not on the LAN", state.summary().blocked)
+        state.record(a, RecordingStatus.STORED.wire, null, 7)
+        assertNull("the only recording is safe", state.summary().blocked)
     }
 
     @Test
@@ -148,10 +147,10 @@ class UploadStateTest {
         val a = recording("a")
         // markVerified's first half: the status file is written, the deletion never ran.
         File(root, "a.gthrec.upload").writeText("{\"status\":\"verified\",\"time\":1}")
-        assertEquals(0, state.summary().queued)
+        assertEquals(0, state.summary().waiting)
         assertEquals(emptyList<File>(), state.reconcile())
         assertFalse(a.exists())
-        assertEquals(1, state.summary().verified)
+        assertEquals(1, state.summary().safe)
     }
 
     @Test
@@ -163,27 +162,32 @@ class UploadStateTest {
         state.record(recording("re"), UploadState.REFUSED, "x", 1)
         File(root, "orphan.gthrec.upload").writeText("{\"status\":\"stored\",\"time\":1}")
         assertEquals(
-            listOf("new.gthrec", "st.gthrec", "un.gthrec"),
+            listOf("new.gthrec", "re.gthrec", "st.gthrec", "un.gthrec"),
             state.reconcile().map { it.name },
         )
         assertFalse(File(root, "orphan.gthrec.upload").exists())
-        assertEquals(
-            listOf("new.gthrec", "re.gthrec", "st.gthrec", "un.gthrec"),
-            state.reconcile(includeRefused = true).map { it.name },
-        )
     }
 
     @Test
     fun clearingDeletesTheRecordingsWithAStatus() {
         state.record(recording("d1"), "desynced", "x", 1)
-        state.record(recording("d2"), "desynced", "x", 1)
         state.record(recording("un"), "unverifiable", "x", 1)
-        val desynced = state.withStatus("desynced")
-        assertEquals(listOf("d1.gthrec", "d2.gthrec"), desynced.map { it.name })
-        desynced.forEach(state::delete)
-        assertEquals(listOf("un.gthrec"), state.recordings().map { it.name })
+        state.record(recording("re"), UploadState.REFUSED, "x", 1)
+        state.record(recording("st"), "stored", null, 1)
+        recording("new")
+        assertEquals(
+            listOf("re.gthrec"),
+            state.withStatus(setOf(UploadState.REFUSED)).map { it.name },
+        )
+        val unverified = state.withStatus(UploadState.UNVERIFIED)
+        assertEquals(listOf("d1.gthrec", "un.gthrec"), unverified.map { it.name })
+        unverified.forEach(state::delete)
+        assertEquals(
+            listOf("new.gthrec", "re.gthrec", "st.gthrec"),
+            state.recordings().map { it.name },
+        )
         assertFalse(File(root, "d1.gthrec.upload").exists())
-        assertEquals(0, state.summary().verified) // cleared isn't verified
+        assertEquals("only the stored one", 1, state.summary().safe)
     }
 
     @Test

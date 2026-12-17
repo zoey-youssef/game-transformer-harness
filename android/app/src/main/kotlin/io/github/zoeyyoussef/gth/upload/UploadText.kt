@@ -2,24 +2,23 @@ package io.github.zoeyyoussef.gth.upload
 
 /** What Home and Settings say about the uploads. Pure Kotlin (`UploadTextTest`). */
 object UploadText {
-    /** Home's line: every count, the zero ones too, so nothing seems to vanish. */
+    /** Home's line. The safe ones include those the phone deleted, so nothing seems to vanish. */
     fun counts(summary: UploadState.Summary): String {
         val parts = mutableListOf(
-            "${summary.queued} waiting for the Mac",
-            "${summary.uploaded} on the Mac being verified",
-            "${summary.verified} verified",
-            "${summary.desynced} desynced",
-            "${summary.unverifiable} unverifiable",
+            "${summary.waiting} waiting for the Mac",
+            "${summary.safe} safe on it",
         )
-        if (summary.refused > 0) parts += "${summary.refused} refused"
+        if (summary.refused.isNotEmpty()) parts += "${summary.refused.size} refused"
         return "Recordings: " + parts.joinToString(", ")
     }
 
-    fun problemsButton(summary: UploadState.Summary): String {
-        val count = summary.problems.size
-        return if (count == 1) "1 recording not verified: why"
-        else "$count recordings not verified: why"
-    }
+    /** Home's and Settings' button for the recordings the Mac won't take. */
+    fun refusedButton(count: Int): String = "${recordings(count)} refused by the Mac: why"
+
+    /** Settings' one line about the Mac's checks: those recordings are safe all the same. */
+    fun unverifiedButton(count: Int): String = "${recordings(count)} safe, not verified: why"
+
+    private fun recordings(count: Int) = if (count == 1) "1 recording" else "$count recordings"
 
     /** One paragraph per recording: its name, its status and the Mac's detail. */
     fun problems(problems: List<UploadState.Problem>): String =
@@ -56,15 +55,11 @@ object UploadText {
         "Only needed if the receiver moved and the phone can't find it. It must be the " +
             "receiver this phone is paired with: nothing is sent to any other."
 
-    /** What Settings' confirmation says is lost by clearing the recordings with [status]. */
-    fun clearWarning(status: String): String =
-        "They are deleted from the phone for good. " + when (status) {
-            UploadState.REFUSED ->
-                "The Mac refused them, so it may have no copy: read why under the counts first."
-            else -> "The Mac keeps its copies for the investigation."
-        }
+    /** Settings' title for deleting the phone's copies of [count] recordings. */
+    fun clearTitle(count: Int): String = "Delete ${recordings(count)} from the phone?"
 
-    /** Settings' button for clearing the recordings with [status] ([UploadState.PROBLEMS]). */
-    fun clearButton(status: String, count: Int): String =
-        "Delete $count $status recording" + if (count == 1) "" else "s"
+    /** What that loses: [onMac] says whether the Mac holds them. */
+    fun clearWarning(onMac: Boolean): String =
+        "They are deleted from the phone for good. " +
+            if (onMac) "The Mac keeps its copies." else "The Mac refused them, so it may have no copy."
 }

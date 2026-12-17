@@ -15,7 +15,8 @@ import org.junit.rules.TemporaryFolder
 /**
  * The app's upload client against the real receiver (docs/upload.md, "Testing the join"):
  * [UploadWorker.step] over [HttpsUploadClient], with the pairing `gth receive pair` writes
- * and a recording the Python side just made, until the receiver answers `verified`. Only
+ * and a recording the Python side just made, until it is safe there, then (as when the app
+ * opens again) until the receiver answers `verified`. Only
  * the Android framework is left out: WorkManager (the passes are this test's loop) and mDNS
  * discovery (the candidates are the pairing's address, as when discovery finds nothing).
  *
@@ -42,7 +43,7 @@ class UploadJoinTest {
         source.copyRecursively(dir)
         val state = UploadState(dir.parentFile!!)
 
-        // One client per pass, as the worker makes them; passes until a final status. The
+        // One client per pass, as the worker makes them; passes until `verified`. The
         // first ones may find the receiver not listening yet (a Wait, as on the phone).
         val seen = mutableListOf<RecordingStatus?>()
         val deadline = System.nanoTime() + DEADLINE_NS
@@ -55,11 +56,14 @@ class UploadJoinTest {
             )
             outcome = UploadWorker.step(dir, client)
             when (outcome) {
-                is UploadWorker.Outcome.Done -> break
+                is UploadWorker.Outcome.Done -> {
+                    seen += outcome.report.status
+                    if (outcome.report.status == RecordingStatus.VERIFIED) break
+                }
                 is UploadWorker.Outcome.Wait -> seen += outcome.report?.status
                 else -> fail("the receiver refused the app's upload: $outcome")
             }
-            if (System.nanoTime() > deadline) fail("no final status in time; saw $seen")
+            if (System.nanoTime() > deadline) fail("not verified in time; saw $seen")
             Thread.sleep(PASS_INTERVAL_MS)
         }
         val report = (outcome as UploadWorker.Outcome.Done).report
@@ -76,7 +80,7 @@ class UploadJoinTest {
         // What the worker does on `verified`: the phone's copy goes, and is counted.
         state.markVerified(dir, System.currentTimeMillis())
         assertFalse("the phone's copy is deleted", dir.exists())
-        assertEquals(1, state.summary().verified)
+        assertEquals(1, state.summary().safe)
         assertTrue(source.isDirectory)
     }
 

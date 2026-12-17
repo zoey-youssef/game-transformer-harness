@@ -89,13 +89,14 @@ object Protocol {
 
 /**
  * Where a recording is, as `GET /v1/recordings/{key}` reports it (docs/upload.md,
- * "Statuses"). Only [VERIFIED] lets the phone delete its copy.
+ * "Statuses"). From [STORED] on the recording is [safe] there; only [VERIFIED] lets the phone
+ * delete its copy.
  */
 enum class RecordingStatus(val wire: String) {
     /** Some files are missing on the Mac: PUT those, then commit. */
     UPLOADING("uploading"),
 
-    /** Committed and waiting for its verify. */
+    /** Whole and on the Mac's disk, waiting for its check. */
     STORED("stored"),
     VERIFYING("verifying"),
 
@@ -105,12 +106,12 @@ enum class RecordingStatus(val wire: String) {
     /** The replay differed: kept on both sides for the investigation. */
     DESYNCED("desynced"),
 
-    /** The Mac couldn't replay it (no ROM or core there): kept on both sides. */
+    /** The Mac couldn't replay it so far (no ROM or core there): kept on both sides. */
     UNVERIFIABLE("unverifiable");
 
-    /** No more requests are needed for this recording. */
-    val final: Boolean
-        get() = this == VERIFIED || this == DESYNCED || this == UNVERIFIABLE
+    /** The Mac holds the whole recording: the phone has nothing left to send. */
+    val safe: Boolean
+        get() = this != UPLOADING
 
     companion object {
         fun fromWire(wire: String): RecordingStatus? = entries.firstOrNull { it.wire == wire }

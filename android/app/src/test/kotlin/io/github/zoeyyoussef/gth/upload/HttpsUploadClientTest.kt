@@ -56,7 +56,7 @@ class HttpsUploadClientTest {
         val dir = UploadFixtures.copyRecording(temp.root)
         val outcome = UploadWorker.step(dir, client(mac.address))
         assertEquals(
-            UploadWorker.Outcome.Wait(StatusReport(RecordingStatus.STORED, emptyList(), null)),
+            UploadWorker.Outcome.Done(StatusReport(RecordingStatus.STORED, emptyList(), null)),
             outcome,
         )
         assertEquals(Protocol.FILE_NAMES.toSet(), mac.stored.keys)

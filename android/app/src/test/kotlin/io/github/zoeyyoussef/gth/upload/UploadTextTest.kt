@@ -5,29 +5,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UploadTextTest {
-    private fun summary(problems: Int = 0, refused: Int = 0, blocked: String? = null) =
-        UploadState.Summary(
-        queued = 2, uploaded = 1, verified = 7, desynced = 0, unverifiable = 0,
-        refused = refused,
-        problems = List(problems) { UploadState.Problem("p$it", "desynced", null) },
+    private fun summary(refused: Int = 0, blocked: String? = null) = UploadState.Summary(
+        waiting = 2,
+        safe = 7,
+        unverified = emptyList(),
+        refused = List(refused) { UploadState.Problem("p$it", "refused", null) },
         lastContactMs = null,
         blocked = blocked,
     )
 
     @Test
-    fun countsShowZerosAndRefusedOnlyWhenThereAreSome() {
-        assertEquals(
-            "Recordings: 2 waiting for the Mac, 1 on the Mac being verified, 7 verified, " +
-                "0 desynced, 0 unverifiable",
-            UploadText.counts(summary()),
-        )
-        assertEquals(true, UploadText.counts(summary(refused = 1)).endsWith(", 1 refused"))
+    fun countsShowRefusedOnlyWhenThereAreSome() {
+        val counts = "Recordings: 2 waiting for the Mac, 7 safe on it"
+        assertEquals(counts, UploadText.counts(summary()))
+        assertEquals("$counts, 1 refused", UploadText.counts(summary(refused = 1)))
     }
 
     @Test
     fun problemsAreListedWithTheMacsDetail() {
-        assertEquals("1 recording not verified: why", UploadText.problemsButton(summary(1)))
-        assertEquals("3 recordings not verified: why", UploadText.problemsButton(summary(3)))
+        assertEquals("1 recording refused by the Mac: why", UploadText.refusedButton(1))
+        assertEquals("3 recordings safe, not verified: why", UploadText.unverifiedButton(3))
         assertEquals(
             "a.gthrec\ndesynced: frame 3: differs\n\nb.gthrec\nrefused",
             UploadText.problems(
@@ -59,14 +56,10 @@ class UploadTextTest {
     }
 
     @Test
-    fun clearingRefusedRecordingsWarnsTheMacMayHaveNoCopy() {
-        assertTrue(UploadText.clearWarning("refused").contains("may have no copy"))
-        assertTrue(UploadText.clearWarning("desynced").contains("keeps its copies"))
-    }
-
-    @Test
-    fun clearButtonsSayHowMany() {
-        assertEquals("Delete 1 desynced recording", UploadText.clearButton("desynced", 1))
-        assertEquals("Delete 4 refused recordings", UploadText.clearButton("refused", 4))
+    fun clearingSaysHowManyAndWhetherTheMacHasThem() {
+        assertEquals("Delete 1 recording from the phone?", UploadText.clearTitle(1))
+        assertEquals("Delete 4 recordings from the phone?", UploadText.clearTitle(4))
+        assertTrue(UploadText.clearWarning(onMac = false).contains("may have no copy"))
+        assertTrue(UploadText.clearWarning(onMac = true).contains("keeps its copies"))
     }
 }

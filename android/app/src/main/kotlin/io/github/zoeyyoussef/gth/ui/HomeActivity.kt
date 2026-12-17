@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -45,6 +46,7 @@ class HomeActivity : Activity() {
     private lateinit var list: LinearLayout
     /** What [showLibrary] last showed, to show again when a category opens or closes. */
     private var redraw: (() -> Unit)? = null
+    private var askedAtMs = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +58,17 @@ class HomeActivity : Activity() {
         val scroll = ScrollView(this)
         scroll.addView(list, MATCH_PARENT, WRAP_CONTENT)
         setContentView(scroll)
-        // Recordings a killed process never queued, and unverifiable ones to ask about again.
+    }
+
+    /**
+     * The app was opened, or a game left: passes for the recordings that need one, at most
+     * every [ASK_EVERY_MS] (the activity can live for days, so [onCreate] alone is too rare).
+     */
+    override fun onStart() {
+        super.onStart()
+        val now = SystemClock.elapsedRealtime()
+        if (askedAtMs != 0L && now - askedAtMs < ASK_EVERY_MS) return
+        askedAtMs = now
         val recordings = storage.recordingsDir
         worker.execute { UploadQueue(applicationContext).resumeAll(recordings) }
     }
@@ -120,8 +132,9 @@ class HomeActivity : Activity() {
         }
         views += text(UploadText.counts(uploads))
         UploadText.blocked(uploads)?.let { views += text(it) }
-        if (uploads.problems.isNotEmpty()) {
-            views += button(UploadText.problemsButton(uploads)) { showProblems(uploads) }
+        if (uploads.refused.isNotEmpty()) {
+            val why = UploadText.refusedButton(uploads.refused.size)
+            views += button(why) { showRefused(uploads.refused) }
         }
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val shown = Library.shown(games, debuggable)
@@ -153,11 +166,11 @@ class HomeActivity : Activity() {
         show(views)
     }
 
-    /** Each recording the Mac didn't verify, with the desync's frame or the reason. */
-    private fun showProblems(uploads: UploadState.Summary) {
+    /** Each recording the Mac won't take, with its reason. */
+    private fun showRefused(refused: List<UploadState.Problem>) {
         AlertDialog.Builder(this)
-            .setTitle("Not verified")
-            .setMessage(UploadText.problems(uploads.problems))
+            .setTitle("Refused by the Mac")
+            .setMessage(UploadText.problems(refused))
             .setPositiveButton("OK", null)
             .show()
     }
@@ -245,6 +258,8 @@ class HomeActivity : Activity() {
     }
 
     companion object {
+        private const val ASK_EVERY_MS = 10 * 60_000L
+
         /** A 4:3 box: tate and wide pictures fit inside it. */
         private const val THUMB_WIDTH_DP = 120
         private const val THUMB_HEIGHT_DP = 90

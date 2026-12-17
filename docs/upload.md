@@ -2,9 +2,9 @@
 
 Recordings made by the Android app (docs/android.md) are uploaded over the home LAN to a
 receiver on the Mac, `gth receive`. It stores every complete one first, whatever it is, and
-checks it later, apart from any request ("Checking"): one that replays on the pinned desktop core
-with no desync is `verified` and may feed `gth export-shards`. Only then does the phone delete
-its copy.
+checks it later, apart from any request ("Checking"). The phone's job ends when a recording is
+stored: it is then safe on the Mac. One that replays on the pinned desktop core with no desync is
+`verified` and may feed `gth export-shards`. Only then does the phone delete its copy.
 
 **State of this document.** The protocol below is the contract between the upload
 clients, the app's (`android/.../upload/`) and the TV player's (`crates/gth-tv`, docs/tv.md,
@@ -136,8 +136,8 @@ label is stored, and so is one that doesn't open. If another recording already h
 | `desynced` | Safe; the replay differed at `frame` | keeps its copy |
 | `unverifiable` | Safe; couldn't be replayed here (`reason`) so far | keeps its copy |
 
-A status can still change from `unverifiable`. One the client doesn't know isn't final: it asks
-again later.
+A status can still change, from `unverifiable` too. One the client doesn't know isn't taken for
+safe: it asks again later.
 
 **`verified` is said only of the very files that were sent**, since the phone deletes its copy on
 it. The key is made of their hashes, so the receiver computes it again from the files it stored,
@@ -158,11 +158,11 @@ is in `verified/` (or `practice/`): a move that a crash interrupted is finished 
 ### Refusals
 
 A refused request answers `{"error": "<for a person>", "code": "<slug>"}`. The refusals
-about a recording (400, 409, 411, 413, 422) are final for it: a retry would be refused again,
-and the app shows it. 401, 403 and 404 say nothing about the recording (a wrong token, the
-wrong network, a receiver of another version): they block every upload until the pairing,
-network or receiver changes, and the app retries later. `5xx` (a full disk is one) and a
-failed connection are retried.
+about a recording (400, 409, 411, 413, 422) end its upload: a retry would be refused again by this
+receiver, so the app shows it and tries again only when it next opens. 401, 403 and 404 say
+nothing about the recording (a wrong token, the wrong network, a receiver of another version):
+they block every upload until the pairing, network or receiver changes, and the app retries later.
+`5xx` (a full disk is one) and a failed connection are retried.
 
 The receiver reads a refused request's body to its end before answering (up to the file's
 cap for one of the five files, the commit's otherwise), so a client that sends the whole
@@ -490,19 +490,21 @@ the app). `UploadWorker.kt`'s class comment lists one pass's steps.
 work unique to its directory name (`upload:<name>`), so enqueuing twice is harmless. The
 recordings directory is the queue's truth: a recording is queued while its complete
 directory exists. When the app starts it finishes what a killed pass left and enqueues every
-recording without a final status again, including `unverifiable` ones (the Mac retries those
-whenever its receiver starts, after a ROM was added, say).
+recording again but the `desynced` ones, which are settled: those still to send, the refused ones
+(a newer receiver may take them), and the safe ones, since their check may have ended. That is
+when a copy verified meanwhile is deleted. "Starts" is whenever Home comes back, at most every
+10 minutes.
 
 **When it runs.** Only on an unmetered network, with exponential backoff from 30 s. A
 connection that fails, a 5xx, a response that isn't a status, or a status this build doesn't
-know is a retry. `stored` and `verifying` are retries too: the worker asks again later. A
+know is a retry. Any status from `stored` on ends the work: nobody waits for the check. A
 refusal of the phone rather than the recording (`401`, `403`, `404`: a token rotated by
 pairing again, a phone off the LAN, a receiver without this API) is retried as well, and Home
 and Settings say why while a recording waits, until the Mac accepts a request again. The
 phone notes which pairing was refused: when Home shows after `gth receive pair` replaced it,
-the waiting work restarts at once instead of after its backoff. Any other 4xx is final for that
-recording (`refused`): the worker stops asking until the user presses "Retry uploads now" in
-Settings. Passes that overlap (a retry, "Retry uploads now") need nothing special: the Mac
+the waiting work restarts at once instead of after its backoff. Any other 4xx ends that
+recording's work as `refused`, until the app next starts or the user presses "Retry uploads now"
+in Settings. Passes that overlap (a retry, "Retry uploads now") need nothing special: the Mac
 answers the same PUT again with `200`, also after commit, and a repeated commit with the
 current status. A `409` means the Mac holds other content under the key: refused.
 
@@ -510,8 +512,8 @@ current status. A `409` means the Mac holds other content under the key: refused
 `uploading`, `PUT` each file in `missing_files` in upload order, then `POST` the commit.
 Every step can be repeated after a kill, so a pass resumes where the Mac's `missing_files`
 say. A `missing_files` entry that isn't one of the five names is a refusal: the phone never
-sends anything else. On `verified` the phone deletes its copy; `desynced` and
-`unverifiable` keep it, with the Mac's detail.
+sends anything else. On `verified` the phone deletes its copy; every other status keeps it,
+with the Mac's detail. A recording the Mac no longer knows (`uploading` again) is sent again.
 
 **Finding the Mac.** Each pass tries, in order, until one completes a TLS handshake with the
 pinned certificate: the address typed in Settings, if any; the addresses advertising
@@ -522,12 +524,13 @@ A refused connection or another certificate moves on to the next address; the to
 only after the pinned handshake. The pin is the whole identity: the certificate's host name
 and validity dates are not checked.
 
-**What the player sees.** Home shows the counts (waiting, on the Mac being verified,
-verified, desynced, unverifiable, and refused if any) and, when some recordings weren't
-verified, a button listing each with its status and the Mac's detail, and why the Mac refuses
-the phone if it does. Settings shows the same, when the Mac last accepted a request, "Retry
-uploads now" (re-enqueues everything not running, refused ones too, restarting the backoff),
-and one button per problem status to delete those recordings after a confirmation.
+**What the player sees.** Home shows how many recordings wait for the Mac and how many are safe on
+it (the ones the phone has deleted too), and how many it refused, if any, with a button saying
+why; and why the Mac refuses the phone if it does. Settings shows the same, when the Mac last
+accepted a request, "Retry uploads now" (re-enqueues everything not running, restarting the
+backoff), and, if some are safe but `desynced` or `unverifiable`, one button that lists them with
+the Mac's detail. The phone's copies of those and of the refused ones can be deleted there, after a
+confirmation.
 
 **State on the phone.** Beside the recordings, never in WorkManager's data:
 `<name>.gthrec.upload` is the status the worker last saw for that recording (status,

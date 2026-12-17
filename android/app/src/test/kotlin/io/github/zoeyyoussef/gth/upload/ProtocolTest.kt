@@ -77,8 +77,9 @@ class ProtocolTest {
             "{\"status\":\"desynced\",\"frame\":1234,\"detail\":\"frame hash differs\"}",
         )!!
         assertEquals("frame 1234: frame hash differs", desynced.detail)
-        assertTrue(desynced.status.final)
-        assertFalse(RecordingStatus.STORED.final)
+        assertTrue("safe, whatever its check says", desynced.status.safe)
+        assertTrue(RecordingStatus.STORED.safe)
+        assertFalse(uploading.status.safe)
         assertNull(StatusReport.parse("{\"status\":\"from_the_future\"}"))
     }
 }
