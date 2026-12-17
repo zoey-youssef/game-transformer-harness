@@ -80,8 +80,10 @@ pub type Layout = ControllerBindings<Input>;
 /// What one controller holds at one moment.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PadState {
-    /// The inputs held, in any order.
+    /// The inputs held, in any order, but for the d-pad's.
     pub held: Vec<Input>,
+    /// The d-pad, as RetroPad buttons: the system always knows it, so no layout has it.
+    pub directions: u16,
     /// The sticks, x to the right and y up, each from -1 to 1.
     pub left: (f32, f32),
     pub right: (f32, f32),
@@ -90,7 +92,7 @@ pub struct PadState {
 impl PadState {
     /// The RetroPad buttons this state holds under `layout`.
     pub fn mask(&self, layout: &Layout) -> u16 {
-        let mut mask = layout.mask(|input| self.held.contains(&input));
+        let mut mask = self.directions | layout.mask(|input| self.held.contains(&input));
         let map = layout.stick_map();
         for stick in &layout.sticks {
             let (x, y) = match stick {
@@ -123,11 +125,7 @@ pub mod xinput {
     use super::{Input, Layout, PadState, RetroButton, layout};
 
     /// The bits of `XINPUT_GAMEPAD::wButtons`, with the RetroPad button each stands for.
-    const BUTTONS: [(u32, RetroButton); 12] = [
-        (0, RetroButton::Up),
-        (1, RetroButton::Down),
-        (2, RetroButton::Left),
-        (3, RetroButton::Right),
+    const BUTTONS: [(u32, RetroButton); 8] = [
         (4, RetroButton::Start),
         (5, RetroButton::Select),
         (8, RetroButton::L),
@@ -136,6 +134,12 @@ pub mod xinput {
         (13, RetroButton::A),
         (14, RetroButton::Y),
         (15, RetroButton::X),
+    ];
+    const DIRECTIONS: [(u32, RetroButton); 4] = [
+        (0, RetroButton::Up),
+        (1, RetroButton::Down),
+        (2, RetroButton::Left),
+        (3, RetroButton::Right),
     ];
     const LEFT_TRIGGER: u32 = 0;
     const RIGHT_TRIGGER: u32 = 1;
@@ -150,7 +154,7 @@ pub mod xinput {
         left: (i16, i16),
         right: (i16, i16),
     ) -> PadState {
-        let mut held: Vec<Input> = (0..16)
+        let mut held: Vec<Input> = (4..16)
             .filter(|bit| buttons & (1 << bit) != 0)
             .map(Input::Button)
             .collect();
@@ -164,8 +168,12 @@ pub mod xinput {
         }
         // -32768 to 32767: the one step past -1 is cut off.
         let unit = |v: i16| (f32::from(v) / 32767.0).max(-1.0);
+        let directions = (DIRECTIONS.iter())
+            .filter(|(bit, _)| buttons & (1 << bit) != 0)
+            .fold(0, |mask, (_, button)| mask | button.bit());
         PadState {
             held,
+            directions,
             left: (unit(left.0), unit(left.1)),
             right: (unit(right.0), unit(right.1)),
         }

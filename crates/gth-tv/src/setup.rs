@@ -75,6 +75,14 @@ impl Setup {
     }
 }
 
+/// Writes `text` to the file at `path`, whole or not at all.
+pub fn replace(path: &Path, text: &str) -> Result<(), String> {
+    let partial = path.with_extension("toml.partial");
+    std::fs::write(&partial, text)
+        .and_then(|()| std::fs::rename(&partial, path))
+        .map_err(|error| format!("cannot write {}: {error}", path.display()))
+}
+
 /// Whether a game's picture is taller than wide: each kind of game remembers its own turn,
 /// since the TV stands for one kind and may lie for the other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -122,10 +130,7 @@ impl Remembered {
     /// Writes the file whole or not at all.
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let text = toml::to_string(self).expect("plain values");
-        let partial = path.with_extension("toml.partial");
-        std::fs::write(&partial, text)
-            .and_then(|()| std::fs::rename(&partial, path))
-            .map_err(|error| format!("cannot write {}: {error}", path.display()))
+        replace(path, &text)
     }
 
     pub fn turn(&self, kind: Kind) -> Turn {

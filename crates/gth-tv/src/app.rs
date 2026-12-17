@@ -7,11 +7,14 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+use gth_config::RetroButton;
 use gth_play::display::Screen;
 use gth_play::game;
+use gth_play::input::clean_opposites;
 use gth_play::session::{Event, RecordSettings, Session};
 use gth_record::RecorderKind;
 
+use crate::buttons::{ButtonSetup, Layouts, Pad, Progress};
 use crate::controls::{GameButtons, MenuControls, Play, PlayControls, Press};
 use crate::games::{self, Game};
 use crate::picture::{Size, Turn};
@@ -48,6 +51,11 @@ enum Place {
     Settings {
         selected: usize,
     },
+    /// Asking which button does what, and where that was asked for.
+    Buttons {
+        setup: ButtonSetup,
+        back: Box<Place>,
+    },
     /// A game's page, before and after its runs.
     Game {
         selected: usize,
@@ -68,7 +76,7 @@ enum Place {
     Paused {
         selected: usize,
     },
-    /// Something went wrong; any button goes on to the game's page.
+    /// Something went wrong; any button goes on.
     Trouble {
         message: String,
     },
@@ -149,8 +157,17 @@ pub struct App {
     place: Place,
     menu: MenuControls,
     chosen: Option<Chosen>,
-    /// Buttons held at the last tick.
+    layouts: Layouts,
+    /// The controllers at the last tick, and the RetroPad buttons held on them.
+    pads: Vec<Pad>,
     held: u16,
+    /// The RetroPad buttons held otherwise at the last tick.
+    keys: u16,
+    /// The controllers whose setup was left, by [`Pad::id`].
+    left_unknown: Vec<usize>,
+    /// Whether the window has the focus, and whether it had it at the last tick.
+    focus: bool,
+    had_focus: bool,
     /// Unix seconds at the last tick.
     unix: u64,
     /// Lines about the program's timing, for the Settings page.
@@ -159,7 +176,7 @@ pub struct App {
 }
 
 impl App {
-    /// `remembered` is the path of `remembered.toml`. Starts looking for the games' files on a
+    /// `remembered` is the path of `remembered.toml`; `controllers.toml` is beside it. Starts looking for the games' files on a
     /// thread of its own, since hashing them takes seconds.
     pub fn new(setup: Setup, remembered: PathBuf) -> Result<App, String> {
         let games = games::list(&setup.games_dir)?;
@@ -175,6 +192,7 @@ impl App {
                 }
             }
         });
+        let layouts = Layouts::load(remembered.with_file_name("controllers.toml"));
         let remembered_path = remembered;
         let remembered = Remembered::load(&remembered_path);
         Ok(App {
@@ -194,7 +212,13 @@ impl App {
             checks,
             menu: MenuControls::new(0),
             chosen: None,
+            layouts,
+            pads: Vec::new(),
             held: 0,
+            keys: 0,
+            left_unknown: Vec::new(),
+            focus: true,
+            had_focus: true,
             unix: 0,
             report: Vec::new(),
             quit: false,
@@ -255,9 +279,20 @@ impl App {
         self.report = lines;
     }
 
-    /// Stops play and opens the pause menu: the window lost the focus, or a controller went
-    /// away. Does nothing in a menu.
-    pub fn pause(&mut self) {
+    /// Whether the window has the focus, which it's taken to have until told otherwise. Without
+    /// it, what is pressed is meant for another program: play stops, and nothing held counts
+    /// until it's pressed again with the focus.
+    pub fn set_focus(&mut self, focus: bool) {
+        self.focus = focus;
+        if !focus {
+            // Also when it's back before the next step.
+            self.had_focus = false;
+            self.pause();
+        }
+    }
+
+    /// Stops play and opens the pause menu. Does nothing in a menu.
+    fn pause(&mut self) {
         if matches!(self.place, Place::Countdown { .. } | Place::Playing { .. }) {
             self.open(Place::Paused { selected: 0 });
         }
@@ -272,12 +307,36 @@ impl App {
         ended
     }
 
-    /// One step, with the buttons `held` down at `now` (any clock that only goes forward) and
-    /// the Unix time. While [`frame_rate`](Self::frame_rate) is something, call it once per
+    /// One step, with the controllers as they are at `now` (any clock that only goes forward),
+    /// the RetroPad buttons held otherwise (`keys`), and the Unix time. While [`frame_rate`](Self::frame_rate) is something, call it once per
     /// game frame; in menus, about as often as the screen refreshes.
-    pub fn tick(&mut self, now: Duration, unix: u64, held: u16) -> Tick {
+    pub fn tick(&mut self, now: Duration, unix: u64, pads: &[Pad], keys: u16) -> Tick {
+        let before = std::mem::replace(&mut self.pads, pads.to_vec());
+        let key_back = keys & !std::mem::replace(&mut self.keys, keys) & RetroButton::A.bit() != 0;
+        let held = match self.focus {
+            true => clean_opposites(self.layouts.mask(pads) | keys),
+            false => 0,
+        };
         self.held = held;
         self.unix = unix;
+        let missing = |some: &[Pad], from: &[Pad]| {
+            (some.iter()).any(|pad| from.iter().all(|other| other.id != pad.id))
+        };
+        let (gone, new) = (missing(&before, pads), missing(pads, &before));
+        let focused = !std::mem::replace(&mut self.had_focus, self.focus) && self.focus;
+        if gone {
+            self.left_unknown
+                .retain(|id| pads.iter().any(|pad| pad.id == *id));
+            self.pause();
+        }
+        if gone || new || focused {
+            // A controller that went away let go of nothing, and one that came back with a button
+            // down pressed nothing.
+            self.menu = MenuControls::new(held);
+        }
+        if focused && let Place::Buttons { setup, .. } = &mut self.place {
+            setup.go_on(pads, now);
+        }
         while let Ok((index, missing)) = self.checks.try_recv() {
             self.checked(index, missing.map_or(Status::Ready, Status::Missing));
         }
@@ -297,10 +356,24 @@ impl App {
                     Ok(()) => self.go_on(now),
                     Err(message) => self.trouble(message),
                 }
+                if !self.focus {
+                    self.pause();
+                }
+                Tick::default()
+            }
+            Place::Buttons { setup, back } if self.focus => {
+                self.set_up_buttons(setup, back, key_back && !focused, now);
                 Tick::default()
             }
             place => {
                 self.place = place;
+                // What went down while the focus was away was no press.
+                let before = if focused { pads } else { &before };
+                if let Some(setup) = self.unknown_pressed(before, now) {
+                    // It can't choose anything until it's set up.
+                    self.ask_for_buttons(setup);
+                    return Tick::default();
+                }
                 for press in self.menu.read(held, now) {
                     self.press(press, now);
                 }
@@ -322,6 +395,59 @@ impl App {
         if let Place::Games { selected } = &mut self.place {
             let now = entries.iter().position(|e| Some(*e) == entry);
             *selected = (now.filter(|_| !gone).unwrap_or(*selected)).min(entries.len() - 1);
+        }
+    }
+
+    /// The setup for a controller without a layout, if a button of one was just pressed. One
+    /// that the setup was left for isn't asked about again while another controller works, so
+    /// that a device that is no controller can't keep that one from the menus.
+    fn unknown_pressed(&self, before: &[Pad], now: Duration) -> Option<ButtonSetup> {
+        if !self.focus {
+            return None;
+        }
+        let another = self.pads.iter().any(|pad| self.layouts.knows(pad));
+        (self.layouts.unknown(before, &self.pads))
+            .find(|pad| !(another && self.left_unknown.contains(&pad.id)))
+            .map(|pad| ButtonSetup::new(pad, now))
+    }
+
+    /// Opens the setup over the place that is open, and goes back there after it.
+    fn ask_for_buttons(&mut self, setup: ButtonSetup) {
+        let back = Box::new(std::mem::replace(&mut self.place, Place::FirstTurn));
+        self.place = Place::Buttons { setup, back };
+    }
+
+    /// `leave` is a press of the keyboard's back key: a controller that can't answer mustn't be
+    /// the only way out.
+    fn set_up_buttons(
+        &mut self,
+        mut setup: ButtonSetup,
+        back: Box<Place>,
+        leave: bool,
+        now: Duration,
+    ) {
+        let progress = match leave {
+            true => Progress::Cancelled,
+            false => setup.step(&self.pads, now),
+        };
+        match progress {
+            Progress::Asking => self.place = Place::Buttons { setup, back },
+            Progress::Cancelled => {
+                // One that went away may ask again when it's back.
+                if self.pads.iter().any(|pad| pad.id == setup.id()) {
+                    self.left_unknown.push(setup.id());
+                }
+                self.open(*back);
+            }
+            Progress::Done(layout) => {
+                let kept = self.layouts.set(setup.model().to_owned(), layout);
+                // The last answer is held still, and means something now.
+                self.held = self.layouts.mask(&self.pads);
+                self.open(*back);
+                if let Err(error) = kept {
+                    self.trouble(error);
+                }
+            }
         }
     }
 
@@ -562,7 +688,7 @@ impl App {
                 self.open(Place::Games { selected: 0 });
             }
             Place::Games { selected } if confirm => self.choose(selected),
-            Place::Settings { selected } => self.change_setting(selected, press),
+            Place::Settings { selected } => self.change_setting(selected, press, now),
             Place::Game { selected: 0 } if confirm => {
                 self.open(Place::StartingRun { shown: false });
             }
@@ -570,7 +696,14 @@ impl App {
             Place::Paused { selected } if confirm => self.pause_item(PAUSE[selected].0, now),
             Place::Paused { .. } if press == Press::Back => self.go_on(now),
             Place::Trouble { .. } if confirm || press == Press::Back => {
-                self.open(Place::Game { selected: 0 });
+                self.open(match self.chosen {
+                    _ if self.loaded().is_some_and(|loaded| loaded.run.is_some()) => {
+                        Place::Paused { selected: 0 }
+                    }
+                    Some(_) => Place::Game { selected: 0 },
+                    None if self.remembered.turn_chosen => Place::Games { selected: 0 },
+                    None => Place::FirstTurn,
+                });
             }
             _ => {}
         }
@@ -585,6 +718,9 @@ impl App {
     fn choose(&mut self, selected: usize) {
         match self.entries().get(selected) {
             Some(&Entry::Game(index)) if self.games[index].1 == Status::Ready => {
+                if !self.save_run() {
+                    return;
+                }
                 let log = (self.setup.recordings.join(&self.games[index].0.id)).join("runs.tsv");
                 let (runs, last) = match runs::read(&log) {
                     Ok(runs) => (runs, None),
@@ -609,8 +745,21 @@ impl App {
         }
     }
 
+    /// Finishes the running recording, if any, before its game is unloaded. False if that
+    /// failed: the screen says so.
+    fn save_run(&mut self) -> bool {
+        let ended = self.end_run();
+        if let Err(error) = &ended {
+            self.trouble(format!("The recording could not be saved. {error}"));
+        }
+        ended.is_ok()
+    }
+
     /// Back to the list, at the game left. Unloads it: one core at a time.
     fn leave_game(&mut self) {
+        if !self.save_run() {
+            return;
+        }
         let index = self.chosen.take().map(|chosen| chosen.index);
         let selected = (self.entries().iter())
             .position(|entry| matches!(entry, Entry::Game(i) if Some(*i) == index));
@@ -624,8 +773,7 @@ impl App {
             self.go_on(now);
             return;
         }
-        if let Err(error) = self.end_run() {
-            self.trouble(format!("The run could not be saved. {error}"));
+        if !self.save_run() {
             return;
         }
         match item {
@@ -636,7 +784,7 @@ impl App {
         }
     }
 
-    fn change_setting(&mut self, selected: usize, press: Press) {
+    fn change_setting(&mut self, selected: usize, press: Press, now: Duration) {
         let forward = match press {
             Press::Confirm | Press::Right => true,
             Press::Left => false,
@@ -655,6 +803,15 @@ impl App {
                 };
                 self.remember();
             }
+            Setting::Buttons if press == Press::Confirm => {
+                // The controller that chose this, or with a keyboard the first one.
+                let confirm = RetroButton::B.bit() | RetroButton::Start.bit();
+                let pad = (self.layouts.holding(&self.pads, confirm)).or(self.pads.first());
+                if let Some(setup) = pad.map(|pad| ButtonSetup::new(pad, now)) {
+                    self.ask_for_buttons(setup);
+                }
+            }
+            Setting::Buttons => {}
             Setting::Back if press == Press::Confirm => self.open(Place::Games { selected: 0 }),
             Setting::Back => {}
         }
@@ -662,7 +819,7 @@ impl App {
 
     /// What to show over the game, or instead of it; `None` in play.
     pub fn view(&self) -> Option<View> {
-        let menu = match &self.place {
+        let mut menu = match &self.place {
             Place::Playing { .. } => return None,
             Place::StartingRun { .. } => return Some(View::Notice("Getting ready".into())),
             Place::Countdown { .. } => return Some(View::Notice("Ready".into())),
@@ -681,13 +838,12 @@ impl App {
             Place::Settings { selected } => Menu {
                 title: "Settings".into(),
                 lines: self.report.clone(),
-                items: (SETTINGS.iter())
-                    .map(|s| s.item(&self.remembered))
-                    .collect(),
+                items: (SETTINGS.iter()).map(|s| self.setting(*s)).collect(),
                 selected: *selected,
                 hint: "Left and right: change · Bomb: back".into(),
                 ..Menu::default()
             },
+            Place::Buttons { setup, .. } => setup.menu(),
             Place::Game { selected } => self.game_menu(*selected),
             Place::Paused { selected } => Menu {
                 title: "Paused".into(),
@@ -705,6 +861,9 @@ impl App {
                 ..Menu::default()
             },
         };
+        if !self.focus {
+            menu.hint = "Another program is in front, so the buttons do nothing here.".into();
+        }
         Some(View::Menu(menu))
     }
 
@@ -828,29 +987,36 @@ impl Loaded {
 enum Setting {
     Turn(Kind),
     Size,
+    Buttons,
     Back,
 }
 
-const SETTINGS: [Setting; 4] = [
+const SETTINGS: [Setting; 5] = [
     Setting::Turn(Kind::Vertical),
     Setting::Turn(Kind::Horizontal),
     Setting::Size,
+    Setting::Buttons,
     Setting::Back,
 ];
 
-impl Setting {
-    fn item(self, remembered: &Remembered) -> Item {
+impl App {
+    fn setting(&self, setting: Setting) -> Item {
+        let remembered = &self.remembered;
         let turned = |kind| match remembered.turn(kind).degrees() {
             0 => "not turned".to_owned(),
             degrees => format!("turned {degrees}°"),
         };
-        match self {
+        match setting {
             Setting::Turn(kind @ Kind::Vertical) => Item::new("Upright games").value(turned(kind)),
             Setting::Turn(kind @ Kind::Horizontal) => Item::new("Wide games").value(turned(kind)),
             Setting::Size => Item::new("Picture").value(match remembered.size {
                 Size::Whole => "even pixels",
                 Size::Fill => "as large as fits",
             }),
+            Setting::Buttons if self.pads.is_empty() => {
+                Item::new("Buttons").disabled("no controller")
+            }
+            Setting::Buttons => Item::new("Buttons").value("set up"),
             Setting::Back => Item::new("Back"),
         }
     }

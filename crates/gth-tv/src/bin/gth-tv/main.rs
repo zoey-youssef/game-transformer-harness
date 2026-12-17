@@ -280,10 +280,10 @@ impl ApplicationHandler<Ended> for Program {
         match event {
             // The thread that plays ends, then the loop.
             WindowEvent::CloseRequested => self.send(Message::Close),
-            WindowEvent::Focused(false) => {
+            WindowEvent::Focused(focus) => {
                 self.keys = 0;
                 self.send(Message::Keys(0));
-                self.send(Message::Unfocused);
+                self.send(Message::Focused(focus));
             }
             WindowEvent::Resized(_)
             | WindowEvent::Moved(_)

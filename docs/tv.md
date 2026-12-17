@@ -111,6 +111,25 @@ The program isn't signed, so Windows' Smart App Control, where it's on, would bl
 - **In menus** (`controls::MenuControls`): the shot button (RetroPad B) or Start confirms, the
   bomb button (A) goes back, L and R turn the screen, held directions repeat.
 
+### Button setup
+
+"Buttons" in Settings asks for one press after another: shot, bomb, the third and fourth
+buttons, L, R, Select and Start (`buttons::ButtonSetup`). It listens to the controller that
+chose it. The d-pad's right skips a button and its left goes back, since the d-pad works without
+any setup. It ends where it was opened, a paused run included. Left at the first question, with
+the keyboard's X, or alone for 30 s, it changes nothing.
+
+**A controller nobody knows opens the setup by itself** at a press in a menu: one that comes
+through neither XInput nor gilrs's list of controllers. gilrs has names for its buttons too, but
+guessed from their numbers, and a wrong guess could leave no way to pause. Only a new press counts,
+so a device with a switch that stays on doesn't open it, and once left it isn't opened again by the
+same device while another controller works. A d-pad that such a controller reports as plain buttons
+isn't supported.
+
+A layout is kept per model, its name and USB ids. Windows' XInput doesn't tell models apart, so
+all of its controllers share one, `XInput`. Before any setup a controller has the Xbox layout:
+A is shot, B is bomb.
+
 ## Input lag
 
 Games run at their own speed, with no run-ahead: the picture the player reacts to is the
@@ -178,6 +197,9 @@ stateDiagram-v2
   so on its page.
 - **The turn is remembered** for upright and for wide games apart, since the TV stands for one
   kind and may lie for the other. The very first start asks which way is up.
+- **Without the focus** (`App::set_focus`) play stops and no button counts, on a controller or
+  otherwise: what is pressed then is meant for the program in front. It only pauses the run, so a
+  message that takes the focus for a moment doesn't spoil the recording.
 - **The list** starts on the game played last. Games' files are looked for on a thread of their
   own (hashing takes seconds); the ones that can't be played move to the end, with the reason.
 
@@ -194,6 +216,7 @@ withdrawn (unsound when used in a way ab_glyph's users can't), and 0.2.33 was da
 - `gth-tv.toml` (`setup::Setup`): where games, ROMs, cores and recordings are, the player's name
   and the recordings' licence. Every field is required; relative paths are from the file. The
   installer writes it once.
+- `controllers.toml` beside it (`buttons::Layouts`): the layouts set up, by model.
 - `remembered.toml` beside it (`setup::Remembered`): what was chosen on the screen. The program
   writes it; a broken one is as good as none.
 
@@ -233,7 +256,7 @@ Unit tests beside the code: the raw inputs' text form and the XInput mapping (`p
 combination at several timings and orders, presses held across a menu, and that no
 `game.toml` uses Select or Start (`controls.rs`); the pacer against a simulated screen: lag,
 average speed, repeated pictures, misses, stalls and variable refresh (`pacer.rs`); the warm-up rule and a log cut short
-(`runs.rs`).
+(`runs.rs`); the button setup and its file (`buttons.rs`).
 
 `tests/gpu.rs` draws off screen on the real GPU, with wgpu's validation on, and compares every
 pixel with the picture worked out on the CPU, for all four turns, several screens and the menu
@@ -242,7 +265,8 @@ in CI.
 
 `tests/app.rs` plays the whole app on the test core: the first start, a run to its game over and
 its recording replayed, the pause menu, runs left or stopped midway, a game without its ROM,
-recordings that can't be written, and the settings.
+recordings that can't be written, the settings, and an unknown controller set up on the
+screen.
 
 `tests/program.rs` runs the real program in a window, with its buttons from a file (`--drive`,
 `drive.rs`), and replays the recording it made. It opens a window, so it runs only with

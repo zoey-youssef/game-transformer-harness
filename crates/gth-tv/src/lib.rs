@@ -4,6 +4,7 @@
 //! way.
 
 pub mod app;
+pub mod buttons;
 pub mod controls;
 pub mod cores;
 pub mod drive;

@@ -2,30 +2,15 @@
 //! XInput at the moment they're asked for; the rest, and all of them elsewhere, come through
 //! gilrs, whose reading on Windows is up to 8 ms old.
 
+use gilrs::ev::AxisOrBtn;
 use gilrs::ev::filter::{Filter, Jitter, axis_dpad_to_button};
-use gilrs::{Axis, Button, EventType, Gilrs, GilrsBuilder};
+use gilrs::{Axis, Button, EventType, Gamepad, Gilrs, GilrsBuilder, MappingSource};
 use gth_config::RetroButton;
-use gth_play::input::clean_opposites;
-use gth_tv::pad::{Layout, layout};
+use gth_tv::buttons::Pad;
+use gth_tv::pad::{Input, Layout, PadState, layout};
 
-/// The buttons held on every controller together.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Held {
-    pub mask: u16,
-    /// A controller that was there at the last reading is gone.
-    pub lost: bool,
-}
-
-pub struct Pads {
-    #[cfg(windows)]
-    xinput: xinput::Slots,
-    gilrs: Option<(Gilrs, Jitter)>,
-    /// The sticks' settings, and no buttons.
-    sticks: Layout,
-}
-
-/// gilrs's names, where an Xbox controller has them.
-const BUTTONS: [(Button, RetroButton); 16] = [
+/// gilrs's names for a controller's buttons, where an Xbox controller has them.
+const BUTTONS: [(Button, RetroButton); 12] = [
     (Button::South, RetroButton::B),
     (Button::East, RetroButton::A),
     (Button::West, RetroButton::Y),
@@ -38,11 +23,25 @@ const BUTTONS: [(Button, RetroButton); 16] = [
     (Button::RightThumb, RetroButton::R3),
     (Button::Select, RetroButton::Select),
     (Button::Start, RetroButton::Start),
+];
+
+const DIRECTIONS: [(Button, RetroButton); 4] = [
     (Button::DPadUp, RetroButton::Up),
     (Button::DPadDown, RetroButton::Down),
     (Button::DPadLeft, RetroButton::Left),
     (Button::DPadRight, RetroButton::Right),
 ];
+
+/// XInput's controllers have the ids below this.
+const XINPUT_SLOTS: usize = 4;
+
+pub struct Pads {
+    #[cfg(windows)]
+    xinput: xinput::Slots,
+    gilrs: Option<(Gilrs, Jitter)>,
+    /// The controllers at the last reading.
+    pads: Vec<Pad>,
+}
 
 impl Pads {
     pub fn new() -> Pads {
@@ -62,29 +61,24 @@ impl Pads {
                     None
                 }
             },
-            sticks: layout([]),
+            pads: Vec::new(),
         }
     }
 
     /// Reads them all. `now` in seconds.
-    pub fn read(&mut self, now: f64) -> Held {
-        let mut held = self.read_gilrs();
+    pub fn read(&mut self, now: f64) -> &[Pad] {
+        self.pads.clear();
+        self.read_gilrs();
         #[cfg(windows)]
-        {
-            let xinput = self.xinput.read(now);
-            held.mask |= xinput.mask;
-            held.lost |= xinput.lost;
-        }
+        self.xinput.read(now, &mut self.pads);
         #[cfg(not(windows))]
         let _ = now;
-        held.mask = clean_opposites(held.mask);
-        held
+        &self.pads
     }
 
-    fn read_gilrs(&mut self) -> Held {
-        let mut held = Held::default();
+    fn read_gilrs(&mut self) {
         let Some((gilrs, jitter)) = &mut self.gilrs else {
-            return held;
+            return;
         };
         while let Some(event) = gilrs.next_event() {
             let Some(event) = (Some(event).filter_ev(&axis_dpad_to_button, gilrs))
@@ -96,45 +90,87 @@ impl Pads {
             gilrs.update(&event);
             let pad = gilrs.gamepad(event.id);
             match event.event {
-                EventType::Connected => crate::log(&format!(
-                    "controller: {:?} ({:04x?}:{:04x?}){}",
-                    pad.name(),
-                    pad.vendor_id().unwrap_or(0),
-                    pad.product_id().unwrap_or(0),
-                    if through_xinput(&pad) { ", XInput" } else { "" },
-                )),
-                EventType::Disconnected => held.lost |= !through_xinput(&pad),
+                EventType::Connected => {
+                    let xinput = if through_xinput(&pad) {
+                        " (XInput)"
+                    } else {
+                        ""
+                    };
+                    crate::log(&format!("controller: {}{xinput}", model(&pad)));
+                }
+                EventType::Disconnected if !through_xinput(&pad) => {
+                    crate::log(&format!("controller gone: {}", model(&pad)));
+                }
                 _ => {}
             }
         }
-        for (_, pad) in gilrs.gamepads() {
-            if through_xinput(&pad) {
-                continue;
-            }
-            for (button, retro) in BUTTONS {
-                if pad.is_pressed(button) {
-                    held.mask |= retro.bit();
-                }
-            }
-            let (x, y) = (pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
-            held.mask |= self.sticks.stick_map().dpad(x, y);
-        }
-        held
+        self.pads.extend(
+            (gilrs.gamepads())
+                .filter(|(_, pad)| !through_xinput(pad))
+                .map(|(id, pad)| Pad {
+                    id: XINPUT_SLOTS + usize::from(id),
+                    model: model(&pad),
+                    state: state(&pad),
+                    usual: usual(&pad),
+                }),
+        );
     }
+}
+
+/// The name and the USB ids, which tell models apart that share a name.
+fn model(pad: &Gamepad) -> String {
+    let (vendor, product) = (pad.vendor_id(), pad.product_id());
+    format!(
+        "{} {:04x}:{:04x}",
+        pad.name(),
+        vendor.unwrap_or(0),
+        product.unwrap_or(0)
+    )
+}
+
+fn state(pad: &Gamepad) -> PadState {
+    let direction = |code| {
+        let name = pad.axis_or_btn_name(code);
+        DIRECTIONS
+            .into_iter()
+            .any(|(button, _)| name == Some(AxisOrBtn::Btn(button)))
+    };
+    let stick = |x, y| (pad.value(x), pad.value(y));
+    PadState {
+        held: (pad.state().buttons())
+            .filter(|(code, button)| button.is_pressed() && !direction(*code))
+            .map(|(code, _)| Input::Button(code.into_u32()))
+            .collect(),
+        directions: (DIRECTIONS.into_iter())
+            .filter(|(button, _)| pad.is_pressed(*button))
+            .fold(0, |mask, (_, retro)| mask | retro.bit()),
+        left: stick(Axis::LeftStickX, Axis::LeftStickY),
+        right: stick(Axis::RightStickX, Axis::RightStickY),
+    }
+}
+
+/// Nothing for a controller that isn't in gilrs's list: the names it has for that one's buttons
+/// are a guess from their numbers, and the wrong ones may leave no way to pause.
+fn usual(pad: &Gamepad) -> Layout {
+    if pad.mapping_source() != MappingSource::SdlMappings {
+        return layout([]);
+    }
+    layout(BUTTONS.into_iter().filter_map(|(button, retro)| {
+        Some((retro, Input::Button(pad.button_code(button)?.into_u32())))
+    }))
 }
 
 /// Whether XInput has this controller too, where it's read sooner. gilrs gives such a one no
 /// id of its own on Windows.
-fn through_xinput(pad: &gilrs::Gamepad) -> bool {
+fn through_xinput(pad: &Gamepad) -> bool {
     cfg!(windows) && pad.uuid() == [0; 16]
 }
 
 #[cfg(windows)]
 mod xinput {
-    use gth_tv::pad::{Layout, xinput};
+    use gth_tv::buttons::Pad;
+    use gth_tv::pad::{PadState, xinput};
     use windows::Win32::UI::Input::XboxController::{XINPUT_STATE, XInputGetState};
-
-    use super::Held;
 
     /// How long an empty slot is left alone: asking for one takes far longer than reading a
     /// controller.
@@ -145,60 +181,57 @@ mod xinput {
         connected: [bool; 4],
         /// The empty slot to ask next, and when.
         next: (u32, f64),
-        layout: Layout,
     }
 
     impl Slots {
         pub fn new() -> Slots {
-            let mut slots = Slots {
-                connected: [false; 4],
+            let connected = [0, 1, 2, 3].map(|slot| state(slot).is_some());
+            crate::log(&format!("XInput's slots: {connected:?}"));
+            Slots {
+                connected,
                 next: (0, 0.0),
-                layout: xinput::default_layout(),
-            };
-            for slot in 0..4 {
-                slots.connected[slot as usize] = slots.mask(slot).is_some();
             }
-            crate::log(&format!("XInput's slots: {:?}", slots.connected));
-            slots
         }
 
-        fn mask(&self, slot: u32) -> Option<u16> {
-            let mut state = XINPUT_STATE::default();
-            // SAFETY: `state` is valid for the write.
-            let error = unsafe { XInputGetState(slot, &mut state) };
-            let pad = state.Gamepad;
-            (error == 0).then(|| {
-                xinput::state(
-                    pad.wButtons.0,
-                    (pad.bLeftTrigger, pad.bRightTrigger),
-                    (pad.sThumbLX, pad.sThumbLY),
-                    (pad.sThumbRX, pad.sThumbRY),
-                )
-                .mask(&self.layout)
-            })
-        }
-
-        pub fn read(&mut self, now: f64) -> Held {
-            let mut held = Held::default();
-            for slot in 0..4 {
-                let was = self.connected[slot as usize];
+        /// Adds the connected ones to `pads`.
+        pub fn read(&mut self, now: f64, pads: &mut Vec<Pad>) {
+            for (slot, connected) in (0..).zip(&mut self.connected) {
                 // One empty slot at a time, so that none of them holds up a frame by much.
                 let look = self.next.0 == slot && now >= self.next.1;
-                if !was && !look {
+                if !*connected && !look {
                     continue;
                 }
-                let mask = self.mask(slot);
-                self.connected[slot as usize] = mask.is_some();
-                held.mask |= mask.unwrap_or(0);
-                held.lost |= was && mask.is_none();
-                if was != mask.is_some() {
-                    crate::log(&format!("XInput's slots: {:?}", self.connected));
+                let state = state(slot);
+                if *connected != state.is_some() {
+                    *connected = state.is_some();
+                    let now = if *connected { "here" } else { "gone" };
+                    crate::log(&format!("XInput's controller {slot} is {now}"));
                 }
+                pads.extend(state.map(|state| Pad {
+                    id: slot as usize,
+                    model: "XInput".into(),
+                    state,
+                    usual: xinput::default_layout(),
+                }));
             }
             if now >= self.next.1 {
                 self.next = ((self.next.0 + 1) % 4, now + LOOK_AGAIN);
             }
-            held
         }
+    }
+
+    fn state(slot: u32) -> Option<PadState> {
+        let mut state = XINPUT_STATE::default();
+        // SAFETY: `state` is valid for the write.
+        let error = unsafe { XInputGetState(slot, &mut state) };
+        let pad = state.Gamepad;
+        (error == 0).then(|| {
+            xinput::state(
+                pad.wButtons.0,
+                (pad.bLeftTrigger, pad.bRightTrigger),
+                (pad.sThumbLX, pad.sThumbLY),
+                (pad.sThumbRX, pad.sThumbRY),
+            )
+        })
     }
 }

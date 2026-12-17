@@ -6,14 +6,13 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gth_play::sound::Sound;
-use gth_tv::app::App;
-use gth_tv::controls::{MenuControls, Press};
+use gth_tv::app::{App, Tick};
 use gth_tv::drive::Drive;
 use gth_tv::lag::{Cushion, Lag};
 use gth_tv::pacer::{Pacer, RefreshClock};
 use gth_tv::view::{Item, Menu, View};
 
-use crate::pads::{Held, Pads};
+use crate::pads::Pads;
 use crate::screen::Screen;
 use crate::system;
 
@@ -24,7 +23,8 @@ pub enum Message {
     Resized((u32, u32), f64),
     /// The buttons held on the keyboard.
     Keys(u16),
-    Unfocused,
+    /// Whether the window has the focus.
+    Focused(bool),
     Close,
 }
 
@@ -45,6 +45,8 @@ struct Player {
     lag: Lag,
     period: f64,
     closing: bool,
+    focus: bool,
+    /// The focus was lost since the last step, even if it's back.
     unfocused: bool,
 }
 
@@ -68,6 +70,7 @@ pub fn run(
         lag: Lag::default(),
         period,
         closing: false,
+        focus: true,
         unfocused: false,
     };
     match app {
@@ -89,8 +92,9 @@ impl Player {
         while !app.quitting() && !self.closing {
             self.messages();
             if std::mem::take(&mut self.unfocused) {
-                app.pause();
+                app.set_focus(false);
             }
+            app.set_focus(self.focus);
             let Some(fps) = app.frame_rate() else {
                 if !resting {
                     resting = true;
@@ -101,8 +105,7 @@ impl Player {
                 wait_until(next_menu);
                 let now = system::now();
                 next_menu = now + MENU_FRAME;
-                let held = self.read(now);
-                app.tick(Duration::from_secs_f64(now), unix_now(), held.mask);
+                self.tick(&mut app, now);
                 self.screen.show(&app, false);
                 continue;
             };
@@ -119,12 +122,7 @@ impl Player {
             let started = system::now();
             let refresh = self.clock.refresh();
             let target = pacer.started(refresh, started);
-            let pads = self.read(started);
-            if pads.lost {
-                crate::log("a controller went away");
-                app.pause();
-            }
-            let tick = app.tick(Duration::from_secs_f64(started), unix_now(), pads.mask);
+            let tick = self.tick(&mut app, started);
             let mut held = 0.0;
             if let (Some(refresh), Some(target)) = (refresh, target) {
                 let until = Pacer::hold_until(refresh, target);
@@ -150,18 +148,24 @@ impl Player {
             hint: "Any button: quit".into(),
             ..Menu::default()
         };
-        // Ignores what is held as it opens.
-        let mut controls: Option<MenuControls> = None;
+        // No layouts without the player's files: any button does, once those held as this opens
+        // are let go.
+        let mut released = false;
         while !self.closing {
             self.messages();
             self.screen.show_menu(View::Menu(menu.clone()));
             let now = system::now();
-            let held = self.read(now).mask;
-            let controls = controls.get_or_insert_with(|| MenuControls::new(held));
-            let presses = controls.read(held, Duration::from_secs_f64(now));
-            if presses.contains(&Press::Confirm) || presses.contains(&Press::Back) {
+            let held = match &mut self.drive {
+                Some(drive) => drive.next_step().is_none_or(|mask| mask != 0),
+                None => {
+                    let pads = self.pads.read(now);
+                    self.keys != 0 || pads.iter().any(|pad| !pad.state.held.is_empty())
+                }
+            };
+            if held && released && self.focus {
                 return;
             }
+            released = self.focus && (released || !held);
             wait_until(now + MENU_FRAME);
         }
     }
@@ -177,7 +181,12 @@ impl Player {
                     }
                 }
                 Ok(Message::Keys(keys)) => self.keys = keys,
-                Ok(Message::Unfocused) => self.unfocused = true,
+                // Buttons from a file are meant for the player wherever the focus is.
+                Ok(Message::Focused(focus)) if self.drive.is_none() => {
+                    self.focus = focus;
+                    self.unfocused |= !focus;
+                }
+                Ok(Message::Focused(_)) => {}
                 Ok(Message::Close) | Err(TryRecvError::Disconnected) => {
                     self.closing = true;
                     return;
@@ -187,20 +196,15 @@ impl Player {
         }
     }
 
-    fn read(&mut self, now: f64) -> Held {
+    /// Reads the controllers and steps the app.
+    fn tick(&mut self, app: &mut App, now: f64) -> Tick {
+        let time = Duration::from_secs_f64(now);
         let Some(drive) = &mut self.drive else {
-            let held = self.pads.read(now);
-            return Held {
-                mask: held.mask | self.keys,
-                ..held
-            };
+            return app.tick(time, unix_now(), self.pads.read(now), self.keys);
         };
-        let mask = drive.next_step();
-        self.closing |= mask.is_none();
-        Held {
-            mask: mask.unwrap_or(0),
-            lost: false,
-        }
+        let held = drive.next_step();
+        self.closing |= held.is_none();
+        app.tick(time, unix_now(), &[], held.unwrap_or(0))
     }
 
     /// Takes in what the screen showed since the last frame.
