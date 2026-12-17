@@ -104,7 +104,9 @@ table and RAM variable key (the other forms of `reset` and `content`, a savestat
 A game can land in stages: until its RAM variables are found, a stub with only `[content]`
 final (one button, a one-frame reset script, no `[ram]`, `terminate = "0"`) parses and lets
 the audit check the content (`games/zanac` did until its config was finished). Say in the
-file's header comment what is still a stub.
+file's header comment what is still a stub. A **play-only entry** is such a stub for a game
+nobody plans to train on yet: it lets the app play and record the game, and the receiver take
+the recordings.
 
 ### Example: Gunhed
 

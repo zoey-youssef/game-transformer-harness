@@ -22,7 +22,7 @@ history brings in commits whose tree isn't the libretro port (FBNeo's `301a167` 
 | `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `9607ddf1d3802e26d036a5591607016d33cadf19` | 2026-12-15 | state: save the 68000's bus refresh counter, and keep the CD unit bit on a load |
 | `ale` | Atari 2600 games ALE supports | zoey-youssef/Arcade-Learning-Environment (`ale-core`) | `ef6d7ffe2159cd2e3a7d28891961ec17a12730d4` | 2026-11-27 | Build and test the libretro core in CI on Linux, macOS and Windows |
 | `fbneo` | Battle Garegga, Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `59f86201af09f3dba8e189e11bbfb80e59af2201` | 2026-11-28 | psikyo: record which sprite or layer drew each pixel in an owner plane |
-| `snes9x` | Super Nintendo games (none in `games/` yet) | zoey-youssef/snes9x (`gth`) | `f0e2f0dff67e31df71b06492959bf2d935796b01` | 2026-12-15 | tile: mirror Mode 7's whole line, not each run of columns |
+| `snes9x` | Super Nintendo games (Donkey Kong Country, F-Zero) | zoey-youssef/snes9x (`gth`) | `f0e2f0dff67e31df71b06492959bf2d935796b01` | 2026-12-15 | tile: mirror Mode 7's whole line, not each run of columns |
 
 FBNeo's pin is the head of branch `gth` of our fork: libretro/FBNeo's
 `a836e52198aa5ce1f54be7b050e44872a1223797` (2026-11-10, "(libretro) update files", picked by

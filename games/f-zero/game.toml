@@ -1,0 +1,22 @@
+# F-Zero (Super Nintendo, USA, 1991), Nintendo. A play-only entry (docs/games.md): only
+# [content], the core and the orientation are final. The [reset] script and `terminate` are
+# stubs, and there are no RAM variables, no reward and no episode end.
+
+core = "snes9x"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "F-Zero (USA).sfc"
+size = 524288
+sha1 = "d3efd32b68f1fe37a82db9d9929b7ca7cc1a3af4"
+crc32 = "aa0e31de"
+
+[buttons]
+b = "shot"                # accelerate (the slots have fixed names)
+
+[reset]
+script = [{ press = [], frames = 1 }]   # stub
+
+[episode]
+terminate = "0"           # stub: never ends

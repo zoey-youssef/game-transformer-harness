@@ -1,0 +1,22 @@
+# Advanced Busterhawk Gley Lancer (Mega Drive, Japan, 1992), Masaya. A play-only entry
+# (docs/games.md): only [content], the core and the orientation are final. The [reset] script
+# and `terminate` are stubs, and there are no RAM variables, no reward and no episode end.
+
+core = "genesis_plus_gx"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Advanced Busterhawk Gley Lancer (Japan).md"
+size = 1048576
+sha1 = "529d88f96eb7082bfbc00be3f42a1b2e365c34b7"
+crc32 = "42cf9b5b"
+
+[buttons]
+b = "shot"
+
+[reset]
+script = [{ press = [], frames = 1 }]   # stub
+
+[episode]
+terminate = "0"           # stub: never ends

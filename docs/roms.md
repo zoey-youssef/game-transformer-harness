@@ -14,7 +14,7 @@ The harness runs games from ROM and BIOS files that the user supplies from their
   test against `gth-testcore` instead.
 
 `.gitignore` enforces this for the usual extensions (`.zip`, `.7z`, `.chd`, `.cue`, `.bin`,
-`.iso`, `.pce`, `.nes`, `.gen`, `.smd`, `.inp`), for savestates (`.state`: made from a user's
+`.iso`, `.pce`, `.nes`, `.sfc`, `.smc`, `.gen`, `.smd`, `.inp`), for savestates (`.state`: made from a user's
 ROM, such as the ones a RAM search script loads) and for the root directories below. Genesis
 ROMs ending in `.md` can't be ignored by extension, so keep them inside `data/`.
 
@@ -120,6 +120,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Lightening Force | `lightening-force` | the user's dump (`~/roms/manifest.md`); only `[content]` is final until G3 |
 | Robo Aleste (Sega CD, USA) | `robo-aleste` | the tracks: Redump disc 59313, matched by the user's dump; the BIOS (`bios_CD_U.bin`): the user's dump; the rest of the config: `games/robo-aleste/README.md`. Held out of training (Compile) |
 | Winds of Thunder (PC Engine CD, Japan) | `winds-of-thunder` | the tracks: Redump; the System Card (`syscard3.pce`): libretro-database's `System.dat`; the rest of the config: `games/winds-of-thunder/README.md` |
+| Donkey Kong Country (SNES, USA, Rev 2), F-Zero (SNES, USA), MUSHA (Genesis, USA), Gley Lancer (Mega Drive, Japan) | `donkey-kong-country`, `f-zero`, `musha`, `gley-lancer` | No-Intro, from libretro-database's `metadat/no-intro/` at `ede7f0e`; play-only: `[content]`, the core and `orientation` are final, the rest is a stub. MUSHA is held out of training (Compile) |
 | Alien, Assault, Demon Attack, Gravitar, Ms. Pac-Man, Phoenix, Pong, Robot Tank, Seaquest, Space Invaders, Stargunner, Yars' Revenge | `atari-<rom>` (`atari-ms-pacman`, docs/games.md, "Atari (ALE core)") | the ROMs ale-py 0.12.1 bundles ("Atari ROMs" below); MD5s from ALE's game table |
 | Battle Garegga, Ketsui, DoDonPachi III and DoDonPachi Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | `bgaregga`, `ket`, `ddp3`, `ddpdojblk` (in `ddp3.zip`, `in_parent`), `gunbird`, `s1945` | names, sizes and CRC-32s from the pinned FBNeo's driver tables (`a836e52`, below); SHA-1s from MAME 0.289 (below); `[content]` and `orientation` (270) are final for all six; the rest is final for `gunbird` and `s1945` (`[buttons]`, `[ram]`, `[reset]` and `[episode]`) and a stub for the others until G4-G6 |
 

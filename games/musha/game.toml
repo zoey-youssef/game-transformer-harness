@@ -1,0 +1,23 @@
+# MUSHA (Genesis, USA, 1990), Compile. A play-only entry (docs/games.md): only
+# [content], the core and the orientation are final. The [reset] script and `terminate` are
+# stubs, and there are no RAM variables, no reward and no episode end.
+# HELD OUT: an Aleste-series game (Compile), never in any training set.
+
+core = "genesis_plus_gx"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "MUSHA - Metallic Uniframe Super Hybrid Armor (USA).md"
+size = 524288
+sha1 = "821eea5d357f26710a4e2430a2f349a80df5f2f6"
+crc32 = "58a7f7b4"
+
+[buttons]
+b = "shot"
+
+[reset]
+script = [{ press = [], frames = 1 }]   # stub
+
+[episode]
+terminate = "0"           # stub: never ends

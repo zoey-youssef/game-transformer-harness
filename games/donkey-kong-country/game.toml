@@ -1,0 +1,22 @@
+# Donkey Kong Country (Super Nintendo, USA, Rev 2), Rare. A play-only entry (docs/games.md): only
+# [content], the core and the orientation are final. The [reset] script and `terminate` are
+# stubs, and there are no RAM variables, no reward and no episode end.
+
+core = "snes9x"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Donkey Kong Country (USA) (Rev 2).sfc"
+size = 4194304
+sha1 = "cd606e77ab2034438e06891cd2d067dad69b4d1a"
+crc32 = "762af827"
+
+[buttons]
+b = "shot"                # jump (the slots have fixed names)
+
+[reset]
+script = [{ press = [], frames = 1 }]   # stub
+
+[episode]
+terminate = "0"           # stub: never ends

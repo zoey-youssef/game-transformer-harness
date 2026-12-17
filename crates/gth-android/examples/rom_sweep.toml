@@ -120,6 +120,27 @@ shown = [224, 448]
 aspect = 0.75
 auto_rewind = false
 
+[donkey-kong-country]
+seed = 1
+deaths = []
+shown = [512, 224]
+aspect = 1.3333
+auto_rewind = false
+
+[f-zero]
+seed = 1
+deaths = []
+shown = [256, 224]
+aspect = 1.3333
+auto_rewind = false
+
+[gley-lancer]
+seed = 1
+deaths = []
+shown = [320, 224]
+aspect = 1.5238
+auto_rewind = false
+
 [gradius-nes]
 seed = 1
 deaths = []
@@ -153,6 +174,13 @@ aspect = 0.75
 auto_rewind = false
 
 [lightening-force]
+seed = 1
+deaths = []
+shown = [320, 224]
+aspect = 1.5238
+auto_rewind = false
+
+[musha]
 seed = 1
 deaths = []
 shown = [320, 224]

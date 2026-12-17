@@ -32,6 +32,8 @@ __pycache__/
 *.iso
 *.pce
 *.nes
+*.sfc
+*.smc
 *.gen
 *.smd
 *.inp
