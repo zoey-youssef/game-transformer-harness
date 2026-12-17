@@ -28,6 +28,43 @@ one shared lock could move versions or features of the other crates. So:
 - CI is `.github/workflows/tv.yml` (Windows and macOS), on pushes that change the player, a
   crate it uses, the games or the toolchain.
 
+## The program
+
+`src/bin/gth-tv` has two threads. The window's only passes on what happens to the window, so
+nothing Windows does with it holds up a frame. The other plays: for each game frame it waits
+until the pacer's time, reads the controllers, ticks the app, draws, presents and queues the
+sound.
+
+- **Presenting** (`screen.rs`): the newest picture at each refresh, never waiting and without
+  tearing (DirectX 12, mailbox, two frames waiting at most). With the usual queue, a game a
+  little faster than the screen would fill it and lag a whole refresh more.
+- **Timing** (`system.rs`): the swap chain's statistics say which present the screen showed at
+  which refresh and when. They feed `RefreshClock` and the measured lag, "Button to screen" on
+  the Settings page and in the log: from reading the controller to the refresh that shows the
+  frame. It leaves out the controller's own delay, the TV's and the game's. The Mac has no such
+  numbers, so the game's clock paces it there.
+- **Controllers** (`pads.rs`): XInput is read at the moment of the frame. gilrs, whose reading on
+  Windows is up to 8 ms old, is for the controllers XInput doesn't have, and for the Mac. All
+  controllers play together. One that goes away pauses the game.
+- **The screen stays on** while the program runs: to Windows, a controller's buttons aren't use.
+- **Keyboard**, for when a controller won't do: arrows, Z shot, X bomb, Q and W turn, Enter
+  Start, Backspace Select.
+
+```
+gth-tv [--setup PATH] [--window WIDTHxHEIGHT] [--drive PATH]
+```
+
+Without `--setup` it reads `gth-tv.toml` beside the program. `gth-tv.log`, beside the setup file,
+has what went wrong, the controllers, and the timing after each stretch of play. `gth-tv.lock`
+keeps a second player from starting. What's wrong with the setup is shown on the screen too.
+
+### Sound
+
+`gth-play`'s audio device and rate control (docs/human-play.md, "Audio"), with less queued: 30 ms
+at first, 10 ms more after each gap, 100 at most (`lag::Cushion`). A device that goes away, as a
+TV's does when it's switched off, is opened again within 2 seconds, on another thread, so that no
+frame waits for it.
+
 ## Controllers
 
 - **Raw inputs.** A controller's buttons are kept by the system's own numbers (`pad::Input`:
@@ -177,3 +214,7 @@ in CI.
 `tests/app.rs` plays the whole app on the test core: the first start, a run to its game over and
 its recording replayed, the pause menu, runs left or stopped midway, a game without its ROM,
 recordings that can't be written, and the settings.
+
+`tests/program.rs` runs the real program in a window, with its buttons from a file (`--drive`,
+`drive.rs`), and replays the recording it made. It opens a window, so it runs only with
+`GTH_TV_RUN_PROGRAM` set, as on Windows in CI.

@@ -5,8 +5,10 @@
 
 pub mod app;
 pub mod controls;
+pub mod drive;
 pub mod games;
 pub mod gpu;
+pub mod lag;
 pub mod pacer;
 pub mod pad;
 pub mod paint;

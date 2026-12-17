@@ -20,7 +20,7 @@ undocumented_unsafe_blocks = "warn"
 
 [dependencies]
 gth-config = { path = "../gth-config" }
-gth-play = { path = "../gth-play", default-features = false }
+gth-play = { path = "../gth-play", default-features = false, features = ["sound"] }
 gth-record = { path = "../gth-record" }
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.3"
@@ -28,6 +28,21 @@ toml = "1.2.3"
 ab_glyph = "0.2.28"
 # Only the two backends the player runs on, and only WGSL.
 wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "metal", "parking_lot", "std", "wgsl"] }
+
+# The program's alone (src/bin/gth-tv); the library names neither.
+gilrs = "0.11.2"
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+
+# What the program asks Windows for itself: controllers, the screen's timing, the thread's
+# priority. The version wgpu, cpal and gilrs use.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+  "Win32_Graphics_Dxgi",
+  "Win32_System_Performance",
+  "Win32_System_Power",
+  "Win32_System_Threading",
+  "Win32_UI_Input_XboxController",
+] }
 
 [dev-dependencies]
 gth-test-support = { path = "../gth-test-support" }

@@ -1,0 +1,340 @@
+//! The thread that plays: it reads the controllers, steps the [`App`] and presents, each game
+//! frame when the [`Pacer`] says. The window's thread only passes on what happens to the
+//! window, so nothing Windows does with it holds up a frame.
+
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use gth_play::sound::Sound;
+use gth_tv::app::App;
+use gth_tv::controls::{MenuControls, Press};
+use gth_tv::drive::Drive;
+use gth_tv::lag::{Cushion, Lag};
+use gth_tv::pacer::{Pacer, RefreshClock};
+use gth_tv::view::{Item, Menu, View};
+
+use crate::pads::{Held, Pads};
+use crate::screen::Screen;
+use crate::system;
+
+/// What the window's thread passes on.
+#[derive(Debug, Clone, Copy)]
+pub enum Message {
+    /// The window's size, and the screen's refresh period in seconds.
+    Resized((u32, u32), f64),
+    /// The buttons held on the keyboard.
+    Keys(u16),
+    Unfocused,
+    Close,
+}
+
+/// A menu's frame: menus have no need of the pacer.
+const MENU_FRAME: f64 = 1.0 / 60.0;
+
+/// How long to wait before trying the sound device again.
+const SOUND_AGAIN: f64 = 2.0;
+
+struct Player {
+    screen: Screen,
+    messages: Receiver<Message>,
+    pads: Pads,
+    keys: u16,
+    /// Buttons from a file instead.
+    drive: Option<Drive>,
+    clock: RefreshClock,
+    lag: Lag,
+    period: f64,
+    closing: bool,
+    unfocused: bool,
+}
+
+/// Plays until the player quits or the window closes. `app` is the reason instead when the
+/// player's files are wrong: there's no one at a keyboard to read it elsewhere.
+pub fn run(
+    screen: Screen,
+    period: f64,
+    messages: Receiver<Message>,
+    app: Result<App, String>,
+    drive: Option<Drive>,
+) -> Result<(), String> {
+    system::prepare_thread();
+    let mut player = Player {
+        screen,
+        messages,
+        pads: Pads::new(),
+        keys: 0,
+        drive,
+        clock: RefreshClock::new(period),
+        lag: Lag::default(),
+        period,
+        closing: false,
+        unfocused: false,
+    };
+    match app {
+        Ok(app) => player.play(app),
+        Err(error) => {
+            player.explain(&error);
+            Err(error)
+        }
+    }
+}
+
+impl Player {
+    fn play(&mut self, mut app: App) -> Result<(), String> {
+        let mut sound = Speaker::default();
+        // The pacer and its frame rate.
+        let mut pacer: Option<(Pacer, f64)> = None;
+        let mut resting = true;
+        let mut next_menu = system::now();
+        while !app.quitting() && !self.closing {
+            self.messages();
+            if std::mem::take(&mut self.unfocused) {
+                app.pause();
+            }
+            let Some(fps) = app.frame_rate() else {
+                if !resting {
+                    resting = true;
+                    sound.rest();
+                    app.set_report(self.report(&sound));
+                    crate::log(&self.report(&sound).join("; "));
+                }
+                wait_until(next_menu);
+                let now = system::now();
+                next_menu = now + MENU_FRAME;
+                let held = self.read(now);
+                app.tick(Duration::from_secs_f64(now), unix_now(), held.mask);
+                self.screen.show(&app, false);
+                continue;
+            };
+            if pacer.as_ref().is_none_or(|(_, rate)| *rate != fps) {
+                pacer = Some((Pacer::new(1.0 / fps, system::now()), fps));
+            }
+            let (pacer, _) = pacer.as_mut().expect("just set");
+            if std::mem::take(&mut resting) {
+                pacer.resume(system::now());
+            }
+
+            self.look_at_screen(pacer);
+            wait_until(pacer.next_start(self.clock.refresh()));
+            let started = system::now();
+            let refresh = self.clock.refresh();
+            let target = pacer.started(refresh, started);
+            let pads = self.read(started);
+            if pads.lost {
+                crate::log("a controller went away");
+                app.pause();
+            }
+            let tick = app.tick(Duration::from_secs_f64(started), unix_now(), pads.mask);
+            let mut held = 0.0;
+            if let (Some(refresh), Some(target)) = (refresh, target) {
+                let until = Pacer::hold_until(refresh, target);
+                held = (until - system::now()).max(0.0);
+                wait_until(until);
+            }
+            if let Some(present) = self.screen.show(&app, tick.ran) {
+                let work = system::now() - started - held;
+                pacer.presented(present, started, target, work);
+            }
+            sound.play(&mut app, tick.ran, started);
+        }
+        crate::log(&self.report(&sound).join("; "));
+        app.close()
+    }
+
+    /// Shows `error` until a button is pressed.
+    fn explain(&mut self, error: &str) {
+        let menu = Menu {
+            title: "gth-tv can't start".into(),
+            lines: vec![error.to_owned()],
+            items: vec![Item::new("Quit")],
+            hint: "Any button: quit".into(),
+            ..Menu::default()
+        };
+        // Ignores what is held as it opens.
+        let mut controls: Option<MenuControls> = None;
+        while !self.closing {
+            self.messages();
+            self.screen.show_menu(View::Menu(menu.clone()));
+            let now = system::now();
+            let held = self.read(now).mask;
+            let controls = controls.get_or_insert_with(|| MenuControls::new(held));
+            let presses = controls.read(held, Duration::from_secs_f64(now));
+            if presses.contains(&Press::Confirm) || presses.contains(&Press::Back) {
+                return;
+            }
+            wait_until(now + MENU_FRAME);
+        }
+    }
+
+    fn messages(&mut self) {
+        loop {
+            match self.messages.try_recv() {
+                Ok(Message::Resized(size, period)) => {
+                    self.screen.resize(size);
+                    if period != self.period {
+                        self.period = period;
+                        self.clock = RefreshClock::new(period);
+                    }
+                }
+                Ok(Message::Keys(keys)) => self.keys = keys,
+                Ok(Message::Unfocused) => self.unfocused = true,
+                Ok(Message::Close) | Err(TryRecvError::Disconnected) => {
+                    self.closing = true;
+                    return;
+                }
+                Err(TryRecvError::Empty) => return,
+            }
+        }
+    }
+
+    fn read(&mut self, now: f64) -> Held {
+        let Some(drive) = &mut self.drive else {
+            let held = self.pads.read(now);
+            return Held {
+                mask: held.mask | self.keys,
+                ..held
+            };
+        };
+        let mask = drive.next_step();
+        self.closing |= mask.is_none();
+        Held {
+            mask: mask.unwrap_or(0),
+            lost: false,
+        }
+    }
+
+    /// Takes in what the screen showed since the last frame.
+    fn look_at_screen(&mut self, pacer: &mut Pacer) {
+        let Some(shown) = system::shown(self.screen.surface()) else {
+            return;
+        };
+        let (count, time) = shown.refresh;
+        self.clock.sample(count, time);
+        let Some(refresh) = self.clock.refresh() else {
+            return;
+        };
+        let at = time - f64::from(shown.refreshes_ago) * refresh.period;
+        if let Some(shown) = pacer.shown(shown.present, at, refresh.period) {
+            self.lag.add(shown);
+        }
+    }
+
+    fn report(&self, sound: &Speaker) -> Vec<String> {
+        let (width, height) = self.screen.size();
+        vec![
+            format!(
+                "Screen: {width} × {height}, {:.2} Hz ({:?})",
+                1.0 / self.clock.refresh().map_or(self.period, |r| r.period),
+                self.screen.present_mode(),
+            ),
+            format!("Button to screen: {}", self.lag),
+            format!(
+                "Sound: {:.0} ms ahead, {} gaps",
+                sound.cushion.seconds() * 1e3,
+                sound.cushion.gaps()
+            ),
+        ]
+    }
+}
+
+/// The sound device, opened when there's something to play and again when it goes away (a TV
+/// that is switched off takes its own along). Opening and closing one may take longer than a
+/// frame, so threads of their own do it.
+#[derive(Default)]
+struct Speaker {
+    open: Option<(Sound, f64)>,
+    /// One being opened, and for which rate.
+    opening: Option<(Receiver<Result<Sound, String>>, f64)>,
+    cushion: Cushion,
+    /// The device is playing.
+    running: bool,
+    next_try: f64,
+    samples: Vec<i16>,
+}
+
+impl Speaker {
+    /// Takes the frame's samples from the game and plays them. A step without a frame (`ran`)
+    /// stops the device.
+    fn play(&mut self, app: &mut App, ran: bool, now: f64) {
+        if !ran {
+            self.rest();
+        }
+        let Some(rate) = app.sample_rate() else {
+            return;
+        };
+        if (self.open.as_ref()).is_some_and(|(sound, at)| sound.failed() || *at != rate) {
+            let old = self.open.take();
+            std::thread::spawn(move || drop(old));
+            self.running = false;
+        }
+        if let Some((opened, at)) = &self.opening {
+            match opened.try_recv() {
+                Ok(Ok(sound)) => {
+                    self.cushion.reopened();
+                    self.open = Some((sound, *at));
+                    self.opening = None;
+                }
+                Ok(Err(error)) => {
+                    crate::log(&format!("no sound: {error}"));
+                    self.opening = None;
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => self.opening = None,
+            }
+        } else if self.open.is_none() && now >= self.next_try {
+            self.next_try = now + SOUND_AGAIN;
+            let (send, opened) = channel();
+            let target = self.cushion.seconds();
+            std::thread::spawn(move || {
+                // Nobody waits for it once the player has quit.
+                let _ = send.send(Sound::open(rate, target));
+            });
+            self.opening = Some((opened, rate));
+        }
+        self.samples.clear();
+        app.take_audio(&mut self.samples);
+        let Some((sound, _)) = &mut self.open else {
+            return;
+        };
+        if !ran {
+            return;
+        }
+        if !std::mem::replace(&mut self.running, true) {
+            sound.prime();
+            sound.set_paused(false);
+        }
+        sound.push(&self.samples);
+        if let Some(target) = self.cushion.look(sound.underruns(), now) {
+            sound.set_target(target);
+        }
+    }
+
+    fn rest(&mut self) {
+        if std::mem::take(&mut self.running)
+            && let Some((sound, _)) = &mut self.open
+        {
+            sound.set_paused(true);
+        }
+    }
+}
+
+/// Sleeps until shortly before `time`, as the system wakes a thread up to a millisecond late,
+/// and spins the rest.
+fn wait_until(time: f64) {
+    const SPIN: f64 = 0.001;
+    loop {
+        let left = time - system::now();
+        if left <= 0.0 {
+            return;
+        }
+        if left > SPIN {
+            std::thread::sleep(Duration::from_secs_f64(left - SPIN));
+        } else {
+            std::hint::spin_loop();
+        }
+    }
+}
+
+fn unix_now() -> u64 {
+    (SystemTime::now().duration_since(UNIX_EPOCH)).map_or(0, |since| since.as_secs())
+}
