@@ -38,6 +38,9 @@ __pycache__/
 *.smd
 *.inp
 
+# The TV player's pairing holds the receiver's token (docs/upload.md).
+pairing.json
+
 # Savestates are made from a user's ROM (docs/roms.md), wherever they end up.
 *.state
 

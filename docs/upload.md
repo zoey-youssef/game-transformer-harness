@@ -60,8 +60,8 @@ than trusting its dates. The key, certificate and token are files with `0600` pe
 in a `0700` directory, made once and reused, so pairing again (a new phone, a reinstalled
 app) keeps an already paired phone working; delete the directory to revoke them. `--host`
 sets the fallback address (default: the LAN interface's, the one `serve` binds) and
-`--port` the port. Without `--adb` nothing is sent, and the certificate's fingerprint is
-printed. The pairing:
+`--port` the port. Without `--adb` or `--file` nothing is sent; the certificate's
+fingerprint is always printed. The pairing:
 
 ```json
 {
@@ -73,6 +73,12 @@ printed. The pairing:
   "name": "<the Mac's name, shown in the app's Settings>"
 }
 ```
+
+**The TV player** (docs/tv.md, "Upload") takes the same pairing as a file:
+`gth receive pair --file ~/pairing.json`. Only its owner can read the file, and it holds the
+token: keep it out of a checkout, copy it over ssh, never through the repo or a chat, and delete
+the Mac's copy. Deleting the receiver's directory
+revokes the phone and the TV player alike, since they share the token.
 
 The token is never printed or logged on either side. After pairing, the phone finds the Mac
 by mDNS (`_gthrec._tcp`, advertised with `dns-sd -R` on macOS, TXT `v=1`), falling back to

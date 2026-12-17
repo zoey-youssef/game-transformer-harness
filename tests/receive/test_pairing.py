@@ -65,6 +65,15 @@ def test_the_command_pairs_and_never_prints_the_token(
     out = capsys.readouterr()
     assert token not in out.out + out.err
     assert "certificate SHA-256" in out.out
+    # With --file it goes there, readable by its owner only, and still isn't printed.
+    file = tmp_path / "pairing.json"
+    assert main(["receive", "pair", "--host", "192.168.1.20", "--file", str(file)]) == 0
+    pairing = json.loads(file.read_text(encoding="utf-8"))
+    assert (pairing["token"], pairing["host"]) == (token, "192.168.1.20")
+    if os.name == "posix":
+        assert file.stat().st_mode & 0o777 == 0o600
+    out = capsys.readouterr()
+    assert token not in out.out + out.err
     # serve without credentials is a config error.
     monkeypatch.setenv("GTH_CONFIG", str(tmp_path / "other" / "config.toml"))
     code = main(["receive", "serve", "--inbox", str(tmp_path / "i"), "--data-dir", "d"])

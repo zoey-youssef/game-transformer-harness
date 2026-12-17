@@ -10,6 +10,7 @@ from gtharness import _native, cores
 from gtharness._args import add_rom_dir
 from gtharness.env import GAMES_DIR
 from gtharness.errors import ConfigError
+from gtharness.receive._durable import _write_durably
 from gtharness.receive.inbox import Receiver
 from gtharness.receive.pairing import pair
 from gtharness.receive.protocol import DEFAULT_PORT, PACKAGE
@@ -35,6 +36,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     pairing.add_argument(
         "--adb", action="store_true", help="write the pairing into the app over adb"
     )
+    pairing.add_argument(
+        "--file",
+        type=Path,
+        help="write the pairing to this file, for the TV player; it holds the token, so move it"
+        " there over a safe channel and delete it here",
+    )
     serving = actions.add_parser("serve", help="run the receiver")
     serving.add_argument("--inbox", type=Path, required=True, help="where recordings land")
     serving.add_argument(
@@ -59,7 +66,11 @@ def main(args: argparse.Namespace) -> int:
     try:
         if args.action == "pair":
             pairing = pair(config_dir(), args.port, args.adb, args.host)
-            where = f"written into {PACKAGE}" if args.adb else "not sent (no --adb)"
+            written = [f"written into {PACKAGE}"] if args.adb else []
+            if args.file is not None:
+                _write_durably(args.file, pairing.to_json().encode(), 0o600)
+                written.append(f"written to {args.file}")
+            where = " and ".join(written) or "not sent (no --adb or --file)"
             print(
                 f"gth receive: paired as {pairing.host}:{pairing.port}, certificate SHA-256"
                 f" {pairing.cert_sha256}; pairing.json {where}"
