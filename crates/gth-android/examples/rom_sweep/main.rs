@@ -149,6 +149,15 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
+/// The report in a child's output. Cores print there too (Snes9x does, and C's buffer may only
+/// come out when the child exits, after the report), so it's the line that parses as one.
+fn read_report(stdout: &[u8]) -> Result<Report, String> {
+    let text = String::from_utf8_lossy(stdout);
+    text.lines()
+        .find_map(|line| serde_json::from_str(line).ok())
+        .ok_or_else(|| format!("no report in the child's output: {}", text.trim()))
+}
+
 fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(args) => args,
@@ -160,7 +169,11 @@ fn main() -> ExitCode {
     if let Some((game, rom_dir, seed)) = &args.child {
         return match child(&args, game, rom_dir, *seed) {
             Ok(report) => {
-                println!("{}", serde_json::to_string(&report).expect("serializable"));
+                // On a line of its own: the core may have printed half a line ("read_report").
+                println!(
+                    "\n{}",
+                    serde_json::to_string(&report).expect("serializable")
+                );
                 ExitCode::SUCCESS
             }
             Err(error) => {
@@ -544,8 +557,7 @@ fn parent(args: &Args) -> Result<bool, String> {
                             out.status,
                             String::from_utf8_lossy(&out.stderr).trim()
                         )),
-                        Ok(out) => serde_json::from_slice::<Report>(&out.stdout)
-                            .map_err(|e| format!("bad report: {e}")),
+                        Ok(out) => read_report(&out.stdout),
                     };
                     results.lock().expect("unpoisoned").push((id, result));
                 }
