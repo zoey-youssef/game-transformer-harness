@@ -46,8 +46,24 @@ one shared lock could move versions or features of the other crates. So:
 - **In menus** (`controls::MenuControls`): the shot button (RetroPad B) or Start confirms, the
   bomb button (A) goes back, L and R turn the screen, held directions repeat.
 
+## Warm-up
+
+The first runs of a session are warm-up: imitation training leaves them out. The player shows
+where the next run stands (`runs::standing`), by the training set's rule, per game:
+
+- a session starts after a break of an hour or more, from one run's end to the next one's
+  start;
+- its first 3 runs are warm-up, and the time recorded after them counts;
+- a run without any input counts for nothing;
+- if the PC's clock was an hour or more ahead and has been put right, that starts a session too.
+
+It reads the game's `runs.tsv` (start, end, frames, played or idle, recording name), which gets
+a line per finished run. It's a log for the screen only: no recording is marked or deleted by
+it, and it outlives recordings that were moved away.
+
 ## Tests
 
 Unit tests beside the code: the raw inputs' text form and the XInput mapping (`pad.rs`); the
 combination at several timings and orders, presses held across a menu, and that no
-`game.toml` uses Select or Start (`controls.rs`).
+`game.toml` uses Select or Start (`controls.rs`); the warm-up rule and a log cut short
+(`runs.rs`).
