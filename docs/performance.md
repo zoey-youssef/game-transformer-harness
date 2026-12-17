@@ -389,9 +389,9 @@ What our fork's four speed commits (docs/cores.md, "Forks") and `hide_unseen_fra
 build ran in turn in fresh processes, with other jobs on the machine (load 4 to 7); the fastest
 of 3 passes, then the median over the rounds. The rows add up: each includes the ones above it.
 
-| Gunbird, 1500 steps, 7 rounds | µs per step | against today |
+| Gunbird, 1500 steps, 7 rounds | µs per step | against `59f8620` |
 |---|---|---|
-| the pinned build, `59f8620` | 1958 | |
+| the build pinned before, `59f8620` | 1958 | |
 | + wait loops skipped | 1324 | -32% |
 | + less work per instruction | 1246 | -36% |
 | + faster screen clear | 1122 | -43% |

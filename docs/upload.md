@@ -345,6 +345,17 @@ cores (docs/cores.md). Exit status: 0 on Ctrl-C, 2 on a usage or config error.
 - **An `unverifiable` recording** says why in its status. Fetch the core, add the ROM or
   BIOS, or update the app or the checkout so their `game.toml` files agree, then restart the
   receiver, which tries it again.
+- **`recorded with core ..., replayed with ...`**: the recording was made on another build of
+  the core than this checkout's `cores.lock` pins, usually because the pin moved (docs/cores.md,
+  "Bumping a pin"). If the app is the newer one, update the checkout. If the recording is the
+  older one, updating anything only helps later recordings: this one needs the build it was made
+  with. Stop the receiver, then run `gth receive serve` once with the same `--inbox` from a
+  second checkout, at the last commit whose `cores.lock` pins that build (`[core]` in the
+  recording's `meta.toml` names it; the last, so the `game.toml` files agree too), with a
+  `--data-dir` of its own that has that checkout's cores (`gth cores fetch`) and the BIOS files.
+  At its start it tries every `unverifiable` recording in the inbox again, and the phone can
+  upload what it still holds. Then start the usual receiver again: what was verified stays
+  verified.
 
 ## Client
 

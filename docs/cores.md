@@ -21,12 +21,12 @@ history brings in commits whose tree isn't the libretro port (FBNeo's `301a167` 
 | `fceumm` | Zanac | libretro/libretro-fceumm | `e0f3086a8104f8fbbe49a2615b10401504a9533f` | 2026-11-02 | libretro: send path checks through the frontend VFS (#660) |
 | `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `9607ddf1d3802e26d036a5591607016d33cadf19` | 2026-12-15 | state: save the 68000's bus refresh counter, and keep the CD unit bit on a load |
 | `ale` | Atari 2600 games ALE supports | zoey-youssef/Arcade-Learning-Environment (`ale-core`) | `ef6d7ffe2159cd2e3a7d28891961ec17a12730d4` | 2026-11-27 | Build and test the libretro core in CI on Linux, macOS and Windows |
-| `fbneo` | Battle Garegga, Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `59f86201af09f3dba8e189e11bbfb80e59af2201` | 2026-11-28 | psikyo: record which sprite or layer drew each pixel in an owner plane |
+| `fbneo` | Battle Garegga, Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `432bf59d2172bcc34c871f487d2edd0619061002` | 2026-12-16 | psikyo: keep the owner plane only on request |
 | `snes9x` | Super Nintendo games (Donkey Kong Country, F-Zero) | zoey-youssef/snes9x (`gth`) | `f0e2f0dff67e31df71b06492959bf2d935796b01` | 2026-12-15 | tile: mirror Mode 7's whole line, not each run of columns |
 
 FBNeo's pin is the head of branch `gth` of our fork: libretro/FBNeo's
 `a836e52198aa5ce1f54be7b050e44872a1223797` (2026-11-10, "(libretro) update files", picked by
-the rule above) and twenty-three commits. Twenty add state its savestates left out (Forks, below,
+the rule above) and twenty-seven commits. Twenty add state its savestates left out (Forks, below,
 and docs/performance.md, "FBNeo and savestates"): for Battle Garegga `burn_ym2151`
 (`ddb1e8c`), `toaplan` (`904777f`) and `msm6295` (`9fbf243`), for the Psikyo games `psikyo`
 (`b061823`), `burn_ym2610` (`ad94ca3`), `burn_ymf278b` (`e85680d`) and `fm.c` (`f824e12`,
@@ -38,8 +38,9 @@ Mega Drive driver): the sound chips' wrappers `burn_md2612` (`9064755`), `burn_y
 `b3545fa`), the Y8950's ADPCM unit (`fmopl`, `21ab620`) and two PGM protection devices, the
 4-in-1 bootleg's ROM bank (`pgm`, `c5866a1`) and Puzzli 2's simulation (`pgm`, `d09bde2`).
 Two expose the named state areas the sprite labels are read from (`8ece753`,
-`9ee23cb`), and the last writes the Psikyo owner plane the sprite masks are read from
-(`59f8620`: Forks, below).
+`9ee23cb`), one writes the Psikyo owner plane the sprite masks are read from (`59f8620`), and the
+last four make it cheaper to run without changing what it emulates (`d334072`, `6a4a721`,
+`3429822`, `432bf59`: Forks, below).
 
 Genesis Plus GX's and PCE Fast's pins are the heads of branch `gth` of our forks: upstream's
 `b9c2316441978d4015ba30e9a95d9b0e6f8ee981` (2026-11-09, "libretro: define ALIGN_LONG for
@@ -173,8 +174,8 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   (`gth-<upstream short hash>`, as the first branch keeps the plain name), with the changes upstream still lacks cherry-picked onto it,
   so the old branch and the commits pinned before stay as they are.
 - Cores that report `git rev-parse --short HEAD` report the fork commit's hash, and FBNeo
-  dates its version with that commit's author date: the build at `59f8620` reports
-  `v1.0.0.03 261128 GIT59f8620`.
+  dates its version with that commit's author date: the build at `432bf59` reports
+  `v1.0.0.03 261216 GIT432bf59`.
 - Some of FBNeo's source files have CRLF line endings (`src/burn/drv/psikyo/d_psikyo.cpp`
   among them). Edit them with an editor or tool that keeps them (`git apply`, `sed`, Python
   with `newline=''`): Python's text mode rewrites every line, and the commit's diff becomes
@@ -232,8 +233,11 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   With `time()` fixed, the first three are identical in every run on both builds.
 
   The savestate's size and layout are unchanged. Recordings made on `59f8620` don't replay on a
-  build of these commits, since the replayer checks `library_version`: they need the pin they
-  were made with.
+  build of these commits, since the replayer checks `library_version`: they need the build they
+  were made with, from a checkout of this repository whose `cores.lock` pins it (`gth cores
+  --lock <that cores.lock> fetch <another data directory>`). That goes for everything that replays
+  them, such as `gth export-shards` and the receiver of the phone's uploads (Bumping a pin).
+  Savestates of `59f8620` do load.
 - Genesis Plus GX's fork (`b2b490f`) and PCE Fast's (`2696b35`) expose a frame's video
   state through `retro_get_memory_data`: VRAM as `RETRO_MEMORY_VIDEO_RAM` and private ids
   `0x4754xxxx` for the rest (Genesis: VDP registers, CRAM, VSRAM and the Mega-CD's word RAM,
@@ -691,9 +695,16 @@ naming the cores that wait, while a tagged release fails, so none ever ships wit
 build before the merge makes that window as short as two dispatches; publishing still comes
 after the merge, as only main publishes.
 
-A bump invalidates every savestate and recording made with the old build: a core's savestate
-format and its emulation can change between commits, so reset states (`reset.state` in
-`game.toml`, checked by SHA-1) and recorded episodes no longer replay. Make new reset states,
+**Before the Mac's checkout moves to the new pin, upload what the phone holds and let it verify.**
+`gth receive` replays each upload on the core its own checkout pins, so a recording made on the
+old build ends `unverifiable` there, however often it is tried. An app that still has the old core
+keeps making such recordings until it is updated. Nothing is lost: docs/upload.md ("Running the receiver")
+says how to verify the ones left over.
+
+Unless a check of that bump says otherwise (Forks, above), a bump invalidates every savestate made
+with the old build, and it always invalidates every recording: a core's savestate format and its
+emulation can change between commits, so reset states (`reset.state` in `game.toml`, checked by
+SHA-1) and recorded episodes no longer replay. Make new reset states,
 update their SHA-1s in the games' configs and re-record what the bump affects, in the same
 change. An FBNeo bump can also change the arcade sets' member lists: compare the new
 driver tables with the `games/` content tables (docs/roms.md, "Content tables").
