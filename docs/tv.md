@@ -90,7 +90,9 @@ $url = 'https://github.com/zoey-youssef/game-transformer-harness/releases/downlo
 `crates/gth-tv/install.ps1` fetches the newest release and the pinned cores, checks every
 SHA-256, puts both in place together or not at all, asks for the player's name and the recordings'
 licence, and puts an icon on the desktop. Running it again updates; settings, recordings and ROMs
-stay. Its options are described in the script; `-ShareWith ACCOUNT` lets
+stay. "Update" in the player's Settings does that without a keyboard: the player quits, the script
+that came with it installs the newest release (`-Restart`) and starts it. If that fails, the old
+version starts and says why. The script's options are described in it; `-ShareWith ACCOUNT` lets
 another account of the PC read and write the data.
 
 - **`%LOCALAPPDATA%\gth-tv`** has what runs: `app\` (replaced by each update), `cores\`,

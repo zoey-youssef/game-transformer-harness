@@ -28,7 +28,10 @@ param(
     [string]$ShareWith = '',
     # A directory with one directory per long job running on this computer: the player warns.
     [string]$Jobs = '',
-    [switch]$NoShortcuts
+    [switch]$NoShortcuts,
+    # For the player's own "Update": waits until it has quit, and starts it again at the end,
+    # also if the update failed.
+    [switch]$Restart
 )
 
 Set-StrictMode -Version 2
@@ -99,10 +102,30 @@ if (-not $Root -or -not [IO.Path]::IsPathRooted($Root)) {
 if (-not [IO.Path]::IsPathRooted($Data)) {
     throw "-Data must be a full path, not '$Data'"
 }
-Assert-Quit
-
 $app = Join-Path $Root 'app'
 $cores = Join-Path $Root 'cores'
+$settings = Join-Path $Root 'gth-tv.toml'
+
+function Start-Player {
+    Start-Process -FilePath (Join-Path $app 'gth-tv.exe') -WorkingDirectory $Root `
+        -ArgumentList '--setup', "`"$settings`""
+}
+
+trap {
+    if (-not (Test-Path variable:settings)) { break }  # -Root itself is wrong
+    if ($Restart) {
+        # The player shows it: there's no keyboard to read it with here.
+        [IO.File]::WriteAllText((Join-Path $Root 'update-error.txt'), "$_")
+        Start-Player
+    }
+    break
+}
+
+if ($Restart) {
+    Get-Process -Name 'gth-tv' -ErrorAction SilentlyContinue |
+        Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+}
+Assert-Quit
 New-Directory $Root
 
 # The package.
@@ -178,7 +201,6 @@ if ($ShareWith) {
 }
 
 # The settings, once.
-$settings = Join-Path $Root 'gth-tv.toml'
 if ((Test-Path -LiteralPath $settings) -and ($Player -or $License -or $Jobs)) {
     Write-Warning "-Player, -License and -Jobs change nothing now: edit $settings instead"
 }
@@ -226,3 +248,4 @@ if (-not $NoShortcuts) {
 
 Write-Host "gth-tv $((Get-Content -LiteralPath (Join-Path $app 'version.txt') -Raw).Trim()) is installed."
 Write-Host "ROMs go to $(Join-Path $Data 'roms'), recordings to $(Join-Path $Data 'recordings')."
+if ($Restart) { Start-Player }

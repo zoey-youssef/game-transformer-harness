@@ -144,13 +144,43 @@ fn run() -> Result<(), String> {
         display: None,
         changed: false,
         keys: 0,
-        result: Ok(()),
+        result: Ok(false),
     };
     event_loop
         .run_app(&mut program)
         .map_err(|error| error.to_string())?;
     program.finish();
-    program.result
+    if program.result? {
+        update(&program.setup)?;
+    }
+    Ok(())
+}
+
+/// The installer that came with this program, where one did.
+fn updater() -> Option<PathBuf> {
+    let script = (std::env::current_exe().ok()?).with_file_name("install.ps1");
+    (cfg!(windows) && script.is_file()).then_some(script)
+}
+
+/// Starts the installer, which waits for this program to end and starts the new one.
+fn update(setup: &Path) -> Result<(), String> {
+    let script = updater().ok_or("there's no installer beside the program")?;
+    let data = Setup::load(setup)?.data_dir;
+    let root = setup.parent().ok_or("the settings are nowhere")?;
+    log("updating");
+    std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(script)
+        .arg("-Root")
+        .arg(root)
+        .arg("-Data")
+        .arg(data)
+        .arg("-Restart")
+        // Not the program's own, which the update replaces.
+        .current_dir(root)
+        .spawn()
+        .map_err(|error| format!("cannot start the installer: {error}"))?;
+    Ok(())
 }
 
 fn open(path: &Path) -> Result<File, String> {
@@ -194,13 +224,14 @@ struct Program {
     changed: bool,
     /// The buttons held on the keyboard.
     keys: u16,
-    result: Result<(), String>,
+    /// Whether to update now, or what went wrong.
+    result: Result<bool, String>,
 }
 
 struct Playing {
     window: Arc<Window>,
     send: Sender<Message>,
-    thread: JoinHandle<Result<(), String>>,
+    thread: JoinHandle<Result<bool, String>>,
 }
 
 impl Program {
@@ -234,6 +265,9 @@ impl Program {
                 .and_then(|setup| App::new(setup, path.with_file_name("remembered.toml")))
                 .map(|mut app| {
                     app.set_modes(offered);
+                    if updater().is_some() {
+                        app.set_updatable();
+                    }
                     app
                 });
             play::run(screen, period, (messages, proxy), app, drive)

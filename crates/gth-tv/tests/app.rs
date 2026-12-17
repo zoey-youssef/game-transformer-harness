@@ -661,6 +661,30 @@ fn a_display_mode_the_screen_refuses_is_left_alone() {
     assert_eq!(player.menu().items.len(), 2);
 }
 
+#[test]
+fn an_update_quits_first_and_a_failed_one_is_told_once() {
+    let _serial = serial();
+    let home = Home::new();
+    let mut player = home.start();
+    player.choose("Settings");
+    player.choose("Update");
+    assert_eq!(player.menu().title, "Settings", "nothing to update with");
+    player.app.set_updatable();
+    player.choose("Update");
+    assert!(!player.app.quitting());
+    player.choose("Update now");
+    assert!(player.app.quitting() && player.app.updating());
+    drop(player);
+
+    let error = home.dir.join("update-error.txt");
+    std::fs::write(&error, "no network\r\n").unwrap();
+    let mut player = home.first_start();
+    assert!(player.menu().lines[0].ends_with("no network"));
+    player.press(SHOT);
+    assert_eq!(player.menu().title, "Games");
+    assert!(!error.exists());
+}
+
 /// A controller without a layout picked up in the pause menu is set up there, and the run goes
 /// on or ends as it would have.
 #[test]

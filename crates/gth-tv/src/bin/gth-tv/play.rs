@@ -62,15 +62,15 @@ struct Player {
     refused: Option<Mode>,
 }
 
-/// Plays until the player quits or the window closes. `app` is the reason instead when the
-/// player's files are wrong: there's no one at a keyboard to read it elsewhere.
+/// Plays until the player quits or the window closes; true if it's to update. `app` is the reason
+/// instead when the player's files are wrong: there's no one at a keyboard to read it elsewhere.
 pub fn run(
     screen: Screen,
     period: f64,
     (messages, window): (Receiver<Message>, EventLoopProxy<Event>),
     app: Result<App, String>,
     drive: Option<Drive>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     system::prepare_thread();
     let mut player = Player {
         screen,
@@ -98,7 +98,7 @@ pub fn run(
 }
 
 impl Player {
-    fn play(&mut self, mut app: App) -> Result<(), String> {
+    fn play(&mut self, mut app: App) -> Result<bool, String> {
         let mut sound = Speaker::default();
         // The pacer and its frame rate.
         let mut pacer: Option<(Pacer, f64)> = None;
@@ -164,7 +164,8 @@ impl Player {
             sound.play(&mut app, tick.ran, started);
         }
         crate::log(&self.report(&sound).join("; "));
-        app.close()
+        app.close()?;
+        Ok(app.updating())
     }
 
     /// Shows `error` until a button is pressed.

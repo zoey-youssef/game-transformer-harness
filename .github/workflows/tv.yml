@@ -213,6 +213,28 @@ jobs:
             throw 'the old version is not back'
           }
 
+      # What the player's own "Update" does: once well, once without a network. The player takes
+      # the error's file away when it shows it.
+      - name: Update and start again
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $options = @{
+            Root = "$env:RUNNER_TEMP\tv"
+            Data = "$env:RUNNER_TEMP\tv data"
+            Restart = $true
+          }
+          $package = (Get-Item ../../target/dist/gth-tv-*-windows.zip).FullName
+          ./install.ps1 @options -Package $package
+          Start-Sleep 5
+          Get-Process gth-tv | Stop-Process -PassThru | Wait-Process
+          try { ./install.ps1 @options -Package 'C:\nowhere.zip' } catch { "As expected: $_" }
+          $failed = "$env:RUNNER_TEMP\tv\update-error.txt"
+          for ($i = 0; (Test-Path $failed) -and $i -lt 60; $i++) { Start-Sleep 1 }
+          if (Test-Path $failed) { throw 'the player has not shown the error' }
+          Get-Process gth-tv | Stop-Process -PassThru | Wait-Process
+          Get-Content "$env:RUNNER_TEMP\tv\gth-tv.log"
+
       - name: Start what was installed
         timeout-minutes: 5
         run: |

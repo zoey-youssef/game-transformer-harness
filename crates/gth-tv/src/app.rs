@@ -73,6 +73,10 @@ enum Place {
         left: u64,
         selected: usize,
     },
+    /// Whether to update now.
+    Update {
+        selected: usize,
+    },
     /// Asking which button does what, and where that was asked for.
     Buttons {
         setup: ButtonSetup,
@@ -238,6 +242,9 @@ pub struct App {
     jobs: (Vec<String>, Duration),
     /// Lines about the program's timing, for the Settings page.
     report: Vec<String>,
+    /// The program knows how to update itself.
+    updatable: bool,
+    update: bool,
     quit: bool,
 }
 
@@ -271,8 +278,16 @@ impl App {
         let layouts = Layouts::load(remembered.with_file_name("controllers.toml"));
         let remembered_path = remembered;
         let remembered = Remembered::load(&remembered_path);
+        let failed = remembered_path.with_file_name("update-error.txt");
+        let failed = (std::fs::read_to_string(&failed).ok())
+            // Told once.
+            .filter(|_| std::fs::remove_file(&failed).is_ok());
         Ok(App {
-            place: if remembered.turn_chosen {
+            place: if let Some(error) = failed {
+                Place::Trouble {
+                    message: format!("The update didn't work. {}", error.trim()),
+                }
+            } else if remembered.turn_chosen {
                 let last = games.iter().position(|g| g.id == remembered.last_game);
                 // Nothing has been looked for yet, so the list is all the games, in order.
                 Place::Games {
@@ -301,6 +316,8 @@ impl App {
             refused: None,
             jobs: (Vec::new(), Duration::ZERO),
             report: Vec::new(),
+            updatable: false,
+            update: false,
             quit: false,
         })
     }
@@ -349,6 +366,16 @@ impl App {
             // Another screen may not have the one remembered.
             _ => (self.remembered.mode).filter(|mode| self.modes.contains(mode)),
         }
+    }
+
+    /// Offers to update: the program can, once it has quit.
+    pub fn set_updatable(&mut self) {
+        self.updatable = true;
+    }
+
+    /// Whether the player has quit to update.
+    pub fn updating(&self) -> bool {
+        self.update
     }
 
     /// Whether the player has chosen to quit. Call [`close`](Self::close) then.
@@ -860,7 +887,7 @@ impl App {
             Place::Games { .. } => self.entries().len(),
             Place::Settings { .. } => SETTINGS.len(),
             Place::Modes { .. } => self.modes.len() + 1,
-            Place::TryMode { .. } => 2,
+            Place::TryMode { .. } | Place::Update { .. } => 2,
             Place::Game { .. } => GAME.len(),
             Place::Spots { .. } => self.spots().len() + 1,
             Place::Paused { .. } => self.pause_items().len(),
@@ -870,6 +897,7 @@ impl App {
         | Place::Settings { selected }
         | Place::Modes { selected }
         | Place::TryMode { selected, .. }
+        | Place::Update { selected }
         | Place::Game { selected }
         | Place::Spots { selected }
         | Place::Paused { selected } = &mut self.place
@@ -912,6 +940,13 @@ impl App {
                 self.remembered.mode = Some(mode);
                 self.remember();
                 self.open_settings(Setting::Mode);
+            }
+            Place::Update { selected: 0 } if confirm => {
+                self.update = true;
+                self.quit = true;
+            }
+            Place::Update { .. } if confirm || press == Press::Back => {
+                self.open_settings(Setting::Update);
             }
             Place::TryMode { mode, .. } if confirm || press == Press::Back => {
                 self.open_modes(Some(mode));
@@ -1084,6 +1119,10 @@ impl App {
                 }
             }
             Setting::Buttons => {}
+            Setting::Update if press == Press::Confirm && self.updatable => {
+                self.open(Place::Update { selected: 0 });
+            }
+            Setting::Update => {}
             Setting::Back if press == Press::Confirm => self.open(Place::Games { selected: 0 }),
             Setting::Back => {}
         }
@@ -1144,6 +1183,18 @@ impl App {
                     Item::new("Go back"),
                     Item::new(format!("Keep {}", hertz(*mode))),
                 ],
+                selected: *selected,
+                hint: CHOOSE.into(),
+                ..Menu::default()
+            },
+            Place::Update { selected } => Menu {
+                title: "Update".into(),
+                lines: vec![
+                    "The player closes, fetches the newest version and starts again. Settings and \
+                     recordings stay."
+                        .into(),
+                ],
+                items: vec![Item::new("Update now"), Item::new("Back")],
                 selected: *selected,
                 hint: CHOOSE.into(),
                 ..Menu::default()
@@ -1353,15 +1404,17 @@ enum Setting {
     Size,
     Mode,
     Buttons,
+    Update,
     Back,
 }
 
-const SETTINGS: [Setting; 6] = [
+const SETTINGS: [Setting; 7] = [
     Setting::Turn(Kind::Vertical),
     Setting::Turn(Kind::Horizontal),
     Setting::Size,
     Setting::Mode,
     Setting::Buttons,
+    Setting::Update,
     Setting::Back,
 ];
 
@@ -1390,6 +1443,14 @@ impl App {
                 Item::new("Buttons").disabled("no controller")
             }
             Setting::Buttons => Item::new("Buttons").value("set up"),
+            Setting::Update => {
+                let item = Item::new("Update");
+                if self.updatable {
+                    item.value(concat!("this is ", env!("CARGO_PKG_VERSION")))
+                } else {
+                    item.disabled("not installed by the installer")
+                }
+            }
             Setting::Back => Item::new("Back"),
         }
     }
