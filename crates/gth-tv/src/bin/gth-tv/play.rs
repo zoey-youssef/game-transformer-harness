@@ -105,8 +105,8 @@ impl Player {
                 wait_until(next_menu);
                 let now = system::now();
                 next_menu = now + MENU_FRAME;
-                self.tick(&mut app, now);
-                self.screen.show(&app, false);
+                let tick = self.tick(&mut app, now);
+                self.screen.show(&app, tick.picture);
                 continue;
             };
             if pacer.as_ref().is_none_or(|(_, rate)| *rate != fps) {
@@ -129,7 +129,7 @@ impl Player {
                 held = (until - system::now()).max(0.0);
                 wait_until(until);
             }
-            if let Some(present) = self.screen.show(&app, tick.ran) {
+            if let Some(present) = self.screen.show(&app, tick.picture) {
                 let work = system::now() - started - held;
                 pacer.presented(present, started, target, work);
             }

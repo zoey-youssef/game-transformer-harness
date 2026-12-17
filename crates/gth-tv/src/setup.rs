@@ -26,8 +26,11 @@ pub struct Setup {
     pub rom_dir: PathBuf,
     /// The `cores.lock` that pins the cores.
     pub lock: PathBuf,
-    /// Recordings go to `<recordings>/<game id>/`.
+    /// Runs go to `<recordings>/<game id>/`, practice tries to
+    /// `<recordings>/practice/<game id>/`.
     pub recordings: PathBuf,
+    /// The lists of spots to practise, `<practice>/<game id>/`.
+    pub practice: PathBuf,
     /// Who plays, and the recordings' SPDX licence.
     pub player: String,
     pub license: String,
@@ -52,6 +55,7 @@ impl Setup {
             &mut setup.rom_dir,
             &mut setup.lock,
             &mut setup.recordings,
+            &mut setup.practice,
         ] {
             // An absolute path replaces the base.
             *path = base.join(&*path);
@@ -161,7 +165,7 @@ mod tests {
         let elsewhere = std::env::temp_dir().join("roms");
         let text = format!(
             "games_dir = 'games'\ndata_dir = 'data'\ncores_dir = 'cores'\nrom_dir = '{}'\nlock = 'cores.lock'\n\
-             recordings = 'recordings'\nplayer = 'P'\nlicense = 'CC0-1.0'\n",
+             recordings = 'recordings'\npractice = 'practice'\nplayer = 'P'\nlicense = 'CC0-1.0'\n",
             elsewhere.display()
         );
         std::fs::write(&path, &text).unwrap();

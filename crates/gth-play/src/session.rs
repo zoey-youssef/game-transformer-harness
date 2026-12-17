@@ -649,6 +649,11 @@ impl Session {
         Ok(events)
     }
 
+    /// Recordings started from now on, and the practice slot's file, go to `dir`.
+    pub fn set_recordings_dir(&mut self, dir: PathBuf) {
+        self.settings.dir = dir;
+    }
+
     /// Records a try at a practice spot: finishes a running recording (the try before),
     /// loads `state`, the spot's savestate, and starts a recording there labelled with
     /// `spot`, its name in the player's list (`[practice]`, docs/recording-format.md), so it

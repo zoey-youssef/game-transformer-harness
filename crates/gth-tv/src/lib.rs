@@ -15,6 +15,7 @@ pub mod pacer;
 pub mod pad;
 pub mod paint;
 pub mod picture;
+pub mod practice;
 pub mod runs;
 pub mod setup;
 pub mod view;

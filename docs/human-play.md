@@ -217,7 +217,8 @@ then has to offer a way to end it by hand.
 `Session::record_practice(state, spot)` records a try at a practice spot: it finishes the
 recording before it, loads the spot's savestate and starts a recording labelled `[practice]`
 (docs/recording-format.md, "Practice"), without pausing. Call it again to try again. Keep
-these in a directory of their own. The content is hashed once per loaded game, not per try.
+these in a directory of their own (`Session::set_recordings_dir`). The content is hashed once per
+loaded game, not per try.
 
 ## Bindings
 

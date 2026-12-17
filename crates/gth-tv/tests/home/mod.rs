@@ -16,6 +16,8 @@ pub struct Home {
     pub setup: Setup,
 }
 
+// Each test file uses its own part of this.
+#[allow(dead_code)]
 impl Home {
     pub fn new() -> Home {
         let dir = TempDir::new("tv-app");
@@ -40,6 +42,7 @@ impl Home {
             rom_dir: dir.join("roms"),
             lock: games_dir().join("../cores.lock"),
             recordings: dir.join("recordings"),
+            practice: dir.join("practice"),
             player: "Tester".into(),
             license: "CC0-1.0".into(),
         };
@@ -59,7 +62,11 @@ impl Home {
 
     /// The recordings there are, by name.
     pub fn recordings(&self) -> Vec<PathBuf> {
-        let Ok(entries) = std::fs::read_dir(self.setup.recordings.join("testcore")) else {
+        self.recordings_in("testcore")
+    }
+
+    pub fn recordings_in(&self, dir: &str) -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(self.setup.recordings.join(dir)) else {
             return Vec::new();
         };
         let mut found: Vec<PathBuf> = (entries.map(|e| e.unwrap().path()))

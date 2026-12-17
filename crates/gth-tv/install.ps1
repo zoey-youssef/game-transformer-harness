@@ -191,6 +191,7 @@ if (-not (Test-Path -LiteralPath $settings)) {
         "data_dir = $(ConvertTo-Toml $Data)"
         "rom_dir = $(ConvertTo-Toml (Join-Path $Data 'roms'))"
         "recordings = $(ConvertTo-Toml (Join-Path $Data 'recordings'))"
+        "practice = $(ConvertTo-Toml (Join-Path $Data 'practice'))"
         "player = $(ConvertTo-Toml $Player)"
         "license = $(ConvertTo-Toml $License)"
     )

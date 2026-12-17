@@ -18,6 +18,7 @@ use crate::buttons::{ButtonSetup, Layouts, Pad, Progress};
 use crate::controls::{GameButtons, MenuControls, Play, PlayControls, Press};
 use crate::games::{self, Game};
 use crate::picture::{Size, Turn};
+use crate::practice::{self, Spot};
 use crate::runs::{self, Run, WARM_UP_RUNS, standing};
 use crate::setup::{Kind, Remembered, Setup};
 use crate::view::{Item, Menu, View};
@@ -36,8 +37,10 @@ const CHOOSE: &str = "Shot: choose · Bomb: back · L and R: turn the screen";
 /// What one [`App::tick`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Tick {
-    /// A game frame ran: there is a new picture, and samples for [`App::take_audio`].
+    /// A game frame ran: there are samples for [`App::take_audio`].
     pub ran: bool,
+    /// There is a new picture of the game, or one again after a menu without it.
+    pub picture: bool,
 }
 
 /// Where the player is.
@@ -60,9 +63,14 @@ enum Place {
     Game {
         selected: usize,
     },
-    /// Something that takes a moment and stops everything. It starts on the tick after
-    /// `shown`, once the screen says so.
-    StartingRun {
+    /// A game's spots to practise.
+    Spots {
+        selected: usize,
+    },
+    /// Loading the game and starting a run or a try takes a moment and stops everything. It
+    /// starts on the tick after `shown`, once the screen says so.
+    Starting {
+        what: What,
         shown: bool,
     },
     /// The game stands still for a moment, then goes on.
@@ -82,6 +90,15 @@ enum Place {
     },
 }
 
+/// What is played and recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum What {
+    /// From where the agent starts, to its game over.
+    Run,
+    /// From the spot with this index, until the player has had enough.
+    Try(usize),
+}
+
 /// A game chosen from the list, and what is loaded of it.
 struct Chosen {
     index: usize,
@@ -90,6 +107,9 @@ struct Chosen {
     runs: Vec<Run>,
     /// Frames a second, from the last run's recording: the core says so only once it's loaded.
     fps: Option<f64>,
+    spots: Vec<Spot>,
+    /// Tries recorded since the game was chosen.
+    tries: u32,
     /// What became of the last run.
     last: Option<String>,
 }
@@ -110,9 +130,20 @@ struct Loaded {
 
 /// The run being recorded.
 struct RunningRun {
+    what: What,
     started: u64,
     played: bool,
 }
+
+/// An item of a game's page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GameItem {
+    Play,
+    Practice,
+    Games,
+}
+
+const GAME: [GameItem; 3] = [GameItem::Play, GameItem::Practice, GameItem::Games];
 
 /// An item of the pause menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,6 +159,14 @@ const PAUSE: [(PauseItem, &str); 5] = [
     (PauseItem::Continue, "Continue"),
     (PauseItem::Again, "Start a new run"),
     (PauseItem::End, "End the run"),
+    (PauseItem::Games, "Games"),
+    (PauseItem::Quit, "Quit"),
+];
+
+const PAUSE_PRACTICE: [(PauseItem, &str); 5] = [
+    (PauseItem::Continue, "Continue"),
+    (PauseItem::Again, "Try again"),
+    (PauseItem::End, "End practice"),
     (PauseItem::Games, "Games"),
     (PauseItem::Quit, "Quit"),
 ];
@@ -311,6 +350,14 @@ impl App {
     /// the RetroPad buttons held otherwise (`keys`), and the Unix time. While [`frame_rate`](Self::frame_rate) is something, call it once per
     /// game frame; in menus, about as often as the screen refreshes.
     pub fn tick(&mut self, now: Duration, unix: u64, pads: &[Pad], keys: u16) -> Tick {
+        let had_picture = self.picture().is_some();
+        let ran = self.step(now, unix, pads, keys);
+        let picture = ran || (!had_picture && self.picture().is_some());
+        Tick { ran, picture }
+    }
+
+    /// Whether a game frame ran.
+    fn step(&mut self, now: Duration, unix: u64, pads: &[Pad], keys: u16) -> bool {
         let before = std::mem::replace(&mut self.pads, pads.to_vec());
         let key_back = keys & !std::mem::replace(&mut self.keys, keys) & RetroButton::A.bit() != 0;
         let held = match self.focus {
@@ -345,25 +392,29 @@ impl App {
             Place::Playing { controls } => self.play(controls, now, held),
             Place::Countdown { until, controls } => {
                 self.count_down(until, controls, now, held);
-                Tick::default()
+                false
             }
-            Place::StartingRun { shown: false } => {
-                self.place = Place::StartingRun { shown: true };
-                Tick::default()
+            Place::Starting { what, shown: false } => {
+                self.place = Place::Starting { what, shown: true };
+                false
             }
-            Place::StartingRun { shown: true } => {
-                match self.start_run() {
+            Place::Starting { what, shown: true } => {
+                let started = self.start(what).and_then(|()| match self.loaded_mut() {
+                    Some(loaded) => loaded.preview(),
+                    None => Ok(()),
+                });
+                match started {
                     Ok(()) => self.go_on(now),
                     Err(message) => self.trouble(message),
                 }
                 if !self.focus {
                     self.pause();
                 }
-                Tick::default()
+                false
             }
             Place::Buttons { setup, back } if self.focus => {
                 self.set_up_buttons(setup, back, key_back && !focused, now);
-                Tick::default()
+                false
             }
             place => {
                 self.place = place;
@@ -372,12 +423,12 @@ impl App {
                 if let Some(setup) = self.unknown_pressed(before, now) {
                     // It can't choose anything until it's set up.
                     self.ask_for_buttons(setup);
-                    return Tick::default();
+                    return false;
                 }
                 for press in self.menu.read(held, now) {
                     self.press(press, now);
                 }
-                Tick::default()
+                false
             }
         }
     }
@@ -501,23 +552,34 @@ impl App {
         }
     }
 
-    fn play(&mut self, mut controls: PlayControls, now: Duration, held: u16) -> Tick {
+    /// Whether a game frame ran.
+    fn play(&mut self, mut controls: PlayControls, now: Duration, held: u16) -> bool {
         let mask = match controls.read(held, now) {
+            Play::Select(_) if matches!(self.playing(), Some(What::Try(_))) => {
+                // At once and without a countdown: the hands are in place.
+                self.place = Place::Playing { controls };
+                if let Some(what) = self.playing()
+                    && let Err(error) = self.end_run().and_then(|()| self.start(what))
+                {
+                    self.trouble(error);
+                }
+                return false;
+            }
             // Select alone means nothing in a run.
             Play::Run(mask) | Play::Select(mask) => mask,
             Play::Freeze => {
                 self.place = Place::Playing { controls };
-                return Tick::default();
+                return false;
             }
             Play::Menu => {
                 self.open(Place::Paused { selected: 0 });
-                return Tick::default();
+                return false;
             }
         };
         self.place = Place::Playing { controls };
         let Some(loaded) = self.loaded_mut() else {
             self.open(Place::Games { selected: 0 });
-            return Tick::default();
+            return false;
         };
         if let Some(run) = &mut loaded.run {
             run.played |= mask != 0;
@@ -529,7 +591,7 @@ impl App {
             // Play on and the rest of the run would be lost without a word.
             loaded.run = None;
             self.trouble(format!("The run could not be recorded. {error}"));
-            return Tick { ran: true };
+            return true;
         }
         for event in events {
             // The only one without rewinds, which a run never has.
@@ -538,12 +600,16 @@ impl App {
                 self.open(Place::Game { selected: 0 });
             }
         }
-        Tick { ran: true }
+        true
     }
 
-    /// Loads the chosen game if it isn't, and starts a recorded run from where the agent
-    /// starts.
-    fn start_run(&mut self) -> Result<(), String> {
+    /// What is being recorded.
+    fn playing(&self) -> Option<What> {
+        Some(self.loaded()?.run.as_ref()?.what)
+    }
+
+    /// Loads the chosen game if it isn't, and starts recording a run or a try.
+    fn start(&mut self, what: What) -> Result<(), String> {
         let unix = self.unix;
         let Some(chosen) = &mut self.chosen else {
             return Err("no game is chosen".into());
@@ -554,17 +620,34 @@ impl App {
         let Some(loaded) = &mut chosen.loaded else {
             unreachable!("just loaded");
         };
-        let after = (AFTER_GAME_OVER_SECONDS * loaded.fps).round() as u64;
-        (loaded.session).record_run(loaded.reset_state.as_deref(), after)?;
-        // It starts paused, for players that wait for a key; here the countdown does that.
-        loaded.session.toggle_pause();
+        let id = &self.games[chosen.index].0.id;
+        match what {
+            What::Run => {
+                (loaded.session).set_recordings_dir(self.setup.recordings.join(id));
+                let after = (AFTER_GAME_OVER_SECONDS * loaded.fps).round() as u64;
+                (loaded.session).record_run(loaded.reset_state.as_deref(), after)?;
+                // It starts paused, for players that wait for a key; here the countdown does
+                // that.
+                loaded.session.toggle_pause();
+            }
+            What::Try(index) => {
+                let spot = chosen.spots.get(index).ok_or("no such spot")?;
+                let state = std::fs::read(&spot.state)
+                    .map_err(|error| format!("cannot read {}: {error}", spot.state.display()))?;
+                let dir = self.setup.recordings.join("practice").join(id);
+                loaded.session.set_recordings_dir(dir);
+                loaded.session.record_practice(&state, &spot.name)?;
+            }
+        }
+        // Their events say nothing new.
+        loaded.session.take_events();
         loaded.run = Some(RunningRun {
+            what,
             started: unix,
             played: false,
         });
         // The reset script's sound isn't the player's to hear.
         loaded.session.core_mut().take_audio(&mut Vec::new());
-        loaded.convert();
         self.remembered.last = self.kind();
         if let Some(chosen) = &self.chosen {
             (self.remembered.last_game).clone_from(&self.games[chosen.index].0.id);
@@ -608,6 +691,14 @@ impl App {
             return;
         };
         let Some(run) = loaded.run.take() else { return };
+        if let What::Try(_) = run.what {
+            chosen.tries += 1;
+            chosen.last = Some(match chosen.tries {
+                1 => "1 try saved.".into(),
+                tries => format!("{tries} tries saved."),
+            });
+            return;
+        }
         // The recording itself knows its length; read back, it's also known to be whole.
         let frames = match gth_record::Recording::open(&dir) {
             Ok(recording) => recording.meta.frames,
@@ -665,13 +756,15 @@ impl App {
         let items = match &self.place {
             Place::Games { .. } => self.entries().len(),
             Place::Settings { .. } => SETTINGS.len(),
-            Place::Game { .. } => 2,
-            Place::Paused { .. } => PAUSE.len(),
+            Place::Game { .. } => GAME.len(),
+            Place::Spots { .. } => self.spots().len() + 1,
+            Place::Paused { .. } => self.pause_items().len(),
             _ => 0,
         };
         if let Place::Games { selected }
         | Place::Settings { selected }
         | Place::Game { selected }
+        | Place::Spots { selected }
         | Place::Paused { selected } = &mut self.place
         {
             match press {
@@ -689,17 +782,28 @@ impl App {
             }
             Place::Games { selected } if confirm => self.choose(selected),
             Place::Settings { selected } => self.change_setting(selected, press, now),
-            Place::Game { selected: 0 } if confirm => {
-                self.open(Place::StartingRun { shown: false });
+            Place::Game { selected } if confirm => match GAME[selected] {
+                GameItem::Play => self.begin(What::Run),
+                GameItem::Practice if !self.spots().is_empty() => {
+                    self.open(Place::Spots { selected: 0 });
+                }
+                GameItem::Practice => {}
+                GameItem::Games => self.leave_game(),
+            },
+            Place::Game { .. } if press == Press::Back => self.leave_game(),
+            Place::Spots { selected } if confirm && selected < self.spots().len() => {
+                self.begin(What::Try(selected));
             }
-            Place::Game { .. } if confirm || press == Press::Back => self.leave_game(),
-            Place::Paused { selected } if confirm => self.pause_item(PAUSE[selected].0, now),
+            Place::Spots { .. } if confirm || press == Press::Back => {
+                self.open(Place::Game { selected: 1 });
+            }
+            Place::Paused { selected } if confirm => {
+                self.pause_item(self.pause_items()[selected].0, now);
+            }
             Place::Paused { .. } if press == Press::Back => self.go_on(now),
             Place::Trouble { .. } if confirm || press == Press::Back => {
                 self.open(match self.chosen {
-                    _ if self.loaded().is_some_and(|loaded| loaded.run.is_some()) => {
-                        Place::Paused { selected: 0 }
-                    }
+                    _ if self.playing().is_some() => Place::Paused { selected: 0 },
                     Some(_) => Place::Game { selected: 0 },
                     None if self.remembered.turn_chosen => Place::Games { selected: 0 },
                     None => Place::FirstTurn,
@@ -707,6 +811,21 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn spots(&self) -> &[Spot] {
+        self.chosen.as_ref().map_or(&[], |chosen| &chosen.spots)
+    }
+
+    fn pause_items(&self) -> &'static [(PauseItem, &'static str)] {
+        match self.playing() {
+            Some(What::Try(_)) => &PAUSE_PRACTICE,
+            _ => &PAUSE,
+        }
+    }
+
+    fn begin(&mut self, what: What) {
+        self.open(Place::Starting { what, shown: false });
     }
 
     fn turn_by(&mut self, kind: Kind, right: bool) {
@@ -726,6 +845,7 @@ impl App {
                     Ok(runs) => (runs, None),
                     Err(error) => (Vec::new(), Some(format!("Cannot read the runs: {error}"))),
                 };
+                let practice = self.setup.practice.join(&self.games[index].0.id);
                 let fps = runs.last().and_then(|run| {
                     let recording = log.with_file_name(&run.name);
                     Some(gth_record::Recording::open(&recording).ok()?.meta.fps)
@@ -733,6 +853,8 @@ impl App {
                 self.chosen = Some(Chosen {
                     index,
                     fps,
+                    spots: practice::spots(&practice),
+                    tries: 0,
                     loaded: None,
                     runs,
                     last,
@@ -773,14 +895,18 @@ impl App {
             self.go_on(now);
             return;
         }
+        let what = self.playing().unwrap_or(What::Run);
         if !self.save_run() {
             return;
         }
         match item {
-            PauseItem::Again => self.open(Place::StartingRun { shown: false }),
+            PauseItem::Again => self.begin(what),
             PauseItem::Games => self.leave_game(),
             PauseItem::Quit => self.quit = true,
-            PauseItem::End | PauseItem::Continue => self.open(Place::Game { selected: 0 }),
+            PauseItem::End | PauseItem::Continue => self.open(match what {
+                What::Run => Place::Game { selected: 0 },
+                What::Try(selected) => Place::Spots { selected },
+            }),
         }
     }
 
@@ -821,7 +947,7 @@ impl App {
     pub fn view(&self) -> Option<View> {
         let mut menu = match &self.place {
             Place::Playing { .. } => return None,
-            Place::StartingRun { .. } => return Some(View::Notice("Getting ready".into())),
+            Place::Starting { .. } => return Some(View::Notice("Getting ready".into())),
             Place::Countdown { .. } => return Some(View::Notice("Ready".into())),
             Place::FirstTurn => Menu {
                 title: "Which way is up?".into(),
@@ -845,10 +971,29 @@ impl App {
             },
             Place::Buttons { setup, .. } => setup.menu(),
             Place::Game { selected } => self.game_menu(*selected),
+            Place::Spots { selected } => Menu {
+                title: "Practice".into(),
+                lines: vec!["In play, Select starts the spot again. Every try is saved.".into()],
+                items: (self.spots().iter())
+                    .map(|spot| Item::new(&spot.name))
+                    .chain([Item::new("Back")])
+                    .collect(),
+                selected: *selected,
+                hint: CHOOSE.into(),
+                ..Menu::default()
+            },
             Place::Paused { selected } => Menu {
                 title: "Paused".into(),
-                lines: vec!["The run is saved when you end it, start a new one or leave.".into()],
-                items: PAUSE.map(|(_, label)| Item::new(label)).into(),
+                lines: vec![
+                    match self.playing() {
+                        Some(What::Try(_)) => "Select alone also tries again, without this menu.",
+                        _ => "The run is saved when you end it, start a new one or leave.",
+                    }
+                    .into(),
+                ],
+                items: (self.pause_items().iter())
+                    .map(|(_, label)| Item::new(*label))
+                    .collect(),
                 selected: *selected,
                 hint: "Shot: choose · Bomb: go on · L and R: turn the screen".into(),
                 over_game: true,
@@ -921,7 +1066,18 @@ impl App {
         Menu {
             title: game.title.clone(),
             lines,
-            items: vec![Item::new("Play").value("recorded"), Item::new("Games")],
+            items: (GAME.iter())
+                .map(|item| match item {
+                    GameItem::Play => Item::new("Play").value("recorded"),
+                    GameItem::Practice if chosen.spots.is_empty() => {
+                        Item::new("Practice").disabled("no spots yet")
+                    }
+                    GameItem::Practice => {
+                        Item::new("Practice").value(format!("{} spots", chosen.spots.len()))
+                    }
+                    GameItem::Games => Item::new("Games"),
+                })
+                .collect(),
             selected,
             hint: CHOOSE.into(),
             ..Menu::default()
@@ -971,6 +1127,19 @@ impl Loaded {
             pinned,
             run: None,
         })
+    }
+
+    /// Makes a picture of where the game stands, since loading a savestate leaves none: runs a
+    /// frame and loads the state again, as the recording did when it started. So the frame is in
+    /// no recording.
+    fn preview(&mut self) -> Result<(), String> {
+        let core = self.session.core_mut();
+        let state = core.serialize().map_err(|error| error.to_string())?;
+        core.run_frames(1, 0);
+        self.convert();
+        let core = self.session.core_mut();
+        core.take_audio(&mut Vec::new());
+        core.unserialize(&state).map_err(|error| error.to_string())
     }
 
     /// Takes the core's picture. One that can't be shown leaves the last one up.

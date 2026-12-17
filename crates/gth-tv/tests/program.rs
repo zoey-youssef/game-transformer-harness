@@ -30,7 +30,7 @@ fn it_plays_and_records() {
     // Literal strings, for Windows's backslashes.
     let setup = format!(
         "games_dir = 'games'\ndata_dir = 'data'\ncores_dir = 'cores'\nrom_dir = 'roms'\nlock = '{}'\n\
-         recordings = '{}/recordings'\nplayer = 'Tester'\nlicense = 'CC0-1.0'\n",
+         recordings = '{}/recordings'\npractice = 'practice'\nplayer = 'Tester'\nlicense = 'CC0-1.0'\n",
         paths.0, paths.1
     );
     let path = home.dir.join("gth-tv.toml");

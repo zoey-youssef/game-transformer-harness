@@ -105,7 +105,7 @@ The program isn't signed, so Windows' Smart App Control, where it's on, would bl
 - **The pause combination** is Select + Start. The game stops on the frame both are down, and
   the menu opens once they've been held 0.4 s; let go earlier, play goes on and the recording
   has no trace of it. No other button is delayed by it. Select pressed and released alone is
-  reported apart (`Play::Select`); while playing it means nothing.
+  reported apart (`Play::Select`): nothing in a run, another try in practice.
 - **After a menu**, buttons still held count only once released, so confirming an item can't
   fire. Directions count at once.
 - **In menus** (`controls::MenuControls`): the shot button (RetroPad B) or Start confirms, the
@@ -183,10 +183,15 @@ stateDiagram-v2
     Games --> Game: a game whose files are here
     Game --> Games
     Game --> Playing: Play, after a 1 s countdown
+    Game --> Spots: Practice
+    Spots --> Game
+    Spots --> Playing: a spot, after the countdown
+    Playing --> Playing: Select, in practice
     Playing --> Game: game over + 3 s
     Playing --> Paused: Select + Start, focus or controller lost
     Paused --> Playing: Continue, after the countdown
     Paused --> Game: End the run
+    Paused --> Spots: End practice
     Paused --> Games
 ```
 
@@ -203,6 +208,22 @@ stateDiagram-v2
 - **The list** starts on the game played last. Games' files are looked for on a thread of their
   own (hashing takes seconds); the ones that can't be played move to the end, with the reason.
 
+### Practice
+
+A game's page lists the hard spots to repeat, from `<practice>/<game id>/`
+(`practice::spots`): `list.txt` has a name per line, and line 1's savestate is `01.state`. Copy a
+new list in under another name and rename it into place, so that a half-copied one is never
+read.
+
+- **Select alone tries again** at once, without a menu or a countdown: the hands are in place.
+  It takes under 8 ms with Gunbird on the M4, so no frame is lost to it.
+- **Every try is recorded**, to `<recordings>/practice/<game id>/`, and names its spot
+  (`[practice]`, docs/recording-format.md, "Practice"). So a try is never taken for a run, even
+  when it's moved. Tries don't count as runs: they aren't in `runs.tsv` or the warm-up count.
+- The countdown shows the spot: the frame run for that picture is undone before play, and is in no
+  recording. A run's countdown does the same.
+- A try has no end of its own. After a game over, Select starts the spot again.
+
 ### Menus
 
 The app makes a `view::View`, plain text and a chosen item; `paint.rs` draws it on the CPU, only
@@ -213,9 +234,9 @@ withdrawn (unsound when used in a way ab_glyph's users can't), and 0.2.33 was da
 
 ### Files
 
-- `gth-tv.toml` (`setup::Setup`): where games, ROMs, cores and recordings are, the player's name
-  and the recordings' licence. Every field is required; relative paths are from the file. The
-  installer writes it once.
+- `gth-tv.toml` (`setup::Setup`): where games, ROMs, cores, practice lists and recordings are,
+  the player's name and the recordings' licence. Every field is required; relative paths are
+  from the file. The installer writes it once.
 - `controllers.toml` beside it (`buttons::Layouts`): the layouts set up, by model.
 - `remembered.toml` beside it (`setup::Remembered`): what was chosen on the screen. The program
   writes it; a broken one is as good as none.
@@ -253,10 +274,10 @@ it, and it outlives recordings that were moved away.
 ## Tests
 
 Unit tests beside the code: the raw inputs' text form and the XInput mapping (`pad.rs`); the
-combination at several timings and orders, presses held across a menu, and that no
-`game.toml` uses Select or Start (`controls.rs`); the pacer against a simulated screen: lag,
-average speed, repeated pictures, misses, stalls and variable refresh (`pacer.rs`); the warm-up rule and a log cut short
-(`runs.rs`); the button setup and its file (`buttons.rs`).
+combination at several timings and orders, presses held across a menu, and that no `game.toml`
+uses Select or Start (`controls.rs`); the pacer against a simulated screen: lag, average speed,
+repeated pictures, misses, stalls and variable refresh (`pacer.rs`); the warm-up rule and a log
+cut short (`runs.rs`); the button setup and its file (`buttons.rs`).
 
 `tests/gpu.rs` draws off screen on the real GPU, with wgpu's validation on, and compares every
 pixel with the picture worked out on the CPU, for all four turns, several screens and the menu
@@ -264,9 +285,9 @@ over the game. Without a GPU it passes without running, except with `GTH_TV_REQU
 in CI.
 
 `tests/app.rs` plays the whole app on the test core: the first start, a run to its game over and
-its recording replayed, the pause menu, runs left or stopped midway, a game without its ROM,
-recordings that can't be written, the settings, and an unknown controller set up on the
-screen.
+its recording replayed, the pause menu, runs left or stopped midway, practice tries, a game
+without its ROM, recordings that can't be written, the settings, and an unknown controller set
+up on the screen.
 
 `tests/program.rs` runs the real program in a window, with its buttons from a file (`--drive`,
 `drive.rs`), and replays the recording it made. It opens a window, so it runs only with

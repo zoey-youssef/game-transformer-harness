@@ -8,7 +8,7 @@ use std::time::Duration;
 use gth_config::RetroButton;
 use gth_play::game::verify;
 use gth_record::Recording;
-use gth_test_support::serial;
+use gth_test_support::{load_testcore, serial, testcore_game};
 use gth_tv::app::App;
 use gth_tv::buttons::{Pad, SETUP_WAITS};
 use gth_tv::pad::{Input, PadState, layout, xinput};
@@ -56,6 +56,7 @@ impl Start for Home {
             app: App::new(self.setup.clone(), self.remembered()).unwrap(),
             now: Duration::ZERO,
             frames: 0,
+            picture: false,
             pads: Vec::new(),
         }
     }
@@ -66,6 +67,8 @@ struct Player {
     now: Duration,
     /// Game frames run.
     frames: u64,
+    /// The last tick said there is a new picture.
+    picture: bool,
     pads: Vec<Pad>,
 }
 
@@ -76,7 +79,9 @@ impl Player {
     fn tick(&mut self, held: u16) {
         self.now += Duration::from_micros(16_667);
         let unix = Player::UNIX + self.now.as_secs();
-        self.frames += u64::from(self.app.tick(self.now, unix, &self.pads, held).ran);
+        let tick = self.app.tick(self.now, unix, &self.pads, held);
+        self.frames += u64::from(tick.ran);
+        self.picture = tick.picture;
     }
 
     fn press(&mut self, button: u16) {
@@ -407,6 +412,73 @@ fn a_controller_that_drops_out_pauses() {
     player.until("play goes on", 0, |p| p.app.view().is_none());
 }
 
+/// Tries start from the spot's savestate, each in a recording that names it, apart from the
+/// runs; Select alone starts the next one at once.
+#[test]
+fn practice_tries_again_on_select() {
+    let _serial = serial();
+    let home = Home::new();
+    let dir = home.setup.practice.join("testcore");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("list.txt"), "The start\nThe hard part\n").unwrap();
+    {
+        let mut core = load_testcore(&testcore_game(), Some(&home.dir.join("roms/testcore.gthc")));
+        std::fs::write(dir.join("01.state"), core.serialize().unwrap()).unwrap();
+        core.run_frames(50, 0);
+        std::fs::write(dir.join("02.state"), core.serialize().unwrap()).unwrap();
+    }
+    let mut player = home.start();
+    player.choose("Testcore");
+    player.choose("Practice");
+    player.choose("Back");
+    assert_eq!(player.menu().title, "Testcore");
+    player.choose("Practice");
+    player.choose("The hard part");
+    // The spot can be seen before it starts.
+    player.until("the countdown", 0, |p| p.app.frame_rate().is_some());
+    assert!(player.picture);
+    let (_, _, rgb) = player.app.picture().unwrap();
+    assert!(rgb.iter().any(|byte| *byte != 0), "black");
+    player.until("play", 0, |p| p.app.view().is_none());
+    let select = 1 << RetroButton::Select as u16;
+    let mut lengths = Vec::new();
+    for _ in 0..2 {
+        player.frames = 0;
+        for _ in 0..20 {
+            player.tick(SHOT);
+        }
+        player.tick(SHOT | select);
+        lengths.push(player.frames);
+        player.tick(SHOT); // Select let go: the next try
+        assert!(player.app.view().is_none(), "no menu in between");
+    }
+    player.frames = 0;
+    player.tick(SHOT);
+    player.pause();
+    lengths.push(player.frames);
+    player.choose("End practice");
+    let menu = player.menu();
+    assert_eq!(menu.items[menu.selected].label, "The hard part");
+    player.press(BACK);
+    assert!(player.menu().lines.contains(&"3 tries saved.".into()));
+    assert_eq!(player.menu().lines[0], "Next run: warm-up 1 of 3", "no run");
+    drop(player);
+
+    assert_eq!(home.recordings(), Vec::<std::path::PathBuf>::new());
+    let tries = home.recordings_in("practice/testcore");
+    assert_eq!(tries.len(), 3);
+    let mut found = Vec::new();
+    for dir in &tries {
+        let meta = Recording::open(dir).unwrap().meta;
+        assert_eq!(meta.practice.unwrap().spot, "The hard part");
+        assert_eq!(verify(dir, &home.paths()), Ok(meta.frames));
+        found.push(meta.frames);
+    }
+    found.sort_unstable();
+    lengths.sort_unstable();
+    assert_eq!(found, lengths);
+}
+
 /// A controller without a layout picked up in the pause menu is set up there, and the run goes
 /// on or ends as it would have.
 #[test]
@@ -428,6 +500,9 @@ fn setup_over_a_paused_run_goes_back_to_it() {
         assert!(player.app.picture().is_some() == (button == 3));
         player.pads = vec![odd_pad(&[button])];
         player.tick(0);
+        // The window's side hid the game with the setup, and has to be told it's back.
+        let back = button == 47 && player.app.picture().is_some();
+        assert_eq!(player.picture, back);
         player.pads = vec![odd_pad(&[])];
         player.tick(0);
     }
