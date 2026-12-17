@@ -2,7 +2,7 @@
 //! records through `gth-record`, and handles the hotkeys (save and load state, pause,
 //! recording, rewind). The window, audio and controllers (the binary) only feed it masks.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -94,6 +94,8 @@ pub struct Session {
     no_lives: Option<String>,
     /// The running recording's rewind state.
     rewind: Option<Rewinding>,
+    /// When the running recording ends by itself ([`record_run`](Session::record_run)).
+    run_end: Option<RunEnd>,
     /// Events of automatic rewinds, for [`take_events`](Session::take_events).
     events: Vec<Event>,
 }
@@ -107,6 +109,18 @@ struct Rewinding {
     watch: Watch,
     /// Clips made from the recording, to number their names.
     clips: u32,
+}
+
+/// Watches a run ([`Session::record_run`]) for its game over.
+struct RunEnd {
+    /// `episode.terminate` has not held at least once since the run's start, so from here it
+    /// means game over. `gth_record::shard::Playing` arms alike, but from the first input on
+    /// and once per observation; this looks at every frame.
+    armed: bool,
+    /// Frames to record once the game is over.
+    after: u64,
+    /// Frames still to record, from the game over on.
+    left: Option<u64>,
 }
 
 /// Errors are strings: the player shows them and carries on or quits.
@@ -155,6 +169,7 @@ impl Session {
             game_over,
             no_lives,
             rewind: None,
+            run_end: None,
             events: Vec::new(),
         }
     }
@@ -211,6 +226,10 @@ impl Session {
     /// [`rewind`](Self::rewind)); its event waits in [`take_events`](Self::take_events), as
     /// does an [`Event::Warning`] if the rewind or a ring savestate fails: the frame has run
     /// either way. Only a failed recording write is the error.
+    ///
+    /// A run ([`record_run`](Self::record_run)) ends here when its game is over: the
+    /// recording is finished, its [`Event::RecordingFinished`] waits in `take_events`, and
+    /// the session is paused.
     pub fn run_frame(&mut self, buttons: u16) -> Result<bool> {
         if self.paused {
             return Ok(false);
@@ -224,6 +243,12 @@ impl Session {
             return Err(format!("recording failed and stays incomplete: {error}"));
         }
         let frames = recorder.frames();
+        if self.run_ended() {
+            self.paused = true;
+            let finished = self.toggle_recording()?;
+            self.events.push(finished);
+            return Ok(true);
+        }
         if self.settings.rewind_frames == 0 {
             return Ok(true);
         }
@@ -298,6 +323,40 @@ impl Session {
     fn stop_recording(&mut self) {
         self.recorder = None;
         self.rewind = None;
+        self.run_end = None;
+    }
+
+    /// After a recorded frame: whether the run is over and its last frames are recorded.
+    /// Always false for a recording that isn't a run.
+    fn run_ended(&mut self) -> bool {
+        let Some(mut end) = self.run_end.take() else {
+            return false;
+        };
+        end.left = match end.left {
+            Some(left) => Some(left.saturating_sub(1)),
+            None => {
+                let over = self.terminated();
+                let game_over = over && end.armed;
+                end.armed |= !over;
+                game_over.then_some(end.after)
+            }
+        };
+        let ended = end.left == Some(0);
+        self.run_end = Some(end);
+        ended
+    }
+
+    /// Whether the game's `episode.terminate` holds now. Values that don't decode on this
+    /// frame (`record_run` checked that they can be read) are no game over.
+    fn terminated(&mut self) -> bool {
+        let values: gth_core::Result<BTreeMap<String, i64>> =
+            (self.game.episode.terminate.variables().into_iter())
+                .map(|name| {
+                    let value = self.core.read_ram_value(name, &self.game.ram)?;
+                    Ok((name.to_owned(), value))
+                })
+                .collect();
+        values.is_ok_and(|values| self.game.terminated(&values).unwrap_or(false))
     }
 
     /// Rewinds the running recording by `rewind_frames` (to its start, or to just after the
@@ -555,11 +614,46 @@ impl Session {
         Ok(vec![started, Event::Paused(true)])
     }
 
+    /// Whether the game's end can be seen: its `episode.terminate` reads some variable. When
+    /// it doesn't (`"0"`, a game whose RAM isn't mapped yet), a run never ends by itself, and
+    /// the player has to be given a way to end it.
+    pub fn sees_game_over(&self) -> bool {
+        !self.game.episode.terminate.variables().is_empty()
+    }
+
+    /// Records one run: as [`record_from_reset`](Self::record_from_reset), and the recording
+    /// finishes by itself `after` frames after the game is over, pausing the session (see
+    /// [`run_frame`](Self::run_frame)). The game is over on the first frame where its
+    /// `episode.terminate` holds after it has not held since the run's start.
+    ///
+    /// A game whose `episode.terminate` is a stub (`"0"`) never ends its run: see
+    /// [`sees_game_over`](Self::sees_game_over).
+    ///
+    /// Fails with nothing started if the session rewinds, which would make a run two
+    /// timelines, or if the core can't read what `episode.terminate` needs.
+    pub fn record_run(&mut self, reset_state: Option<&[u8]>, after: u64) -> Result<Vec<Event>> {
+        if self.settings.rewind_frames > 0 {
+            return Err("a run is recorded without rewinds".into());
+        }
+        for name in self.game.episode.terminate.variables() {
+            (self.core.check_ram_value(name, &self.game.ram))
+                .map_err(|error| format!("cannot tell when a run is over: {error}"))?;
+        }
+        let events = self.record_from_reset(reset_state)?;
+        self.run_end = Some(RunEnd {
+            armed: false,
+            after,
+            left: None,
+        });
+        Ok(events)
+    }
+
     /// Starts a recording from the current state (written into it), or finishes the
     /// running one.
     pub fn toggle_recording(&mut self) -> Result<Event> {
         if let Some(recorder) = self.recorder.take() {
             self.rewind = None;
+            self.run_end = None;
             let dir = recorder
                 .finish(&mut self.core)
                 .map_err(|error| format!("cannot finish the recording: {error}"))?;

@@ -229,22 +229,25 @@ fn number(dir: &Path) -> u32 {
     digits.parse().unwrap()
 }
 
-fn session(out: &Path, core_lock: Option<CoreLock>) -> Session {
-    let settings = RecordSettings {
+fn settings(out: &Path, core_lock: Option<CoreLock>, rewind_frames: u64) -> RecordSettings {
+    RecordSettings {
         dir: out.to_owned(),
         recorder: RecorderKind::Human,
         player: "test".into(),
         license: "CC0-1.0".into(),
         checks_every: NonZeroU32::new(7).unwrap(),
         core_lock,
-        rewind_frames: 0,
-    };
+        rewind_frames,
+    }
+}
+
+fn session(out: &Path, core_lock: Option<CoreLock>) -> Session {
     Session::new(
         load_testcore(&testcore_game(), None),
         testcore_game(),
         "testcore",
         None,
-        settings,
+        settings(out, core_lock, 0),
     )
 }
 
@@ -563,4 +566,149 @@ fn a_recording_from_the_reset_starts_where_an_episode_does() {
     assert_eq!(recording.meta.frames, 5);
     let mut replayer = Replayer::new(recording, load_testcore(&testcore_game(), None)).unwrap();
     assert_eq!(replayer.run_to_end().unwrap(), 5);
+}
+
+/// The testcore game with its `episode.terminate` replaced: its own needs the content, which
+/// seeds `prng`.
+fn ending_when(terminate: &str) -> gth_config::GameConfig {
+    let text = testcore_game().to_toml();
+    let changed = text.replace("score >= 20 && prng != 0", terminate);
+    assert_ne!(changed, text);
+    gth_config::GameConfig::parse(&changed, "testcore").unwrap()
+}
+
+/// A session of the game over at score 20. A scores 1 a frame, and the reset leaves 3.
+fn run_session(out: &Path) -> Session {
+    let game = ending_when("score >= 20");
+    let core = load_testcore(&game, None);
+    Session::new(core, game, "testcore", None, settings(out, None, 0))
+}
+
+/// Runs `session`'s frames with `buttons` held until it pauses itself, at most `cap`;
+/// returns the frames run and the events.
+fn run_until_paused(session: &mut Session, buttons: u16, cap: u64) -> (u64, Vec<Event>) {
+    let mut frames = 0;
+    while !session.is_paused() && frames < cap {
+        assert!(session.run_frame(buttons).unwrap());
+        frames += 1;
+    }
+    (frames, session.take_events())
+}
+
+#[test]
+fn a_run_ends_by_itself_after_game_over() {
+    let _serial = serial();
+    let out = TempDir::new("play-test");
+    let mut session = run_session(&out.0);
+    let a = RetroButton::A.bit();
+    const AFTER: u64 = 10;
+    let mut dirs = Vec::new();
+    for _ in 0..2 {
+        let events = session.record_run(None, AFTER).unwrap();
+        let [Event::RecordingStarted(dir), Event::Paused(true)] = events.as_slice() else {
+            panic!("{events:?}");
+        };
+        session.toggle_pause();
+        let (frames, events) = run_until_paused(&mut session, a, 100);
+        assert_eq!(events, [Event::RecordingFinished(dir.clone())]);
+        assert_eq!(frames, 17 + AFTER);
+        assert!(session.recording().is_none());
+        assert!(!session.run_frame(a).unwrap(), "paused");
+        dirs.push(dir.clone());
+    }
+
+    // A run stopped by hand before its game over is a recording too, and its end is forgotten:
+    // the recording after it goes on past a game over.
+    session.record_run(None, AFTER).unwrap();
+    session.toggle_pause();
+    session.run_frame(a).unwrap();
+    assert!(session.close().unwrap().is_some());
+    session.toggle_recording().unwrap();
+    assert_eq!(run_until_paused(&mut session, a, 60), (60, vec![]));
+    session.close().unwrap();
+    drop(session);
+
+    let game = ending_when("score >= 20");
+    for dir in dirs {
+        let recording = Recording::open(&dir).unwrap();
+        assert_eq!(recording.meta.frames, 17 + AFTER);
+        let mut replayer = Replayer::new(recording, load_testcore(&game, None)).unwrap();
+        let stopped = replayer.run_until_terminated(&game, u64::MAX).unwrap();
+        assert_eq!((stopped.frame, stopped.terminated), (17, true));
+        assert_eq!(replayer.run_to_end().unwrap(), 17 + AFTER);
+    }
+}
+
+#[test]
+fn a_run_ends_at_game_over_itself_when_asked_for_no_frames_after() {
+    let _serial = serial();
+    let out = TempDir::new("play-test");
+    let mut session = run_session(&out.0);
+    session.record_run(None, 0).unwrap();
+    session.toggle_pause();
+    let (frames, _) = run_until_paused(&mut session, RetroButton::A.bit(), 100);
+    assert_eq!(frames, 17);
+}
+
+#[test]
+fn a_game_with_a_stub_condition_never_ends_its_run() {
+    let _serial = serial();
+    let out = TempDir::new("play-test");
+    let game = ending_when("0");
+    let settings = settings(&out.0, None, 0);
+    let mut session = Session::new(load_testcore(&game, None), game, "testcore", None, settings);
+    assert!(!session.sees_game_over());
+    session.record_run(None, 0).unwrap();
+    session.toggle_pause();
+    let (frames, events) = run_until_paused(&mut session, RetroButton::A.bit(), 100);
+    assert_eq!((frames, events), (100, vec![]));
+    // Ended by hand, it is a recording like any other.
+    let dir = session.close().unwrap().unwrap();
+    drop(session);
+    assert_eq!(Recording::open(&dir).unwrap().meta.frames, 100);
+    assert!(run_session(&out.0).sees_game_over());
+}
+
+/// `episode.terminate` holding from the start (as a lives count not set yet makes it) is no
+/// game over until it has stopped holding.
+#[test]
+fn a_condition_that_holds_from_the_start_is_no_game_over() {
+    let _serial = serial();
+    let out = TempDir::new("play-test");
+    let game = ending_when("score < 6 || score >= 12");
+    let settings = settings(&out.0, None, 0);
+    let mut session = Session::new(load_testcore(&game, None), game, "testcore", None, settings);
+    session.record_run(None, 0).unwrap();
+    session.toggle_pause();
+    let (frames, _) = run_until_paused(&mut session, RetroButton::A.bit(), 100);
+    assert_eq!(frames, 9, "from score 3 to 12, past the start's 3 to 5");
+}
+
+#[test]
+fn a_run_is_refused_with_rewinds_or_without_its_ram() {
+    let _serial = serial();
+    let out = TempDir::new("play-test");
+    let rewinding = settings(&out.0, None, 60);
+    let mut session = Session::new(
+        load_testcore(&testcore_game(), None),
+        testcore_game(),
+        "testcore",
+        None,
+        rewinding,
+    );
+    let error = session.record_run(None, 0).unwrap_err();
+    assert!(error.contains("without rewinds"), "{error}");
+    drop(session);
+
+    let text = testcore_game().to_toml();
+    let far = text.replacen("offset = 0\n", "offset = 1000000000\n", 1);
+    assert_ne!(far, text);
+    let game = gth_config::GameConfig::parse(&far, "testcore").unwrap();
+    let settings = settings(&out.0, None, 0);
+    let mut session = Session::new(load_testcore(&game, None), game, "testcore", None, settings);
+    let error = session.record_run(None, 0).unwrap_err();
+    assert!(error.contains("cannot tell when a run is over"), "{error}");
+    assert!(session.recording().is_none());
+    drop(session);
+    assert_eq!(std::fs::read_dir(&out.0).unwrap().count(), 0);
 }

@@ -200,6 +200,18 @@ target/release/gth-play gunhed --games-dir games --data-dir <data_dir> --lock co
   ref.json` (docs/evaluation.md, "Human reference"); record at least 5 per game, since fewer
   is flagged as noisy.
 
+## Runs
+
+`Session::record_run` is for a front end that records one run after another without a
+keyboard. It makes the recording `--record-from-reset` makes, which then finishes by itself a
+given number of frames after game over and pauses the session, so the next run can start. Game
+over is the first frame where `episode.terminate` holds after it has not held since the run's
+start (the `playing` shards' rule, docs/recording-format.md, but on every frame and from the
+start rather than from the first input). Stopping a run earlier (`close`,
+`toggle_recording`) keeps it as a recording. Runs take no rewinds. A game whose `terminate` is
+still the stub `"0"` never ends its run: `Session::sees_game_over` says so, and the front end
+then has to offer a way to end it by hand.
+
 ## Bindings
 
 One TOML file per controller in `<config dir>/bindings/`, next to the user config file
@@ -392,7 +404,10 @@ rest. minifb would need cpal and gilrs anyway and lacks monitor and DPI queries.
   hash), `--rewind-seconds` refused past 600 (main.rs unit-tests the bounds and a length
   under one frame), a recording from the reset (`--record-from-reset`: its start state is a
   fresh core's after the reset script, whatever was played before; it starts paused; main.rs
-  unit-tests that it refuses rewinds), and the latency probe on the test core.
+  unit-tests that it refuses rewinds), runs (they end at game over plus the frames asked for,
+  where a replay's `run_until_terminated` stops too; a condition holding from the start is no
+  game over; one stopped by hand leaves nothing behind for the next recording), and the
+  latency probe on the test core.
 - Tests, and parts of tests, that run the `gth-play` binary need the `desktop` feature and
   are compiled out without it; the headless smoke then runs through the library.
 - The window, the audio device and gamepads are checked by hand: CI has none of them.
