@@ -51,6 +51,7 @@ class Receiver:
         keys/<key>.json             written at commit: the key's dir_name, game_id, outcome
         received/<dir_name>/        committed, waiting for or in its verify
         verified/<game_id>/<dir_name>/
+        practice/<game_id>/<dir_name>/   verified practice tries ([practice])
         desynced/<dir_name>/
         receipts.jsonl              one line per outcome (a log; ``keys/`` is the truth)
 
@@ -125,10 +126,13 @@ class Receiver:
     def _received(self, dir_name: str) -> Path:
         return self._under("received", check_dir_name(dir_name))
 
-    def _verified(self, game_id: str, dir_name: str) -> Path:
+    def _verified(self, game_id: str, dir_name: str, practice: bool) -> Path:
+        """Where a recording goes once verified. Practice tries (``[practice]``) go apart:
+        ``verified/<game_id>/`` holds whole runs for training."""
         if game_id not in self.game_ids:
             raise Refused(422, "bad-recording", f"unknown game {game_id!r}")
-        return self._under("verified", game_id, check_dir_name(dir_name))
+        kind = "practice" if practice else "verified"
+        return self._under(kind, game_id, check_dir_name(dir_name))
 
     def _desynced(self, dir_name: str) -> Path:
         return self._under("desynced", check_dir_name(dir_name))
@@ -183,7 +187,9 @@ class Receiver:
         status = (record.get("outcome") or {}).get("status")
         if status in (Status.VERIFIED, Status.DESYNCED) and received.is_dir():
             if status == Status.VERIFIED:
-                destination = self._verified(record["game_id"], dir_name)
+                # A record from before practice was accepted has no such field.
+                practice = record.get("practice", False)
+                destination = self._verified(record["game_id"], dir_name, practice)
             else:
                 destination = self._desynced(dir_name)
             if not destination.exists():
@@ -227,7 +233,7 @@ class Receiver:
         with all five files missing: the phone needs no separate "create". Everything comes
         from disk, so the answer survives a restart; a commit or a verify that a crash cut
         short is finished first (``verified`` is only answered once the recording is in
-        ``verified/``, since the phone deletes its copy on it)."""
+        ``verified/`` or ``practice/``, since the phone deletes its copy on it)."""
         check_key(key)
         with self._mutex:
             record = self._read_record(key)
@@ -332,7 +338,7 @@ class Receiver:
                     raise Refused(422, "bad-recording", f"{name}'s SHA-256 isn't the manifest's")
             meta_bytes = (staging / _native.META_TOML).read_bytes()
             # 4, before opening: what meta.toml says bounds what opening it costs.
-            game_id = _check_meta(meta_bytes, self.game_ids)
+            game_id, practice = _check_meta(meta_bytes, self.game_ids)
             # 3. It opens as a recording: hashes, counts, decompression caps.
             try:
                 check_recording(staging)
@@ -342,7 +348,8 @@ class Receiver:
             # 5 and 6. The name is free, and every destination lies under the inbox.
             destinations = [
                 self._received(manifest.dir_name),
-                self._verified(game_id, manifest.dir_name),
+                self._verified(game_id, manifest.dir_name, practice=False),
+                self._verified(game_id, manifest.dir_name, practice=True),
                 self._desynced(manifest.dir_name),
             ]
             if any(path.exists() for path in destinations) or self._key_of(manifest.dir_name):
@@ -354,6 +361,7 @@ class Receiver:
             record = {
                 "dir_name": manifest.dir_name,
                 "game_id": game_id,
+                "practice": practice,
                 "game_config_matches": matches,
                 "game_config_identical": identical,
                 "files": dict(manifest.files),
@@ -367,7 +375,8 @@ class Receiver:
 
     def verify(self, dir_name: str) -> StatusReport:
         """Replays ``received/<dir_name>`` and files it by the outcome: ``verified/<game_id>/``
-        with no desync, ``desynced/`` with its first bad frame, or left in ``received/`` as
+        (``practice/<game_id>/`` for a practice try) with no desync, ``desynced/`` with its
+        first bad frame, or left in ``received/`` as
         ``unverifiable`` with the reason (no ROM, BIOS or pinned core here, or a
         ``game.toml`` that doesn't match this checkout's, :func:`game_config_matches`).
         Each outcome is appended to ``receipts.jsonl``. The replay runs in a spawned process
@@ -407,6 +416,7 @@ class Receiver:
                 for name in (
                     "dir_name",
                     "game_id",
+                    "practice",
                     "game_config_matches",
                     "game_config_identical",
                 )
@@ -536,10 +546,10 @@ def game_config_matches(uploaded: bytes, checkout: str) -> bool:
     return compared(theirs) == compared(ours)
 
 
-def _check_meta(meta_bytes: bytes, game_ids: frozenset[str]) -> str:
+def _check_meta(meta_bytes: bytes, game_ids: frozenset[str]) -> tuple[str, bool]:
     """Commit step 4 on the uploaded ``meta.toml``: at most ``MAX_FRAMES`` frames, a game
-    this checkout has, no ``[practice]``, and parent and clip names that pass
-    :func:`check_dir_name`. Returns the game's id."""
+    this checkout has, and parent and clip names that pass :func:`check_dir_name`. Returns
+    the game's id and whether it is a practice try (``[practice]``)."""
     try:
         meta = tomllib.loads(meta_bytes.decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
@@ -552,9 +562,6 @@ def _check_meta(meta_bytes: bytes, game_ids: frozenset[str]) -> str:
     game_id = meta.get("game_id")
     if not isinstance(game_id, str) or game_id not in game_ids:
         raise Refused(422, "bad-recording", f"no game {game_id!r} in this checkout")
-    if "practice" in meta:
-        # Everything verified goes to verified/<game_id>/, which holds whole runs for training.
-        raise Refused(422, "bad-recording", "a practice try ([practice]): not accepted here yet")
     names = []
     branch = meta.get("branch")
     if branch is not None:
@@ -566,7 +573,7 @@ def _check_meta(meta_bytes: bytes, game_ids: frozenset[str]) -> str:
         if not isinstance(name, str):
             raise Refused(422, "bad-dir-name", "a [branch] parent or [[rewind]] clip isn't a name")
         check_dir_name(name)
-    return game_id
+    return game_id, "practice" in meta
 
 
 def _without_path(error: Exception, directory: Path) -> str:

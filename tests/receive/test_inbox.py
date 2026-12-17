@@ -8,6 +8,7 @@ import os
 import shutil
 import struct
 import threading
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -339,11 +340,6 @@ def test_each_client_field_is_checked_at_commit(
     assert commit(variant("branch", lambda text: text + branch)) == (422, "bad-dir-name")
     rewind = '\n[[rewind]]\nframe = 0\ncause = "manual"\nclip = "a/b.gthrec"\n'
     assert commit(variant("rewind", lambda text: text + rewind)) == (422, "bad-dir-name")
-    practice = f'\n[practice]\nspot = "Boss"\nstate_sha1 = "{"0" * 40}"\n'
-    key = put(receiver, tried := variant("practice", lambda text: text + practice))
-    with pytest.raises(receive.Refused, match="practice try") as refusal:
-        receiver.commit(key, manifest_of(tried))
-    assert (refusal.value.status, refusal.value.code) == (422, "bad-recording")
     many = variant("frames", lambda text: text.replace("\nframes = ", "\nframes = 1000000"))
     assert commit(many) == (422, "bad-recording")
 
@@ -367,6 +363,25 @@ def test_each_client_field_is_checked_at_commit(
     assert refused(lambda: receiver.commit(key, manifest_of(source))) == (422, "bad-recording")
 
     assert not (setup.inbox / "keys").exists(), "nothing refused was committed"
+
+
+def test_practice_tries_are_filed_apart(setup: Setup, tmp_path: Path):
+    """A try is replayed like a run, but never lands in ``verified/``, which is exported for
+    training; a try and a run can't share a name either."""
+    run = setup.recordings[0].path
+    tried = copy_recording(run, tmp_path / "practice" / run.name)
+    with open(tried / "meta.toml", "a", encoding="utf-8") as meta:
+        meta.write(f'\n[practice]\nspot = "Boss"\nstate_sha1 = "{"0" * 40}"\n')
+    receiver = setup.receiver()
+    key = put(receiver, tried)
+    assert receiver.commit(key, manifest_of(tried)).status is Status.STORED
+    assert receiver.verify(tried.name).status is Status.VERIFIED
+    game_id = tomllib.loads((run / "meta.toml").read_text(encoding="utf-8"))["game_id"]
+    assert (setup.inbox / "practice" / game_id / tried.name / "meta.toml").is_file()
+    assert not (setup.inbox / "verified").exists()
+    assert setup.receiver().status(key).status is Status.VERIFIED, "after a restart"
+    run_key = put(receiver, run)
+    assert refused(lambda: receiver.commit(run_key, manifest_of(run))) == (409, "name-taken")
 
 
 def test_a_name_is_never_taken_twice(setup: Setup):

@@ -102,9 +102,9 @@ uploaded in that order. A commit with files still missing answers `uploading` wi
 
 A commit checks, in order: that the key is the manifest's (`key-mismatch`); that every file
 is staged (else `uploading`) with the manifest's hash (`bad-recording`); that `meta.toml`
-parses, claims at most 1,000,000 frames, names a game the checkout has and isn't a practice
-try (`[practice]`: `verified/<game_id>/` holds whole runs; `bad-recording`)
-and names parents and clips that pass the `dir_name` pattern (`bad-dir-name`); that the
+parses, claims at most 1,000,000 frames, names a game the checkout has
+(`bad-recording`) and names parents and clips that pass the `dir_name` pattern
+(`bad-dir-name`); that the
 recording opens with every check of docs/recording-format.md and its decompression caps
 (`bad-recording`); and that no recording has the `dir_name` yet (`name-taken`).
 
@@ -166,7 +166,7 @@ and never a refusal, and of two recordings claiming one `dir_name` exactly one i
 moves the files, so after a restart (the Mac slept, the process was killed) a `GET` for a
 committed key still answers `stored` or later, never `uploading`, and recordings that were
 waiting for their verify are queued again. `verified` is answered only once the recording
-is in `verified/`: a move that a crash interrupted is finished first.
+is in `verified/` (or `practice/`): a move that a crash interrupted is finished first.
 
 ### Refusals
 
@@ -274,9 +274,10 @@ Under `--inbox`:
 |---|---|
 | `.staging/<key>/<name>` | an upload in progress |
 | `.staging/.partial/` | PUT bodies being received, renamed into place once whole and checked |
-| `keys/<key>.json` | the key's record, written at commit before the files move: `dir_name`, `game_id`, `game_config_matches`, `game_config_identical`, the manifest's `files`, the commit time, then the outcome |
+| `keys/<key>.json` | the key's record, written at commit before the files move: `dir_name`, `game_id`, `practice`, `game_config_matches`, `game_config_identical`, the manifest's `files`, the commit time, then the outcome |
 | `received/<dir_name>/` | committed, waiting for or in its verify, and `unverifiable` ones |
 | `verified/<game_id>/<dir_name>/` | replayed with no desync: what `gth export-shards` reads |
+| `practice/<game_id>/<dir_name>/` | the same for practice tries (`[practice]`, docs/recording-format.md, "Practice"): apart, since `verified/` holds whole runs for training |
 | `desynced/<dir_name>/` | kept for the investigation; the frame and detail are in its record and receipt |
 | `receipts.jsonl` | one JSON line per outcome (a log; `keys/` is what the receiver reads) |
 

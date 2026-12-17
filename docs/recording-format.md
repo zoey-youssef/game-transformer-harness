@@ -165,9 +165,9 @@ A recording with `[practice]` starts at a hard spot a person chose to repeat, fr
 taken in some earlier run, not at the game's reset: it shows many deaths at one place and
 says nothing about getting there. It replays and verifies like any other, so the label is
 what keeps it out of sets of whole runs: `gth export-shards` refuses one unless given
-`--practice` (a shard doesn't carry the label), `gth receive` doesn't accept one yet
-(docs/upload.md), and `gth reference-scores` refuses one. `state_sha1` tells which spot it
-was after the list is renamed or renumbered. It usually isn't `[start]`'s `sha1`: that is the
+`--practice` (a shard doesn't carry the label), `gth receive` files it apart from the runs
+(docs/upload.md, "Files on the Mac"), and `gth reference-scores` refuses one. `state_sha1` tells
+which spot it was after the list is renamed or renumbered. It usually isn't `[start]`'s `sha1`: that is the
 state as the core saved it again after loading the spot and settling.
 
 ## Recording and replaying
