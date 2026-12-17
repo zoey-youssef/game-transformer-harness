@@ -244,10 +244,11 @@ real receiver on loopback (`tests/upload_join.py`: a fresh test-core recording, 
 from `receive.pair`, `receive.serve` with a cores lock pinning the test core) and runs
 `UploadJoinTest.kt` on the JVM: `UploadWorker.step` over `HttpsUploadClient`, with the
 `pairing.json` the receiver wrote, pass after pass until the receiver answers `verified`, then
-the phone's deletion. Only WorkManager and mDNS discovery are left out (the address is the
-pairing's). Outside the script the Kotlin test skips; the script fails unless the test's JUnit
-report shows it ran and passed, so a skip can't pass for a join. Locally, with the Python env
-and JDK 21:
+the phone's deletion. A second test downloads the release and the game files that the receiver
+offers, and compares them with the originals. Only WorkManager and mDNS discovery are left out
+(the address is the pairing's). Outside the script the Kotlin test skips; the script fails unless
+the test's JUnit report shows it ran and passed, so a skip can't pass for a join. Locally, with the
+Python env and JDK 21:
 
 ```sh
 JAVA_HOME=$(/usr/libexec/java_home -v 21) scripts/upload-join.sh -Pgth.native=skip
@@ -398,7 +399,9 @@ If the phone missed step 1, type the new address in the app's Settings ("Receive
 ## App releases
 
 The receiver knows the app's builds from one folder, `--releases-dir`, which it only reads.
-A build gets there from the machine that made it, with the Android SDK at hand:
+A build gets there from the machine that made it, with the Android SDK at hand. From a clean
+checkout of main, `scripts/publish-app.sh` does it all (docs/android.md, "Publishing an update"); its
+last step alone is:
 
 ```sh
 gth receive publish app-debug.apk --releases-dir DIR --commit <full hash>

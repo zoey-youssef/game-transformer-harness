@@ -1,5 +1,11 @@
 package io.github.zoeyyoussef.gth.upload
 
+import io.github.zoeyyoussef.gth.GameStatus
+import io.github.zoeyyoussef.gth.update.GameFetcher
+import io.github.zoeyyoussef.gth.update.GamesState
+import io.github.zoeyyoussef.gth.update.UpdateState
+import io.github.zoeyyoussef.gth.update.UpdateWorker
+import io.github.zoeyyoussef.gth.update.UpdateWorker.Fetched
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -19,6 +25,9 @@ import org.junit.rules.TemporaryFolder
  * opens again) until the receiver answers `verified`. Only
  * the Android framework is left out: WorkManager (the passes are this test's loop) and mDNS
  * discovery (the candidates are the pairing's address, as when discovery finds nothing).
+ *
+ * The second test downloads what the same receiver offers, an app release and the files of the
+ * test core's game, over the same client ([UpdateWorker.fetch], [GameFetcher]).
  *
  * Runs only under `scripts/upload-join.sh`, which starts the receiver (`tests/upload_join.py`)
  * and sets `GTH_UPLOAD_JOIN` to its work directory; skipped otherwise.
@@ -82,6 +91,58 @@ class UploadJoinTest {
         assertFalse("the phone's copy is deleted", dir.exists())
         assertEquals(1, state.summary().safe)
         assertTrue(source.isDirectory)
+    }
+
+    @Test
+    fun theAppDownloadsAReleaseAndAGamesFiles() {
+        val join = System.getenv("GTH_UPLOAD_JOIN")
+        assumeTrue("GTH_UPLOAD_JOIN is unset: run scripts/upload-join.sh", join != null)
+        val ready = JSONObject(File(join!!, "ready.json").readText())
+        val pairing = Pairing.load(File(join, "pairing.json"))!!
+        val uploads = UploadState(temp.newFolder("recordings"))
+        val client = HttpsUploadClient(pairing, { uploads.candidates(emptyList(), pairing) })
+
+        val updates = UpdateState(File(temp.root, "update"))
+        until(Fetched.READY) {
+            UpdateWorker.fetch(client, updates, uploads, 2000, { Long.MAX_VALUE }) { false }
+        }
+        val release = updates.offer()!!
+        assertEquals("0.2.1", release.versionName)
+        val apk = File(ready.getString("apk"))
+        assertEquals(Protocol.sha256(apk), Protocol.sha256(updates.apk(release)))
+
+        // The phone has none of the game's files; it wants its BIOS files by game.toml's names.
+        val files = ready.getJSONObject("games")
+        val bios = files.keys().asSequence().filter { it.startsWith("system/") }
+            .map { it.removePrefix("system/") }.toList()
+        val game = GameStatus(
+            "testcore", "gth_testcore", "testcore.gthc", hasContent = false, contentDir = null,
+            missingParents = emptyList(), missingBios = bios, hasCore = true, corePinned = true,
+            hasResume = false, error = null,
+        )
+        val external = temp.newFolder("external")
+        val state = GamesState(File(temp.root, "received.json"))
+        until(Fetched.READY) { // not at once: the receiver hashes its files first
+            GameFetcher(client, state, external, { Long.MAX_VALUE }, { false }, { false })
+                .run(listOf(game))
+        }
+        assertEquals(1, state.arrived())
+        val got = external.walk().filter { it.isFile }
+            .associate { it.relativeTo(external).path to Protocol.sha256(it) }
+        val want = files.keys().asSequence()
+            .associateWith { Protocol.sha256(File(files.getString(it))) }
+        assertEquals(want, got)
+    }
+
+    /** Passes, as the worker makes them, until one ends with [wanted]. */
+    private fun until(wanted: Fetched, pass: () -> Fetched) {
+        val deadline = System.nanoTime() + DEADLINE_NS
+        while (true) {
+            val fetched = pass()
+            if (fetched == wanted) return
+            if (System.nanoTime() > deadline) fail("the last pass ended $fetched, not $wanted")
+            Thread.sleep(PASS_INTERVAL_MS)
+        }
     }
 
     private companion object {

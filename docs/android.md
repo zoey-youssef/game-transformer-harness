@@ -688,6 +688,20 @@ asked (`UpdateState`). `UpdateWorker.fetch`, `UpdateGate`, `UpdateState` and `Up
 Kotlin, tested on the JVM; `Installer` and the two broadcast receivers were run on an emulator
 (Android 16).
 
+### Publishing an update
+
+On the Mac, from a clean checkout of main with the Python env and what
+["Building on the Mac"](#building-on-the-mac) needs:
+
+```sh
+scripts/publish-app.sh 0.2.1 <releases dir> -Pgth.debugKeystore=$HOME/.config/gth/android-debug.keystore
+```
+
+It refuses a commit that isn't on origin/main, fetches the cores `cores.lock` pins for the phone, builds
+the signed APK with that version, and has `gth receive publish` check it and put it in the folder.
+The receiver offers it from the next request on, and the phone takes it when its app is next
+opened. A bad release is replaced by a higher version: the phone refuses a lower one.
+
 ### Games from the receiver
 
 When the app is the newest release, the same pass asks the receiver which files its games need

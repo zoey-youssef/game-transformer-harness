@@ -14,8 +14,9 @@ Argument: a work directory, empty or missing. It writes there:
 
 - ``pairing.json``, what ``gth receive pair --adb`` would write into the app;
 - ``ready.json``, written last: ``{"recording": <the recording's directory>, "inbox": <the
-  receiver's inbox>}``. The server starts listening just after; the client retries until it
-  does.
+  receiver's inbox>, "apk": <the release it offers>, "games": <the content, parent and BIOS files
+  of the test core's game, by where the app must put them>}``. The server starts listening just
+  after; the client retries until it does.
 """
 
 import hashlib
@@ -24,6 +25,7 @@ import os
 import shutil
 import socket
 import sys
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -82,6 +84,28 @@ def lock_pinning(name: str, library: Path) -> _native.CoresLock:
     return _native.CoresLock.parse(text, "upload join lock")
 
 
+def release(releases: Path) -> Path:
+    """A release of version 0.2.1 whose "APK" holds the test core's game, as ``gth receive
+    publish`` would leave it: that needs a real app and the Android tools."""
+    directory = releases / str(receive.version_code("0.2.1"))
+    directory.mkdir(parents=True)
+    apk = directory / "gth-0.2.1.apk"
+    with zipfile.ZipFile(apk, "w") as archive:
+        archive.write(GAMES_DIR / "testcore" / "game.toml", "assets/games/testcore/game.toml")
+        archive.writestr("filler", np.random.default_rng(3).bytes(1_000_000))
+    made = receive.Release(
+        directory=directory,
+        version_name="0.2.1",
+        version_code=int(directory.name),
+        size=apk.stat().st_size,
+        sha256=hashlib.sha256(apk.read_bytes()).hexdigest(),
+        commit="0" * 40,
+        signer_sha256="0" * 64,
+    )
+    (directory / "release.json").write_text(made.to_json(), encoding="utf-8")
+    return apk
+
+
 def free_port() -> int:
     """A loopback port nothing listens on now (the pairing names the port before serving)."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
@@ -108,10 +132,27 @@ def main() -> int:
     inbox = work / "inbox"
     checker = receive.Checker(data, roms, GAMES_DIR, lock_pinning("gth_testcore", core), None)
     receiver = receive.Receiver(inbox, checker)
-    ready = json.dumps({"recording": str(recording), "inbox": str(inbox)})
+    apk = release(work / "releases")
+    releases = receive.Releases(work / "releases")
+    system = data / "system"
+    offers = receive.Offers(releases, receive.GameFiles(releases, GAMES_DIR, roms, system))
+    games = {
+        "roms/received/testcore/testcore.gthc": roms / "sub" / "renamed.gthc",
+        "roms/received/testcore/gth_testcore_parent.zip": roms / "sub" / "gth_testcore_parent.zip",
+        "system/gth_testcore_bios.bin": system / "gth_testcore_bios.bin",
+        "system/gth/gth_testcore_bios.zip": system / "gth" / "gth_testcore_bios.zip",
+    }
+    ready = json.dumps(
+        {
+            "recording": str(recording),
+            "inbox": str(inbox),
+            "apk": str(apk),
+            "games": {name: str(path) for name, path in games.items()},
+        }
+    )
     (work / "ready.json.tmp").write_text(ready, encoding="utf-8")
     (work / "ready.json.tmp").replace(work / "ready.json")
-    return receive.serve(receiver, config, "127.0.0.1", port, stop)
+    return receive.serve(receiver, config, "127.0.0.1", port, stop, offers)
 
 
 if __name__ == "__main__":
