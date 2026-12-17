@@ -22,7 +22,9 @@ One module per concern, each name re-exported here:
 - ``replay``: the check's replay in its own process, and its timeout;
 - ``pairing``: the credentials, :func:`pair` and the LAN address;
 - ``server``: :class:`ReceiverServer`, the mDNS advert and :func:`serve`;
-- ``cli``: ``gth receive pair`` and ``serve``;
+- ``releases``: :class:`Releases`, the app builds in the releases folder;
+- ``publishing``: :func:`publish`, which checks a build and puts it there;
+- ``cli``: ``gth receive pair``, ``serve`` and ``publish``;
 - ``_durable``: writes and renames that survive a power cut.
 """
 
@@ -53,6 +55,8 @@ from gtharness.receive.protocol import (
     recording_key,
 )
 from gtharness.receive.published import Builds, Published
+from gtharness.receive.publishing import publish
+from gtharness.receive.releases import Release, Releases, version_code
 from gtharness.receive.replay import replay_timeout
 from gtharness.receive.server import LINGER_BYTES, LINGER_SECONDS, ReceiverServer, Stop, serve
 
@@ -78,6 +82,8 @@ __all__ = [
     "Receiver",
     "ReceiverServer",
     "Refused",
+    "Release",
+    "Releases",
     "Status",
     "StatusReport",
     "Stop",
@@ -91,7 +97,9 @@ __all__ = [
     "lan_address",
     "main",
     "pair",
+    "publish",
     "recording_key",
     "replay_timeout",
     "serve",
+    "version_code",
 ]

@@ -8,6 +8,7 @@ import io
 import json
 import shutil
 import ssl
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -100,6 +101,57 @@ def pinned_lock(name: str, sha256: str | None, library_version: str = "0.1.0") -
         f"[cores.{name}.artifacts]\n{artifacts}"
     )
     return _native.CoresLock.parse(text, "test lock")
+
+
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+SIGNER = "ab" * 32
+PHONE_CORE = b"stands in for the test core's build for the phone"
+
+
+def phone_lock_text() -> str:
+    """A cores lock pinning ``PHONE_CORE`` as the test core's build for the phone."""
+    return (
+        'build = "test/glibc-0"\n'
+        'android_build = "ndk-0/api-0"\n\n'
+        "[cores.gth_testcore]\n"
+        'repo = "https://example.invalid/core"\n'
+        f'commit = "{COMMIT}"\n'
+        'library_version = "0.1.0"\n\n'
+        "[cores.gth_testcore.artifacts]\n"
+        f'{cores.ANDROID_TARGET} = "{hashlib.sha256(PHONE_CORE).hexdigest()}"\n'
+    )
+
+
+def make_apk(path: Path, game_toml: str, **changes: bytes | None) -> Path:
+    """The parts of an app build ``publish`` reads, zipped: the lock, the test core's game, its
+    phone build and a native library with the commit in it. ``changes`` replaces a member's
+    bytes, or leaves it out (None), by its file name without the extension."""
+    members = {
+        "assets/cores.lock": phone_lock_text().encode(),
+        "assets/games/testcore/game.toml": game_toml.encode(),
+        "lib/arm64-v8a/libgth_testcore_libretro.so": PHONE_CORE,
+        "lib/arm64-v8a/libgth_android.so": b"\0" + COMMIT.encode() + b"\0",
+    }
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in members.items():
+            changed = changes.get(Path(name).stem, data)
+            if changed is not None:
+                archive.writestr(name, changed)
+    return path
+
+
+def publish_testcore(
+    monkeypatch: pytest.MonkeyPatch,
+    releases: Path,
+    apk: Path,
+    version: str = "0.2.0",
+    signer: str = SIGNER,
+    package: str = receive.PACKAGE,
+) -> receive.Release:
+    """Publishes ``apk`` as ``version``, with what the Android tools would say of it."""
+    said = (package, receive.version_code(version), version, signer)
+    monkeypatch.setattr("gtharness.receive.publishing.identity", lambda apk, tools: said)
+    return receive.publish(apk, releases, COMMIT, Path("tools"))
 
 
 def sha256(path: Path) -> str:

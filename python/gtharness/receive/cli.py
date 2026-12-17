@@ -1,4 +1,4 @@
-"""``gth receive``'s command line: ``pair`` and ``serve``."""
+"""``gth receive``'s command line: ``pair``, ``serve`` and ``publish``."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from gtharness.receive.inbox import Receiver
 from gtharness.receive.pairing import pair
 from gtharness.receive.protocol import DEFAULT_PORT, PACKAGE
 from gtharness.receive.published import Published
+from gtharness.receive.publishing import build_tools, publish
 from gtharness.receive.server import Stop, serve
 
 
@@ -57,6 +58,20 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     serving.add_argument(
         "--lock", type=Path, default=cores.LOCK, help="default: the checkout's cores.lock"
     )
+    publishing = actions.add_parser(
+        "publish",
+        help="check an app build and put it in the releases folder",
+        description="Run where the app is built: it needs the Android build tools. Changes"
+        ' nothing unless every check passes (docs/upload.md, "App releases").',
+    )
+    publishing.add_argument("apk", type=Path)
+    publishing.add_argument("--releases-dir", type=Path, required=True)
+    publishing.add_argument(
+        "--commit", required=True, help="the full hash of the commit the APK was built from"
+    )
+    publishing.add_argument(
+        "--build-tools", type=Path, help="default: the newest in ANDROID_HOME/build-tools"
+    )
 
 
 def _add_credentials_dir(parser: argparse.ArgumentParser) -> None:
@@ -96,6 +111,14 @@ def main(args: argparse.Namespace) -> int:
             print(
                 f"gth receive: paired as {pairing.host}:{pairing.port}, certificate SHA-256"
                 f" {pairing.cert_sha256}; pairing.json {where}"
+            )
+            return 0
+        if args.action == "publish":
+            tools = build_tools(args.build_tools)
+            release = publish(args.apk, args.releases_dir, args.commit, tools)
+            print(
+                f"gth receive: published {release.version_name} ({release.version_code}), SHA-256"
+                f" {release.sha256}, signer {release.signer_sha256}: {release.directory}"
             )
             return 0
         stop = Stop.install()

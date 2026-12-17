@@ -340,6 +340,33 @@ that (its RAM variables, continue-script frames). A recording made before a game
 rules gives shards without the newer RAM columns, so reward and score code that needs them skips
 or refuses it; `game_config_identical: false` flags such recordings.
 
+## App releases
+
+The receiver knows the app's builds from one folder, `--releases-dir`, which it only reads.
+A build gets there from the machine that made it, with the Android SDK at hand:
+
+```sh
+gth receive publish app-debug.apk --releases-dir DIR --commit <full hash>
+```
+
+```
+<releases dir>/<versionCode>/
+  release.json             format version, version name and code, the APK's size and SHA-256,
+                           the commit, the SHA-256 of the signing certificate
+  gth-<version>.apk
+```
+
+`publish` changes nothing unless the APK is this app, its signature verifies, its version is
+above every release there (versionCode follows docs/android.md, "Releases"), its signer is the
+newest release's, its games load, its cores are exactly the ones its own `cores.lock` pins for
+the phone, and its native library carries `--commit`. The finished folder appears by one rename.
+
+The folder is read again whenever it is needed, so a new release needs no restart. A release counts
+only while its APK has the right hash: one still being copied to another machine, or damaged, is
+left out, and the log says why. Only the newest is needed: a recording's check doesn't use the
+folder. The signing key is never read by any of this: Gradle signs the APK, and `publish` only looks
+at the result.
+
 ## Running the receiver
 
 ```sh
