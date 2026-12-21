@@ -9,6 +9,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = {"win32": "gth_testcore.dll", "darwin": "libgth_testcore.dylib"}.get(
     sys.platform, "libgth_testcore.so"
@@ -36,6 +38,14 @@ def build_testcore() -> Path:
                 if Path(file).name == LIBRARY:
                     return Path(file)
     raise AssertionError(f"cargo didn't report {LIBRARY}")
+
+
+def numbered_sound(first: int, last: int) -> np.ndarray:
+    """What the test core plays on its frames ``first`` to ``last`` (counted since its load or
+    reset, from 1) with ``gth_testcore_sound = "on"`` (docs/libretro.md, "Test core"), as
+    ``int16[samples, 2]``."""
+    left = np.arange(800 * first, 800 * (last + 1)).astype(np.int16)  # wraps
+    return np.stack([left, ~left], axis=1)
 
 
 # games/testcore/game.toml's files: not ROMs, so tests write them.

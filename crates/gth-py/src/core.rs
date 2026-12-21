@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
-use numpy::PyArray3;
+use numpy::ndarray::Array2;
+use numpy::{IntoPyArray, PyArray2, PyArray3};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -331,6 +332,35 @@ impl Core {
     #[getter]
     fn asks_av_enable(&self) -> errors::Result<bool> {
         Ok(self.core.as_ref().ok_or_else(closed)?.asks_av_enable())
+    }
+
+    /// Whether the core's sound is kept for `take_audio` (`gth_core::Core::set_audio_capture`).
+    /// Off after loading: the samples are then dropped, never copied. Turning it off discards
+    /// the samples kept so far.
+    #[getter]
+    fn get_audio_capture(&self) -> errors::Result<bool> {
+        Ok(self.core.as_ref().ok_or_else(closed)?.captures_audio())
+    }
+
+    #[setter]
+    fn set_audio_capture(&mut self, capture: bool) -> errors::Result<()> {
+        self.core()?.set_audio_capture(capture);
+        Ok(())
+    }
+
+    /// The sound of every frame run since the last call (or since `audio_capture` was turned
+    /// on), and forgets it: `int16[samples, 2]`, left then right, at `av_info()["sample_rate"]`
+    /// Hz. Empty (`[0, 2]`) while `audio_capture` is off.
+    fn take_audio<'py>(&mut self, py: Python<'py>) -> errors::Result<Bound<'py, PyArray2<i16>>> {
+        let core = self.core()?;
+        let samples = py.detach(|| {
+            let mut samples = Vec::new();
+            core.take_audio(&mut samples);
+            samples
+        });
+        Ok(Array2::from_shape_vec((samples.len() / 2, 2), samples)
+            .expect("the core's samples come in stereo pairs")
+            .into_pyarray(py))
     }
 
     /// Bytes per observation pixel: 1 under `grayscale`, else 3.

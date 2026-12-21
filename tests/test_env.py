@@ -26,6 +26,7 @@ from gtharness import _native
 from gtharness.env import RetroEnv
 from gtharness.errors import ConfigError, CoreLoadError, HarnessError
 from gtharness.rewards import score_delta
+from testcore_files import numbered_sound
 
 # Directions (docs/actions.md).
 NEUTRAL, RIGHT, DOWN_RIGHT = 0, 3, 4
@@ -588,6 +589,61 @@ def test_native_core_info(testcore_path: Path, tmp_path: Path):
     finally:
         core.close()
     assert core.closed
+
+
+def test_native_core_captures_audio(testcore_path: Path, tmp_path: Path):
+    options = {"gth_testcore_sound": "on"}
+    core = _native.Core(
+        testcore_path, None, tmp_path, options, 0, 8, 8, None, 0, "area", False, False
+    )
+
+    def taken() -> np.ndarray:
+        audio = core.take_audio()
+        assert (audio.dtype, audio.ndim, audio.shape[1]) == (np.int16, 2, 2)
+        return audio
+
+    try:
+        assert core.av_info()["sample_rate"] == 48_000
+        assert core.audio_capture is False
+        core.step(4, 0, 0.0)
+        assert len(taken()) == 0, "dropped while off"
+
+        core.audio_capture = True
+        assert core.audio_capture is True
+        first = 5
+        for hide in (False, True):
+            core.hide_unseen_frames = hide
+            core.step(4, 0, 0.0)
+            audio = taken()
+            # Every frame of the step, drawn or not.
+            np.testing.assert_array_equal(audio, numbered_sound(first, first + 3))
+            first += 4
+        assert audio[:2].tolist() == [[7200, -7201], [7201, -7202]], "left, right"
+        assert len(taken()) == 0, "taken once"
+
+        core.step(1, 0, 0.0)
+        core.audio_capture = True
+        core.reset()
+        core.run_inputs([(0, 2)])
+        # Kept, across a reset and capture being set again, until taken.
+        kept = np.concatenate([numbered_sound(13, 13), numbered_sound(1, 2)])
+        np.testing.assert_array_equal(taken(), kept)
+
+        core.step(1, 0, 0.0)
+        core.audio_capture = False
+        core.step(1, 0, 0.0)
+        assert len(taken()) == 0, "turning it off discards what was kept"
+        core.audio_capture = True
+        core.step(1, 0, 0.0)
+        np.testing.assert_array_equal(taken(), numbered_sound(5, 5))
+    finally:
+        core.close()
+    # Its memory is its own (docs/native.md, "Arrays").
+    np.testing.assert_array_equal(audio, numbered_sound(9, 12))
+    with pytest.raises(ValueError, match="closed"):
+        core.take_audio()
+    with pytest.raises(ValueError, match="closed"):
+        core.audio_capture = True
 
 
 def test_steps_per_second(testcore_path: Path, tmp_path: Path):

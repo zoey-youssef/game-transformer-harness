@@ -124,6 +124,14 @@ path, so the env imports it from `_native` directly.
   None (the default) to decline its question; `asks_av_enable` is whether it has asked. For
   the cost split only: some cores keep other state when they skip work (docs/performance.md,
   "Cost split").
+- `audio_capture` (default False: the core's samples are dropped without a copy) keeps the
+  sound of every frame run, the ones a `step` skips included, for `take_audio()`. That returns
+  what was made since the last call as a new `int16[samples, 2]` array (left, right) at
+  `av_info()["sample_rate"]` Hz, and forgets it; while capture is off it is empty. Take it
+  after each `step` for that step's sound. Samples pile up until taken, without a limit (about
+  192 kB per emulated second at 48 kHz), and `reset`, `unserialize` and `run_inputs` don't drop
+  them, so take and ignore them after a reset. The count per frame can vary (the rate needn't
+  be a multiple of the frame rate). Turning `audio_capture` off discards what is kept.
 - `hide_unseen_frames` (default False) has `step` tell the core not to draw the frames the
   observation doesn't use (docs/libretro.md, "Hidden frames"). It has no effect while
   recording. `Core` takes it for any core: `RetroEnv`, which sets it, checks the list.
