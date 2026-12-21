@@ -141,13 +141,22 @@ fn audio_is_kept_only_while_captured() {
     core.run_frames(1, 0);
     core.take_audio(&mut audio);
     assert!(audio.is_empty(), "headless drops audio");
+    assert!(!core.captures_audio());
     core.set_audio_capture(true);
-    core.run_frames(2, 0);
+    assert!(core.captures_audio());
+    core.run_frames(1, 0);
+    core.set_audio_capture(true);
+    core.run_frames(1, 0);
     core.take_audio(&mut audio);
-    assert_eq!(audio, vec![0; 2 * 2 * 800], "two frames of silent stereo");
+    assert_eq!(
+        audio,
+        vec![0; 2 * 2 * 800],
+        "two frames of silent stereo, kept when capture is set again"
+    );
     core.take_audio(&mut audio);
     assert_eq!(audio.len(), 2 * 2 * 800, "taken once");
     core.set_audio_capture(false);
+    assert!(!core.captures_audio());
     core.run_frames(1, 0);
     core.take_audio(&mut audio);
     assert_eq!(audio.len(), 2 * 2 * 800);

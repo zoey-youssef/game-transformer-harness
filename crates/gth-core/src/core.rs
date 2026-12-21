@@ -545,9 +545,17 @@ impl Core {
 
     /// Whether to keep the core's audio samples for [`take_audio`](Self::take_audio) (a
     /// player that plays them) or drop them (headless, the state after loading). Turning
-    /// capture on or off discards the samples kept so far.
+    /// capture off discards the samples kept so far; setting it to what it is does nothing.
     pub fn set_audio_capture(&mut self, capture: bool) {
-        host::host().audio = capture.then(Vec::new);
+        let mut host = host::host();
+        if host.audio.is_some() != capture {
+            host.audio = capture.then(Vec::new);
+        }
+    }
+
+    /// Whether audio is captured ([`set_audio_capture`](Self::set_audio_capture)).
+    pub fn captures_audio(&self) -> bool {
+        host::host().audio.is_some()
     }
 
     /// What the core is told will be used of the frames it runs from now on
