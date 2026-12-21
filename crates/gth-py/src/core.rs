@@ -103,6 +103,13 @@ pub(crate) fn native_frame<'py>(
     ))
 }
 
+/// Moves interleaved stereo `samples` into an `int16[samples, 2]` array without copying.
+pub(crate) fn audio_array(py: Python<'_>, samples: Vec<i16>) -> Bound<'_, PyArray2<i16>> {
+    Array2::from_shape_vec((samples.len() / 2, 2), samples)
+        .expect("the core's samples come in stereo pairs")
+        .into_pyarray(py)
+}
+
 /// `Color::Gray` for `grayscale`, else `Color::Rgb`.
 pub(crate) fn color(grayscale: bool) -> gth_frame::Color {
     if grayscale {
@@ -358,9 +365,7 @@ impl Core {
             core.take_audio(&mut samples);
             samples
         });
-        Ok(Array2::from_shape_vec((samples.len() / 2, 2), samples)
-            .expect("the core's samples come in stereo pairs")
-            .into_pyarray(py))
+        Ok(audio_array(py, samples))
     }
 
     /// Bytes per observation pixel: 1 under `grayscale`, else 3.

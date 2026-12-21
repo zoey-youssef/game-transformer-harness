@@ -176,7 +176,10 @@ explicit arguments as `Core`'s. `step()` replays one agent step (GIL released) a
 verifies the rest without rendering. `run_to(frame)` replays frame by frame without rendering
 until `frame` frames have run in all (stopping inside a step if need be) or the recording ends,
 and returns the frames replayed. `memory(id)`, `option(key)` and `native_frame()` are `Core`'s,
-on the replayed core, for `gth dump`. The optional `core_options` are set over the
+on the replayed core, for `gth dump`; so are `audio_capture` and `take_audio()`, for the sound
+of the frames replayed, at `audio_sample_rate` Hz. As there, samples pile up until taken, about
+192 kB per emulated second at 48 kHz (`run_to_end` keeps the whole rest of the recording's), so
+take them every step or few when only a part is needed at once. The optional `core_options` are set over the
 recording's: if one differs from it, checks compare the RAM but not frame hashes
 (`compares_frames`), for options that change only the output, such as `gth dump`'s PCE
 framing. A desync raises `DesyncError`. Like

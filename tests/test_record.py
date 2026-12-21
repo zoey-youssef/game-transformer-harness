@@ -18,6 +18,7 @@ from gtharness.errors import ConfigError, DesyncError, HarnessError
 from gtharness.record import Record, Replayer
 from gtharness.rewards import score_delta
 from record_support import record
+from testcore_files import numbered_sound
 
 FRAMESKIP = 3
 A = 1 << 8
@@ -127,6 +128,40 @@ def test_episodes_are_recorded_and_replay_the_same_frames(
     with replayer(paths[0], testcore_path, content, obs_height=100, obs_width=50, rotate=0) as r:
         frames = [obs for *_, obs in replay_all(r)]
     assert len(frames) == 201 and frames[0].shape == (100, 50, 3)
+
+
+def test_a_replay_gives_its_sound(
+    testcore_path: Path, testcore_data: Path, content: Path, tmp_path: Path
+):
+    paths, _, _ = play(testcore_path, testcore_data, record(tmp_path / "recordings"), 1, 20)
+    options = {"gth_testcore_sound": "on"}
+    with replayer(paths[0], testcore_path, content, core_options=options) as replay:
+
+        def taken() -> np.ndarray:
+            audio = replay.take_audio()
+            assert (audio.dtype, audio.ndim, audio.shape[1]) == (np.int16, 2, 2)
+            return audio
+
+        # The recording starts after the reset script, whose frames the core has counted.
+        script = replay.game.reset_inputs
+        assert script is not None
+        start = sum(frames for _, frames in script)
+        assert replay.audio_sample_rate == 48_000
+        assert replay.audio_capture is False
+        replay.step()
+        assert len(taken()) == 0, "off until set"
+        replay.audio_capture = True
+        assert replay.audio_capture is True
+        replay.step()
+        expected = numbered_sound(start + FRAMESKIP + 1, start + 2 * FRAMESKIP)
+        np.testing.assert_array_equal(taken(), expected)
+        assert replay.run_to_end() == 21 * FRAMESKIP, "no desync"
+        expected = numbered_sound(start + 2 * FRAMESKIP + 1, start + 21 * FRAMESKIP)
+        np.testing.assert_array_equal(taken(), expected)
+        replay.audio_capture = False
+        assert len(taken()) == 0
+    with pytest.raises(ValueError, match="closed"):
+        replay.take_audio()
 
 
 def test_a_replay_stops_at_any_frame_with_its_memory_and_native_frame(

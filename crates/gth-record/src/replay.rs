@@ -476,6 +476,19 @@ impl Replayer {
         self.core.read_mapped(address, len)
     }
 
+    /// Whether to keep the sound of the frames replayed from now on for
+    /// [`take_audio`](Self::take_audio), as [`Core::set_audio_capture`]: off after loading.
+    /// Capture only reads what the core makes, so it can't desync the replay. Samples pile up
+    /// without a limit until taken, about 192 kB per emulated second at 48 kHz.
+    pub fn set_audio_capture(&mut self, capture: bool) {
+        self.core.set_audio_capture(capture);
+    }
+
+    /// Appends the sound kept since the last call to `out`, as [`Core::take_audio`].
+    pub fn take_audio(&mut self, out: &mut Vec<i16>) {
+        self.core.take_audio(out);
+    }
+
     /// Replays the rest of the recording; returns the number of frames replayed in all.
     pub fn run_to_end(&mut self) -> Result<u64> {
         while self.step()?.is_some() {}

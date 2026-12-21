@@ -5,13 +5,13 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use numpy::PyArray3;
+use numpy::{PyArray2, PyArray3};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyTuple};
 
 use crate::config::GameConfig;
-use crate::core::{native_frame, pipeline, render};
+use crate::core::{audio_array, native_frame, pipeline, render};
 use crate::errors;
 
 /// The replayer (`None` once closed, which unloads its core) and its observation pipeline.
@@ -174,6 +174,38 @@ impl Replayer {
     /// `Core.native_frame`: black at the base size before the first frame.
     fn native_frame<'py>(&self, py: Python<'py>) -> errors::Result<Bound<'py, PyArray3<u8>>> {
         native_frame(py, self.replayer()?.core())
+    }
+
+    /// Whether the sound of the frames replayed is kept for `take_audio`, as
+    /// `Core.audio_capture`: off after loading, and turning it off discards what was kept.
+    /// Samples pile up without a limit until taken, about 192 kB per emulated second at 48 kHz.
+    #[getter]
+    fn get_audio_capture(&self) -> errors::Result<bool> {
+        Ok(self.replayer()?.core().captures_audio())
+    }
+
+    #[setter]
+    fn set_audio_capture(&mut self, capture: bool) -> errors::Result<()> {
+        self.replayer_mut()?.set_audio_capture(capture);
+        Ok(())
+    }
+
+    /// The sound of the frames replayed since the last call, and forgets it, as
+    /// `Core.take_audio`: `int16[samples, 2]`, left then right, at `audio_sample_rate` Hz.
+    fn take_audio<'py>(&mut self, py: Python<'py>) -> errors::Result<Bound<'py, PyArray2<i16>>> {
+        let replayer = self.replayer_mut()?;
+        let samples = py.detach(|| {
+            let mut samples = Vec::new();
+            replayer.take_audio(&mut samples);
+            samples
+        });
+        Ok(audio_array(py, samples))
+    }
+
+    /// The samples a second of `take_audio`, as the core reports it.
+    #[getter]
+    fn audio_sample_rate(&self) -> errors::Result<f64> {
+        Ok(self.replayer()?.core().av_info().sample_rate)
     }
 
     /// Whether checks compare frame hashes: not when `core_options` changed one of the

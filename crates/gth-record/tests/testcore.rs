@@ -155,6 +155,25 @@ fn run_to_stops_at_a_frame_inside_a_step_with_its_memory() {
 }
 
 #[test]
+fn a_replay_keeps_its_sound_while_captured() {
+    let _serial = serial();
+    let dir = TempDir::new("record-test");
+    let (path, _) = record(&dir.0, 100, 10, &mut Rng(9));
+    let mut replayer = replay(&path, &content(&dir.0)).unwrap();
+    let mut audio = Vec::new();
+    replayer.run_to(10).unwrap();
+    replayer.take_audio(&mut audio);
+    assert!(audio.is_empty(), "off after loading");
+    replayer.set_audio_capture(true);
+    replayer.run_to(13).unwrap();
+    replayer.take_audio(&mut audio);
+    assert_eq!(audio.len(), 3 * 2 * 800, "stereo, 800 samples a frame");
+    assert_eq!(replayer.run_to_end().unwrap(), 100, "no desync");
+    replayer.take_audio(&mut audio);
+    assert_eq!(audio.len(), 90 * 2 * 800);
+}
+
+#[test]
 fn a_sticky_recording_keeps_the_effective_masks_and_replays_without_desync() {
     let _serial = serial();
     let dir = TempDir::new("record-test");
