@@ -37,7 +37,11 @@ WIDTH, HEIGHT = 320, 240
 
 
 def config(
-    orientation: int = 0, crop: str = "", ram: bool = True, extra_ram: str = ""
+    orientation: int = 0,
+    crop: str = "",
+    ram: bool = True,
+    extra_ram: str = "",
+    core_options: str = "",
 ) -> _native.GameConfig:
     """The test core with A as shot and B as bomb (aux1 and aux2 unmapped), a one-frame reset
     script and its score."""
@@ -50,6 +54,7 @@ content = {{ file = "none.gthc", size = 0, sha1 = "{"0" * 40}", crc32 = "0000000
 buttons = {{ a = "shot", b = "bomb" }}
 reset = {{ script = [{{ press = [], frames = 1 }}] }}
 episode = {{ terminate = "{"score >= 1000" if ram else "0"}" }}
+core_options = {{ {core_options} }}
 """
     if ram:
         text += '[ram]\nscore = { memory = "system_ram", offset = 0, size = 4, encoding = "bcd" }\n'
@@ -644,6 +649,38 @@ def test_native_core_captures_audio(testcore_path: Path, tmp_path: Path):
         core.take_audio()
     with pytest.raises(ValueError, match="closed"):
         core.audio_capture = True
+
+
+def test_audio_capture_gives_each_step_its_sound(testcore_path: Path, tmp_path: Path):
+    game = config(core_options='gth_testcore_sound = "on"')
+    with retro_env(testcore_path, tmp_path, game, frameskip=4, max_episode_frames=10) as env:
+
+        def taken() -> np.ndarray:
+            audio = env.take_audio()
+            assert (audio.dtype, audio.ndim, audio.shape[1]) == (np.int16, 2, 2)
+            return audio
+
+        assert env.audio_sample_rate == 48_000
+        assert env.audio_capture is False
+        env.reset()
+        env.step(act())
+        assert len(taken()) == 0, "off until set"
+
+        env.audio_capture = True
+        assert env.audio_capture is True
+        env.reset()
+        # The script's one frame and the first observation's four end the reset's sound.
+        np.testing.assert_array_equal(taken()[-5 * 800 :], numbered_sound(1, 5))
+        for first, last in ((6, 9), (10, 11)):
+            *_, truncated, _ = env.step(act())
+            np.testing.assert_array_equal(taken(), numbered_sound(first, last))
+        assert truncated, "the last step was cut to the cap"
+
+        env.audio_capture = False
+        env.reset()
+        assert len(taken()) == 0
+        with pytest.raises(ValueError, match="audio_capture must be True or False"):
+            env.audio_capture = 1  # type: ignore[assignment]
 
 
 def test_steps_per_second(testcore_path: Path, tmp_path: Path):

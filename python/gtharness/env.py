@@ -437,6 +437,20 @@ class RetroEnv(gym.Env[Observation, Action]):
         return self._core.hide_unseen_frames
 
     @property
+    def audio_capture(self) -> bool:
+        """Whether the core's sound is kept for `take_audio`; settable, and off until set (the
+        sound is then dropped without a copy). While on, samples pile up without a limit until
+        taken, about 192 kB per emulated second at 48 kHz, so turn it on only to take them.
+        Turning it off discards what was kept."""
+        return self._core.audio_capture
+
+    @audio_capture.setter
+    def audio_capture(self, capture: bool) -> None:
+        if not isinstance(capture, bool | np.bool_):
+            raise ValueError(f"audio_capture must be True or False, not {capture!r}")
+        self._core.audio_capture = bool(capture)
+
+    @property
     def grayscale(self) -> bool:
         """Whether observations are one gray channel (fixed: it sets the observation space)."""
         return self._grayscale
@@ -619,6 +633,22 @@ class RetroEnv(gym.Env[Observation, Action]):
     def save_state(self) -> bytes:
         """The core's savestate, for ``reset(options={"state": ...})``."""
         return self._core.serialize()
+
+    def take_audio(self) -> npt.NDArray[np.int16]:
+        """The sound of every frame run since the last call, which it then forgets:
+        ``int16[samples, 2]``, left then right, at `audio_sample_rate` Hz; empty while
+        `audio_capture` is off. For rewards and tools, never for a policy.
+
+        Called after each `step`, it is that step's sound (a continue script's included).
+        `reset` drops nothing: call this after it too, and don't compare episodes by what it
+        returns there, since a reset that loads the cached script state runs fewer frames
+        than the first (`_reload`)."""
+        return self._core.take_audio()
+
+    @property
+    def audio_sample_rate(self) -> float:
+        """The samples a second of `take_audio`, as the core reports it."""
+        return self._core.av_info()["sample_rate"]
 
     def memory(self, memory_id: int) -> bytes | None:
         """A copy of the core's memory ``RETRO_MEMORY_*``, or None if it exposes none. Like

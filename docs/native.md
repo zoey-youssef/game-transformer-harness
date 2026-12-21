@@ -131,7 +131,9 @@ path, so the env imports it from `_native` directly.
   after each `step` for that step's sound. Samples pile up until taken, without a limit (about
   192 kB per emulated second at 48 kHz), and `reset`, `unserialize` and `run_inputs` don't drop
   them, so take and ignore them after a reset. The count per frame can vary (the rate needn't
-  be a multiple of the frame rate). Turning `audio_capture` off discards what is kept.
+  be a multiple of the frame rate). Turning `audio_capture` off discards what is kept. `RetroEnv`
+  passes both on, with the rate as `audio_sample_rate`; its resets run a varying number of
+  frames (the reset cache, docs/games.md, "Reset"), so their sound isn't the same each time.
 - `hide_unseen_frames` (default False) has `step` tell the core not to draw the frames the
   observation doesn't use (docs/libretro.md, "Hidden frames"). It has no effect while
   recording. `Core` takes it for any core: `RetroEnv`, which sets it, checks the list.
