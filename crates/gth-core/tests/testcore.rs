@@ -154,6 +154,30 @@ fn audio_is_kept_only_while_captured() {
     assert_eq!(core.audio_frames(), 4 * 800, "counted either way");
 }
 
+/// The test core's samples of frames `frames` with `gth_testcore_sound` on (docs/libretro.md,
+/// "Test core"), interleaved.
+fn sound(frames: std::ops::RangeInclusive<i32>) -> Vec<i16> {
+    (800 * frames.start()..800 * (frames.end() + 1))
+        .flat_map(|sample| [sample as i16, !(sample as i16)])
+        .collect()
+}
+
+#[test]
+fn captured_audio_is_every_sample_in_order() {
+    let _serial = serial();
+    let mut core = load_with(None, &[("gth_testcore_sound", "on")]).unwrap();
+    core.run_frames(1, 0);
+    core.set_audio_capture(true);
+    let mut audio = Vec::new();
+    core.run_frames(3, 0);
+    core.take_audio(&mut audio);
+    assert!(audio == sound(2..=4));
+    assert_eq!(audio[..4], [1600, -1601, 1601, -1602], "left, right");
+    core.run_frames(50, 0);
+    core.take_audio(&mut audio);
+    assert!(audio == sound(2..=54), "appended, past the 16-bit wrap");
+}
+
 #[test]
 fn a_hiding_step_draws_only_the_frames_shown() {
     let _serial = serial();

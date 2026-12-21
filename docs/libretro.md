@@ -365,7 +365,10 @@ cores in tests and CI: video, input, RAM, core options and savestates, with no R
   logs one line of each level, with arguments to format, through the host's callback ("Core
   logs"), and fails if the host gives none.
 - **Input**: port 0 joypad, queried per button (not with `RETRO_DEVICE_ID_JOYPAD_MASK`).
-- **Audio**: 800 silent stereo frames per `retro_run`, through the batch callback.
+- **Audio**: 800 stereo samples per `retro_run` (48 kHz), through the batch callback: silent, or
+  with the `gth_testcore_sound` core option `on` (default `off`, read at load) numbered, so a test
+  can check every sample and channel. Sample i of frame f is then 800f + i, wrapped to 16 bits,
+  on the left, and its bitwise complement on the right.
 - **RAM**: `RETRO_MEMORY_SYSTEM_RAM` is 256 bytes, also registered with `SET_MEMORY_MAPS` at
   address 0. Bytes 0-3 are the score, 8 packed BCD digits with the most significant byte
   first, which goes up by 1 on every frame A is held and wraps after 99999999. Bytes 4-7 are

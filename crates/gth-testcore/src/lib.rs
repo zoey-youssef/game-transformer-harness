@@ -33,7 +33,9 @@ const SILENT: usize = RAM_SIZE - 1;
 const STATE_SIZE: usize = 8 + 4 + 4 + 4 + RAM_SIZE;
 const SAMPLE_RATE: usize = 48_000;
 const FPS: usize = 60;
-static SILENCE: [i16; 2 * SAMPLE_RATE / FPS] = [0; 2 * SAMPLE_RATE / FPS];
+/// Stereo samples per `retro_run`.
+const FRAME_SAMPLES: usize = SAMPLE_RATE / FPS;
+static SILENCE: [i16; 2 * FRAME_SAMPLES] = [0; 2 * FRAME_SAMPLES];
 
 const STEP_KEY: &CStr = c"gth_testcore_step";
 const DUPE_KEY: &CStr = c"gth_testcore_dupe";
@@ -84,6 +86,9 @@ const INITIAL_SCANLINE_KEY: &CStr = c"gth_testcore_initial_scanline";
 /// Core option `gth_testcore_log`: at load, one line of each level through the host's log
 /// callback, called unchecked as PCE Fast does; the load fails if the host declines it.
 const LOG_KEY: &CStr = c"gth_testcore_log";
+/// Core option `gth_testcore_sound`, read at load: samples that tell every sample, frame and
+/// channel apart ([`frame_sound`]) instead of silence.
+const SOUND_KEY: &CStr = c"gth_testcore_sound";
 /// Bytes of VRAM, the same under both systems.
 const VRAM_SIZE: usize = 0x10000;
 
@@ -124,6 +129,19 @@ static GAME: Mutex<Option<Game>> = Mutex::new(None);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Frame `frame`'s interleaved stereo samples with `gth_testcore_sound`: the left channel counts
+/// up by one a sample, on from frame to frame (its first sample is `800 * frame`, wrapped to 16
+/// bits), and the right is its bitwise complement, so the two never match.
+fn frame_sound(frame: u64) -> Vec<i16> {
+    let first = frame.wrapping_mul(FRAME_SAMPLES as u64);
+    (0..FRAME_SAMPLES as u64)
+        .flat_map(|i| {
+            let left = first.wrapping_add(i) as i16;
+            [left, !left]
+        })
+        .collect()
 }
 
 struct Game {
@@ -181,6 +199,8 @@ struct Game {
     owner_on: bool,
     /// [`DRAWN_CONTROL`].
     frames_drawn: i64,
+    /// Core option `gth_testcore_sound`, read at load.
+    sound: bool,
     /// The fake video memory of `gth_testcore_video`, if on; derived from the frame number.
     video: Option<Video>,
     pixels: Vec<u32>,
@@ -618,6 +638,7 @@ impl Game {
             owner: vec![OWNER_BACKDROP; WIDTH * HEIGHT].into_boxed_slice(),
             owner_on: false,
             frames_drawn: 0,
+            sound: options.sound,
             video: Video::new(options.video, options.line_log),
             pixels: vec![0; WIDTH * HEIGHT],
         };
@@ -873,6 +894,7 @@ struct Options {
     sprites: SpriteList,
     video: VideoSystem,
     line_log: LineLog,
+    sound: bool,
 }
 
 /// `gth_testcore_sprites`: no sprite list, or which list the area interface exposes.
@@ -942,6 +964,7 @@ fn read_options() -> Options {
         sprites,
         video,
         line_log,
+        sound: read_option(SOUND_KEY) == Some(b"on"),
     }
 }
 
@@ -996,6 +1019,10 @@ pub unsafe extern "C" fn retro_set_environment(callback: retro_environment_t) {
         retro_variable {
             key: LOG_KEY.as_ptr(),
             value: c"Log one line of each level at load; off|on".as_ptr(),
+        },
+        retro_variable {
+            key: SOUND_KEY.as_ptr(),
+            value: c"Make sound that numbers its samples instead of silence; off|on".as_ptr(),
         },
         retro_variable {
             key: std::ptr::null(),
@@ -1124,7 +1151,7 @@ pub extern "C" fn retro_run() {
     };
     let unseen = can_dupe && enable & RETRO_AV_ENABLE_VIDEO == 0;
 
-    let pixels = {
+    let (pixels, sound) = {
         let mut guard = lock(&GAME);
         let Some(game) = guard.as_mut() else { return };
         if let Some(options) = options {
@@ -1151,7 +1178,7 @@ pub extern "C" fn retro_run() {
         game.previous = (game.frame & 0x7F) as u8;
         game.buffer_sprites();
         game.fill_video();
-        pixels
+        (pixels, game.sound.then(|| frame_sound(game.frame)))
     };
     if let Some(video) = callbacks.video {
         // SAFETY: `pixels` is null (repeat the frame, which the host allowed) or WIDTH *
@@ -1163,8 +1190,9 @@ pub extern "C" fn retro_run() {
     if let Some(audio) = callbacks.audio_batch
         && enable & RETRO_AV_ENABLE_AUDIO != 0
     {
-        // SAFETY: SILENCE holds SAMPLE_RATE / FPS interleaved stereo frames and is 'static.
-        unsafe { audio(SILENCE.as_ptr(), SAMPLE_RATE / FPS) };
+        let samples = sound.as_deref().unwrap_or(&SILENCE);
+        // SAFETY: `samples` holds FRAME_SAMPLES interleaved stereo frames and outlives the call.
+        unsafe { audio(samples.as_ptr(), FRAME_SAMPLES) };
     }
 }
 

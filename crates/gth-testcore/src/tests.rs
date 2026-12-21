@@ -89,10 +89,10 @@ unsafe extern "C" fn environment_cb(cmd: c_uint, data: *mut c_void) -> bool {
             } else if key == DUPE_KEY {
                 host.dupe.as_ptr()
             } else {
-                // The sprite list, the fake video memory, its line log and the log lines (off
-                // by default) are tested through the host crates.
+                // The sprite list, the fake video memory, its line log, the log lines and the
+                // sound (off by default) are tested through the host crates.
                 assert!(
-                    [SPRITES_KEY, VIDEO_KEY, LINE_LOG_KEY, LOG_KEY].contains(&key),
+                    [SPRITES_KEY, VIDEO_KEY, LINE_LOG_KEY, LOG_KEY, SOUND_KEY].contains(&key),
                     "{key:?}"
                 );
                 std::ptr::null()
