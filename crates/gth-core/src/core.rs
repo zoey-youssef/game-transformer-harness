@@ -586,11 +586,16 @@ impl Core {
 
     /// Appends the samples the core produced since the last call to `out`, interleaved
     /// stereo at [`AvInfo::sample_rate`], and forgets them. Appends nothing unless capture is
-    /// on ([`set_audio_capture`](Self::set_audio_capture)).
+    /// on ([`set_audio_capture`](Self::set_audio_capture)). An empty `out` trades buffers with
+    /// the host, so nothing is copied however long the capture.
     pub fn take_audio(&mut self, out: &mut Vec<i16>) {
         if let Some(audio) = &mut host::host().audio {
-            out.extend_from_slice(audio);
-            audio.clear();
+            if out.is_empty() {
+                std::mem::swap(out, audio);
+            } else {
+                out.extend_from_slice(audio);
+                audio.clear();
+            }
         }
     }
 

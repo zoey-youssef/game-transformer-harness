@@ -185,6 +185,13 @@ fn captured_audio_is_every_sample_in_order() {
     core.run_frames(50, 0);
     core.take_audio(&mut audio);
     assert!(audio == sound(2..=54), "appended, past the 16-bit wrap");
+    // An emptied buffer trades places with the host's, with nothing of either left behind.
+    for frame in 55..=57 {
+        audio.clear();
+        core.run_frames(1, 0);
+        core.take_audio(&mut audio);
+        assert!(audio == sound(frame..=frame), "frame {frame} alone");
+    }
 }
 
 #[test]
