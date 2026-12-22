@@ -52,6 +52,17 @@ impl GameConfig {
         self.config.to_toml()
     }
 
+    /// The canonical TOML a recorder writes into a recording: without the title.
+    fn recorded_toml(&self) -> String {
+        self.config.recorded_toml()
+    }
+
+    /// The name the players list the game by, if it has one.
+    #[getter]
+    fn title(&self) -> Option<&str> {
+        self.config.title.as_deref()
+    }
+
     #[getter]
     fn core(&self) -> &str {
         &self.config.core

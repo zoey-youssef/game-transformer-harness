@@ -315,6 +315,7 @@ change (docs/recording-format.md, "Versioning").
 
 | Field | Required | Meaning |
 |---|---|---|
+| `title` | no | The game's name for people, as the game's own title screen or box has it, without platform or region. It isn't kept in recordings. |
 | `core` | yes | The core's name in `cores.lock` (below). |
 | `settle_frames` | yes | Frames the core runs after each savestate load before loading it again (below, "Settle frames"): 0 for most cores. |
 | `orientation` | yes | Clockwise degrees to turn the frame: 0, or 90 / 270 for vertical (tate) games. Decide by rendering a frame with text (attract mode) at 90 and 270 and keeping the one that reads upright; FBNeo draws its vertical games on their side, the upright screen's left at the top, which is 270 for every vertical game here (Psikyo, Toaplan GP9001, PGM). |

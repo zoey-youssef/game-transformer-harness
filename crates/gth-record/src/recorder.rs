@@ -166,7 +166,7 @@ impl Recorder {
         }
         std::fs::create_dir(dir).map_err(io_error(dir))?;
 
-        let game_toml = game.to_toml();
+        let game_toml = game.recorded_toml();
         let path = dir.join(GAME_TOML);
         std::fs::write(&path, &game_toml).map_err(io_error(&path))?;
         let path = dir.join(START_STATE);

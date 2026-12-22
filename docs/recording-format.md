@@ -19,7 +19,7 @@ hand-written copies in `upload/Protocol.kt`, tied to these by shared test vector
 | File | Holds |
 |---|---|
 | `meta.toml` | What and how (below). Written last: a directory without it is an incomplete recording, which readers refuse. |
-| `game.toml` | The game config the recording was made with (canonical `GameConfig::to_toml`), so the button map, core options and RAM variables of the time stay with it when `games/` changes. |
+| `game.toml` | The game config the recording was made with (canonical `GameConfig::recorded_toml`: all of it but the title), so the button map, core options and RAM variables of the time stay with it when `games/` changes. |
 | `start.state` | The core's savestate at the first frame, zstd. |
 | `inputs.bin` | One record per emulated frame, zstd. |
 | `checks.bin` | State hashes and RAM values every `checks_every` frames, zstd. |

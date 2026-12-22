@@ -55,7 +55,7 @@ def bcd(data: bytes) -> int:
 
 def test_testcore_config_uses_every_field():
     raw = tomllib.loads(TESTCORE_TOML.read_text(encoding="utf-8"))
-    every = {"core", "settle_frames", "orientation", "crop", "content", "bios", "buttons"}
+    every = {"title", "core", "settle_frames", "orientation", "crop", "content", "bios", "buttons"}
     every |= {"reset", "ram"}
     every |= {"episode", "reward", "core_options"}
     assert set(raw) == every, "games/testcore covers every field"
@@ -70,7 +70,7 @@ def test_testcore_config_uses_every_field():
     assert any("/" in bios["file"] for bios in raw["bios"]) and raw["content"]["parents"]
     config = _native.GameConfig.load(TESTCORE_TOML)
     assert (config.core, config.orientation, config.crop) == ("gth_testcore", 90, (0, 0, 320, 232))
-    assert config.settle_frames == 1
+    assert config.settle_frames == 1 and config.title == "Test Core"
     assert config.slots == ["shot", "bomb", "aux1", "aux2"] and config.n_actions == 9 * 16
     assert config.mapped_slots == config.slots
     assert config.reset_inputs == [(START, 2), (A, 3), (0, 1)] and config.reset_state is None

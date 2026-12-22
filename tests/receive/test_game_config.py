@@ -14,7 +14,7 @@ from gtharness.receive.checking import (
     game_config_matches,
 )
 
-CHECKOUT = _native.GameConfig.load(GAMES_DIR / "testcore" / "game.toml").to_toml()
+CHECKOUT = _native.GameConfig.load(GAMES_DIR / "testcore" / "game.toml").recorded_toml()
 """The test core's canonical game.toml: what a recorder writes into a recording."""
 
 
@@ -25,6 +25,14 @@ def changed(old: str, new: str) -> bytes:
 
 def test_an_identical_game_toml_matches():
     assert game_config_matches(CHECKOUT.encode(), CHECKOUT)
+
+
+def test_a_title_isnt_compared():
+    """Neither ours, which no recording keeps, nor one an app might send."""
+    ours = _native.GameConfig.load(GAMES_DIR / "testcore" / "game.toml").to_toml()
+    assert 'title = "' in ours and "title" not in CHECKOUT
+    assert game_config_matches(CHECKOUT.encode(), ours)
+    assert game_config_matches(b'title = "Another"\n' + CHECKOUT.encode(), CHECKOUT)
 
 
 def test_a_reformatted_game_toml_matches():

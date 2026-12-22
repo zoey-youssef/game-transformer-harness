@@ -329,6 +329,22 @@ fn settle_frames_make_a_core_with_state_outside_its_savestates_replay() {
     );
 }
 
+/// So a receiver from before titles, which refuses unknown fields, still reads it
+/// (docs/upload.md, "Checking").
+#[test]
+fn a_recording_doesnt_keep_the_games_title() {
+    let _serial = serial();
+    let dir = TempDir::new("record-test");
+    let game = game_settled(1, false);
+    assert!(game.title.is_some());
+    let (path, _) = record_game(&game, &dir.0, 60, 60, &mut Rng(3));
+    let toml = std::fs::read_to_string(path.join("game.toml")).unwrap();
+    assert_eq!(toml, game.recorded_toml());
+    assert!(!toml.contains("title"), "{toml}");
+    let mut replayer = replay_game(&game, &path, &content(&dir.0)).unwrap();
+    assert_eq!(replayer.run_to_end().unwrap(), 60);
+}
+
 #[test]
 fn version_1_recordings_replay_with_no_settle_frames() {
     let _serial = serial();
@@ -349,7 +365,11 @@ fn version_1_recordings_replay_with_no_settle_frames() {
 
     let recording = Recording::open(&path).unwrap();
     assert_eq!(recording.meta.format_version, 1);
-    assert_eq!(recording.game, game, "migrated to settle_frames = 0");
+    let untitled = GameConfig {
+        title: None,
+        ..game.clone()
+    };
+    assert_eq!(recording.game, untitled, "migrated to settle_frames = 0");
     let mut replayer = replay_game(&game, &path, &content(&dir.0)).unwrap();
     assert_eq!(replayer.run_to_end().unwrap(), 200);
 }

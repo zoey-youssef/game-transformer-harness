@@ -3,6 +3,7 @@
 # a reset savestate and content in_parent. Its files aren't ROMs: tests/conftest.py writes
 # the content and the stand-in BIOS files, whose hashes are below.
 
+title = "Test Core"
 core = "gth_testcore"
 settle_frames = 1         # what gth_testcore_lag (below) needs
 orientation = 90          # turned like a vertical game

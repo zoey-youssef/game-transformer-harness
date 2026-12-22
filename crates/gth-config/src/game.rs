@@ -11,6 +11,10 @@ use crate::{Condition, RamValue, Result, invalid};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameConfig {
+    /// The name the players list the game by ([`GameConfig::title_or`]); no recording keeps it
+    /// ([`GameConfig::recorded_toml`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// The core's name in `cores.lock`.
     pub core: String,
     /// Neutral frames the core runs after each savestate load, before loading it again, so the
@@ -574,6 +578,22 @@ impl GameConfig {
         toml::to_string(self).expect("every field serializes to TOML")
     }
 
+    /// The config as a recording keeps it: [`to_toml`](Self::to_toml) without the title, which
+    /// says nothing about a replay. So a reader from before titles (a receiver not updated yet)
+    /// still reads new recordings, and renaming a game changes none.
+    pub fn recorded_toml(&self) -> String {
+        GameConfig {
+            title: None,
+            ..self.clone()
+        }
+        .to_toml()
+    }
+
+    /// The name to show for the game `id`: its title, or the id without one.
+    pub fn title_or<'a>(&'a self, id: &'a str) -> &'a str {
+        self.title.as_deref().unwrap_or(id)
+    }
+
     /// The `[content]` table (with its members and parents) as TOML, for a config made from
     /// this one: the benchmark's (gtharness.bench), which must name the content exactly as
     /// the game does, so that an `in_parent` clone stays one (docs/performance.md).
@@ -590,6 +610,13 @@ impl GameConfig {
 
     /// The rules serde's types can't express on their own.
     fn validate(&self) -> Result<(), String> {
+        if let Some(title) = &self.title
+            && (title.is_empty() || title.trim() != title || title.contains(char::is_control))
+        {
+            return Err(format!(
+                "title: {title:?} is empty, has spaces around it or a control character"
+            ));
+        }
         if self.core.is_empty() {
             return Err("core is empty".into());
         }
@@ -787,6 +814,7 @@ pub(crate) mod tests {
     pub(crate) fn full() -> String {
         format!(
             r#"
+title = "A Game: Part 2"
 core = "gth_testcore"
 settle_frames = 1
 orientation = 90
@@ -901,6 +929,25 @@ gth_testcore_step = "4"
         assert_eq!(config.atari_minimal_actions, [0, 1, 3, 4, 11, 12]);
         let again = GameConfig::parse(&config.to_toml(), "round trip").unwrap();
         assert_eq!(again, config);
+    }
+
+    #[test]
+    fn a_title_names_the_game_but_stays_out_of_recordings() {
+        let config = GameConfig::parse(&full(), "full").unwrap();
+        assert_eq!(config.title_or("id"), "A Game: Part 2");
+        let recorded = GameConfig::parse(&config.recorded_toml(), "recorded").unwrap();
+        assert_eq!(recorded.title, None);
+        assert_eq!(recorded.title_or("id"), "id");
+        let untitled = GameConfig {
+            title: None,
+            ..config
+        };
+        assert_eq!(recorded, untitled, "nothing else is left out");
+        for bad in ["", " Gunhed", "Gunhed ", "Gun\\nhed"] {
+            let text = full().replacen("A Game: Part 2", bad, 1);
+            let error = GameConfig::parse(&text, "full").unwrap_err().to_string();
+            assert!(error.contains("title"), "{bad:?}: {error}");
+        }
     }
 
     #[test]

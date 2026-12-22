@@ -225,7 +225,8 @@ of its step 0) and `offset` (its first step in the slice), and per step in the s
 ## GameConfig
 
 `_native.GameConfig` (`gth-py/src/config.rs`) is a parsed `game.toml` (docs/games.md) and its
-action space (docs/actions.md), immutable (`frozen`). It exposes what `RetroEnv` needs as
+action space (docs/actions.md), immutable (`frozen`). `to_toml()` is its canonical form, and
+`recorded_toml()` what a recording keeps of it (no `title`). It exposes what `RetroEnv` needs as
 getters and methods: the frame and core settings, the reset and `check_reset_state(bytes)`
 (the savestate's SHA-1), `slots` (always the four) and `mapped_slots`, `encode`/`decode`
 between `(direction, buttons)` and flat actions, `to_atari`/`from_atari` between flat and

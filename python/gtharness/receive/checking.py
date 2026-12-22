@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import sys
 import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -132,6 +133,7 @@ class Checker:
         self.lock = lock
         self.published = published
         self.builds = Builds(data_dir / "builds")
+        self._passed_over: set[tuple[Path, str]] = set()
 
     def check(self, recording: Path) -> Checked:
         """Replays ``recording`` in a process of its own (one core per process). Never raises
@@ -178,22 +180,40 @@ class Checker:
         known = False
         for config in self._configs(recorded.game_id):
             known = True
-            text = config.to_toml()
+            text = config.recorded_toml()
             if game_config_matches(uploaded, text):
                 return config, uploaded == text.encode()
         if not known:
             raise Unchecked(f"no game {recorded.game_id!r} here or published")
         raise Unchecked(
-            "its game.toml differs from ours in what the replay depends on (anything but ram,"
-            " reward and episode)"
+            "its game.toml differs from ours in what the replay depends on (anything but"
+            f" {', '.join(sorted(GAME_CONFIG_IGNORED))})"
         )
 
     def _configs(self, game_id: str) -> Iterator[_native.GameConfig]:
+        """The checkout's settings, then the published ones. A checkout can be newer than this
+        process (between an update and its restart), with a field it can't read: that error
+        is raised only once no published version has fitted either."""
         path = self.games_dir / game_id / "game.toml"
+        unread = None
         if path.is_file():
-            yield _native.GameConfig.load(path)
+            try:
+                ours = _native.GameConfig.load(path)
+            except HarnessError as error:
+                unread = error
+                self._warn_passed_over(path, str(error))
+            else:
+                yield ours
         if self.published is not None:
             yield from self.published.configs(game_id)
+        if unread is not None:
+            raise unread
+
+    def _warn_passed_over(self, path: Path, error: str) -> None:
+        """Once for each error: every recording of the game comes by here."""
+        if self.published is not None and (path, error) not in self._passed_over:
+            self._passed_over.add((path, error))
+            print(f"gth receive: {path} passed over: {error}", file=sys.stderr)
 
     def _core(self, name: str, recorded: Recorded) -> tuple[Path, bool]:
         """The pinned build of core ``name`` that the recording was made with: the checkout's,
@@ -315,8 +335,9 @@ observations: a difference there is another game definition, not a tuned rule, s
 mismatch. Every field is in this set or :data:`GAME_CONFIG_IGNORED` (a test parses
 ``GameConfig`` to check), so a new field needs a decision."""
 
-GAME_CONFIG_IGNORED = frozenset({"ram", "reward", "episode"})
-"""The top-level ``game.toml`` fields that may differ: rules computed from RAM after the fact
+GAME_CONFIG_IGNORED = frozenset({"title", "ram", "reward", "episode"})
+"""The top-level ``game.toml`` fields that may differ: the title, which no recording keeps
+(``GameConfig.recorded_toml``), and rules computed from RAM after the fact
 (variables, reward weights, the terminate condition and continue script), which change as a
 game's rules are tuned. The replay drives the core only with the recorded inputs (a continue
 script's frames are in ``inputs.bin``) and decodes the checks' RAM variables with the

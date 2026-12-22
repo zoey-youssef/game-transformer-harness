@@ -292,7 +292,7 @@ deletes a recording, and a request never waits for it. It needs, in this order:
    names parents and clips that could be recordings' names, and the files pass the checks and
    decompression caps of docs/recording-format.md.
 2. **Our settings of its game**: a `games/<id>/game.toml` of ours that its own matches. Both
-   parse, and every top-level field is equal except `ram`, `reward` and `episode`.
+   parse, and every top-level field is equal except `title`, `ram`, `reward` and `episode`.
 3. **The game's files**: the content, found as `gth` finds it (`--rom-dir`, `GTH_ROM_DIR` or the
    user config), and the BIOS in `<data dir>/system/`.
 4. **Its core**: a build that a `cores.lock` of ours pins for this machine, by SHA-256, of the
@@ -323,6 +323,17 @@ from our core releases (docs/cores.md), checked against the `cores.lock` that pi
 newer and older apps without a new checkout or image. What does need one is a new recording format
 or a change to the native module.
 
+**A new `game.toml` field: update the receiver first**, then release the app. A receiver from before
+the field can't read a config that has it. It skips those versions of our settings, published or in its checkout (which it says once
+on stderr, as the file could also have a typo), so it still
+checks recordings of games that have an older version without the field, but a game that never had
+one is `unverifiable` until the receiver is updated, which then tries it again. It also offers no
+files for the games whose config it can't read (below). Nothing is lost or refused meanwhile.
+`title` is such a field. Recordings leave it out, so the receiver reads the uploads themselves
+either way. A receiver from before `title` skips only the published versions: once its checkout
+has the titles, every game in it is `unverifiable` until the new receiver starts, so update the
+checkout and restart it together.
+
 The recording only selects. Its game id, whose form is checked, names a path in this repo. Its core
 version and commit are compared with our pins, and a build's hash always comes from a lock. One
 build is downloaded at a time, at most 250 MB, and only for a recording that has everything else.
@@ -333,8 +344,8 @@ GitHub answers 60 requests for a file's history an hour without an account. A hi
 10 minutes, also when it couldn't be had, so a burst of recordings asks once. Without a network
 the last known one still counts.
 
-**Matching** (step 2) is about the replay only. The three fields that may differ are rules
-computed from RAM after the fact, tuned as a game is worked on: the replay drives the core with the
+**Matching** (step 2) is about the replay only. A title only names the game, and no recording
+keeps it. The three other fields that may differ are rules computed from RAM after the fact, tuned as a game is worked on: the replay drives the core with the
 recorded inputs alone (a continue script's frames are in `inputs.bin`) and checks the RAM
 variables the recording was made with, so they can't change its outcome. Every other field must
 be equal: the core, `settle_frames`, `core_options`, content and BIOS, which the replay loads the
@@ -343,7 +354,7 @@ doesn't read but which define the game a recording is of. The two lists are
 `GAME_CONFIG_COMPARED` and `GAME_CONFIG_IGNORED` in `python/gtharness/receive/checking.py`; a
 test fails when a `GameConfig` field is in neither. The record and each receipt keep
 `game_config_identical`, whether the file is byte for byte the canonical form
-(`GameConfig.to_toml()`, what a recorder writes) of ours, so drift in the ignored fields stays
+(`GameConfig.recorded_toml()`, what a recorder writes) of ours, so drift in the ignored fields stays
 visible. A verified recording keeps its own `game.toml`, and `gth export-shards` labels it from
 that (its RAM variables, continue-script frames). A recording made before a game had today's RAM
 rules gives shards without the newer RAM columns, so reward and score code that needs them skips

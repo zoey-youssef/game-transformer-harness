@@ -214,6 +214,26 @@ def test_a_recording_only_selects_among_published_builds(moved: tuple[Setup, str
     assert not (setup.data / "builds").exists()
 
 
+def test_a_checkout_newer_than_this_process_doesnt_hide_published_settings(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+):
+    """Between an update of the checkout and the restart, it can have a field unknown here."""
+    path = setup.games / "testcore" / "game.toml"
+    readable = path.read_text(encoding="utf-8")
+    path.write_text("newer_field = 1\n" + readable, encoding="utf-8")
+    receiver = setup.receiver(published=receive.Published(FakeGitHub()))
+    key, _ = upload(receiver, setup.recordings[0].path)
+    report = receiver.verify(key)
+    assert report.status is Status.UNVERIFIABLE
+    assert report.reason and "newer_field" in report.reason, "what is wrong, not `no game`"
+    warning = capsys.readouterr().err
+    assert f"{path} passed over" in warning and "newer_field" in warning, "a typo is seen"
+
+    receiver.checker.published = receive.Published(FakeGitHub(configs=[readable]))
+    assert receiver.verify(key).status is Status.VERIFIED
+    assert "passed over" not in capsys.readouterr().err, "said once"
+
+
 def test_of_two_builds_with_one_version_the_recordings_own_is_used(setup: Setup):
     other, own = (lock_text("0.1.0", digit * 64, digit * 40) for digit in "12")
     published = receive.Published(FakeGitHub(locks=[other, own]))
