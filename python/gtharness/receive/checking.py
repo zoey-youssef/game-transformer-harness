@@ -15,7 +15,8 @@ import os
 import re
 import sys
 import tomllib
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ from gtharness import _native, cores
 from gtharness._isolated import ChildError, IsolatedTimeout, ProcessDied, describe_error
 from gtharness._isolated import run as run_isolated
 from gtharness.env import find_content
-from gtharness.errors import HarnessError
+from gtharness.errors import ConfigError, HarnessError
 from gtharness.receive.protocol import MAX_FRAMES, Refused, Status, check_dir_name
 from gtharness.receive.published import Builds, Published, Unreachable
 from gtharness.receive.replay import _replay_child, replay_timeout
@@ -295,6 +296,27 @@ class Checker:
         roots = [self.games_dir, self.data_dir / "cores", self.data_dir / "system"]
         trees = [tree(root) for root in ([*roots, roms] if roms is not None else roots)]
         return trees, self.published.newest() if self.published is not None else None
+
+
+def check_all(checker: Checker, folder: Path, report: Callable[[str], None]) -> bool:
+    """``gth receive check``: replays every recording under ``folder`` and reports each outcome and
+    their counts. Whether all were verified; ConfigError if there is none, since that says
+    nothing. Like a check, it changes nothing in ``folder``: no record says what came out."""
+    suffix = _native.RECORDING_SUFFIX
+    found = sorted(path for path in folder.rglob(f"*{suffix}") if path.is_dir())
+    if not found:
+        raise ConfigError(f"no recordings ({suffix}) under {folder}")
+    counts = Counter[str]()
+    for recording in found:
+        outcome = checker.check(recording).outcome
+        status = outcome["status"]
+        counts[status] += 1
+        at = f" at frame {outcome['frame']}" if outcome.get("frame") is not None else ""
+        why = outcome.get("reason") or outcome.get("detail")
+        report(f"{recording.relative_to(folder)}: {status}{at}{f': {why}' if why else ''}")
+    said = ", ".join(f"{count} {status}" for status, count in sorted(counts.items()))
+    report(f"{len(found)} recordings: {said}")
+    return counts[Status.VERIFIED.value] == len(found)
 
 
 def tree(root: Path) -> list[tuple[str, int, int]]:

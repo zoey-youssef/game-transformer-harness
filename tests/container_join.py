@@ -221,12 +221,15 @@ def check(gth: Installed | Container, work: Path, recording: Path, apk: Path) ->
     gth.run(*pair, "--file", pairing_file)
     pairing = json.loads(gth.read(pairing_file))
     client = Client(port, pairing["token"], pairing["cert_sha256"], host)
+    checked_with = (
+        *("--data-dir", gth.state / "data", "--rom-dir", gth.given / "roms"),
+        *("--games-dir", gth.games, "--lock", gth.given / "cores.lock"),
+    )
     serve = (
         *("receive", "serve", "--bind", host, "--port", port, "--credentials-dir", credentials),
-        *("--inbox", gth.state / "inbox", "--data-dir", gth.state / "data"),
-        *("--rom-dir", gth.given / "roms", "--releases-dir", gth.given / "releases"),
-        *("--games-dir", gth.games, "--lock", gth.given / "cores.lock"),
-        *("--offer-games", "--also-at", "receiver.invalid"),
+        *("--inbox", gth.state / "inbox", *checked_with),
+        *("--releases-dir", gth.given / "releases", "--offer-games"),
+        *("--also-at", "receiver.invalid"),
     )
     assert not gth.healthy(host, port), "healthy before it runs"
     gth.start(*serve)
@@ -262,6 +265,7 @@ def check(gth: Installed | Container, work: Path, recording: Path, apk: Path) ->
     assert client.request("GET", f"/recordings/{key}") == (200, {"status": "verified"})
     assert gth.stop() == 0
     assert client.token not in gth.logs(), "the token is in the log"
+    gth.run("receive", "check", gth.state / "inbox", *checked_with)
 
     if isinstance(gth, Container):
         owner = filed.stat()

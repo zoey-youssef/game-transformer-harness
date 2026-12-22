@@ -1,4 +1,4 @@
-"""``gth receive``'s command line: ``pair``, ``serve`` and ``publish``."""
+"""``gth receive``'s command line: ``pair``, ``serve``, ``check`` and ``publish``."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from gtharness import _native, cores
 from gtharness._args import add_games_dir, add_rom_dir
 from gtharness.errors import ConfigError
 from gtharness.receive._durable import _write_durably
-from gtharness.receive.checking import Checker
+from gtharness.receive.checking import Checker, check_all
 from gtharness.receive.inbox import Receiver
 from gtharness.receive.offers import Address, GameFiles, Offers
 from gtharness.receive.pairing import pair
@@ -27,7 +27,8 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "receive",
         help="receive recordings from the phone over the LAN and verify them",
         description="The Mac's receiver for the Android app's uploads (docs/upload.md). "
-        "Exit status: 0 on success, 2 on a usage or config error.",
+        "Exit status: 0 on success, 1 when check finds a recording that isn't verified, 2 on a "
+        "usage or config error.",
     )
     actions = parser.add_subparsers(dest="action", required=True)
     pairing = actions.add_parser(
@@ -49,17 +50,10 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     _add_credentials_dir(pairing)
     serving = actions.add_parser("serve", help="run the receiver")
     serving.add_argument("--inbox", type=Path, required=True, help="where recordings land")
-    serving.add_argument(
-        "--data-dir", type=Path, required=True, help="system/ with the BIOS files; keeps the cores"
-    )
-    add_rom_dir(serving)
+    _add_checked_with(serving)
     serving.add_argument("--port", type=int, default=DEFAULT_PORT)
     serving.add_argument("--bind", help="address to bind (default: the LAN interface's)")
     _add_credentials_dir(serving)
-    add_games_dir(serving)
-    serving.add_argument(
-        "--lock", type=Path, default=cores.LOCK, help="default: the checkout's cores.lock"
-    )
     serving.add_argument(
         "--releases-dir",
         type=Path,
@@ -79,6 +73,14 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="another address the phone should try for this receiver, such as the one it is"
         " about to move to (repeatable)",
     )
+    checking = actions.add_parser(
+        "check",
+        help="replay every recording in a folder, and say which are verified",
+        description="Checks recordings as the receiver does, without a receiver: before moving it"
+        " to another machine, say (docs/upload.md). Changes nothing in the folder.",
+    )
+    checking.add_argument("recordings", type=Path, help="looked through with its subfolders")
+    _add_checked_with(checking)
     publishing = actions.add_parser(
         "publish",
         help="check an app build and put it in the releases folder",
@@ -93,6 +95,24 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     publishing.add_argument(
         "--build-tools", type=Path, help="default: the newest in ANDROID_HOME/build-tools"
     )
+
+
+def _add_checked_with(parser: argparse.ArgumentParser) -> None:
+    """The options that say what recordings are checked with (:func:`_checker`)."""
+    parser.add_argument(
+        "--data-dir", type=Path, required=True, help="system/ with the BIOS files; keeps the cores"
+    )
+    add_rom_dir(parser)
+    add_games_dir(parser)
+    parser.add_argument(
+        "--lock", type=Path, default=cores.LOCK, help="default: the checkout's cores.lock"
+    )
+
+
+def _checker(args: argparse.Namespace) -> Checker:
+    """What :func:`_add_checked_with`'s options name, and what the repo has published."""
+    lock = _native.CoresLock.load(args.lock)
+    return Checker(args.data_dir, args.rom_dir, args.games_dir, lock, Published())
 
 
 def _add_credentials_dir(parser: argparse.ArgumentParser) -> None:
@@ -142,13 +162,13 @@ def main(args: argparse.Namespace) -> int:
                 f" {release.sha256}, signer {release.signer_sha256}: {release.directory}"
             )
             return 0
+        if args.action == "check":
+            return 0 if check_all(_checker(args), args.recordings, print) else 1
         if args.offer_games and args.rom_dir is None:
             raise ConfigError("--offer-games needs --rom-dir: name the folder to offer from")
         also_at = tuple(Address.parse(text) for text in args.also_at)
         stop = Stop.install()
-        lock = _native.CoresLock.load(args.lock)
-        checker = Checker(args.data_dir, args.rom_dir, args.games_dir, lock, Published())
-        receiver = Receiver(args.inbox, checker)
+        receiver = Receiver(args.inbox, _checker(args))
         releases = None if args.releases_dir is None else Releases(args.releases_dir)
         games = None
         if args.offer_games:

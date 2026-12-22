@@ -398,14 +398,23 @@ take the same token and the same checks as the others.
 The phone knows its receiver by the certificate and token, not by its address, so a receiver can
 move to another machine without pairing again:
 
-1. While the old one runs, start it with `--also-at <new host>[:port]`. The phone keeps the
+1. On another kind of machine, first see that your recordings replay there: copy some to it, and
+   let `gth receive check` go through them with that machine's cores, ROMs and BIOS files. It
+   prints each one's outcome, changes nothing in the folder, and ends with 0 only if all are
+   verified. The old receiver keeps running meanwhile.
+
+   ```sh
+   gth receive check FOLDER --data-dir DIR --rom-dir DIR [--games-dir DIR] [--lock FILE]
+   ```
+
+2. While the old one runs, start it with `--also-at <new host>[:port]`. The phone keeps the
    address from its next `GET /app` and tries it after the others. The host is a name or an IPv4
    address: the app takes no IPv6 one.
-2. Stop the old one. Copy its credentials directory, its inbox (so that what was verified stays
+3. Stop the old one. Copy its credentials directory, its inbox (so that what was verified stays
    known) and its releases folder.
-3. Start the new one with them. One receiver at a time: two would split the inbox.
+4. Start the new one with them. One receiver at a time: two would split the inbox.
 
-If the phone missed step 1, type the new address in the app's Settings ("Receiver's address").
+If the phone missed step 2, type the new address in the app's Settings ("Receiver's address").
 
 ## App releases
 
@@ -538,9 +547,10 @@ docker run -d --network host --user UID:GID --read-only --tmpfs /tmp \
 CI's `receiver-image` job builds the image on every push and publishes it nowhere. It looks through
 every file in it (`tests/image_files.py`), then runs it as above (`tests/container_join.py`): it
 pairs, refuses requests without the token, takes a test-core recording until it is `verified`, hands
-out a release and a game's files, and starts again on the same folders. Then it loads every pinned
+out a release and a game's files, starts again on the same folders, and `gth receive check` finds the
+recording verified. Then it loads every pinned
 core in it. What that leaves out: real games on Linux (docs/cores.md, "Cross-platform replay"), so
-check copies of your own recordings there before you move the receiver.
+check copies of your own recordings there before you move the receiver ("Moving the receiver").
 
 ## Client
 
