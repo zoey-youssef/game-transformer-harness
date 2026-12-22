@@ -170,9 +170,10 @@ assert the same literal lines, so a change on one side fails a test.
 
 Rules:
 
-- **Input never blocks the game thread.** `key` and `axes` update the controllers' state
-  under a mutex only the UI thread takes, and publish the resulting RetroPad mask to an
-  atomic. The game thread reads the atomic once at the start of each frame.
+- **Input never blocks a frame.** `key` and `axes` update the controllers' state under a
+  mutex and publish the resulting RetroPad mask to an atomic. The game thread reads the
+  atomic once at the start of each frame, and takes the mutex only between frames, to
+  release everything on `pause` and `hold`.
 - **Commands are handled between frames**, in order. `pause`, `clearSurface` and `close`
   wait for theirs, because their callers need the effect before they return (`onPause` may
   be the last code the process runs; `surfaceDestroyed` must not return while the window is
@@ -185,8 +186,11 @@ Rules:
   as `fatal`; the thread then
   finishes the recording and saves the resume state if it still can, and exits. After that
   `pause`, `clearSurface` and `close` return at once.
-- **A pause releases what the controllers hold** (the key-ups may never arrive) and keeps
-  the controllers: `controllerAdded` is needed once per connection, not after a pause.
+- **`pause` and `hold` release what the controllers hold** (the key-ups may never arrive) and
+  keep the controllers: `controllerAdded` is needed once per connection, not after a pause.
+  The game thread releases as it handles the command, never the caller before sending it: a
+  frame in between would be recorded without the buttons the player held. Once that thread
+  has ended nothing releases them, and nothing reads them.
 
 ## Runtime
 
@@ -727,7 +731,7 @@ therefore a new app release plus its files from here, without a cable.
 | What | Where | Runs |
 |---|---|---|
 | Key table, bindings, pads, input, config, events, display maths, audio queue | unit tests in `crates/gth-android/src/*` | `cargo test`, every OS |
-| The game thread on the test core: splits that each replay, pause making everything durable, the resume state (kept, refused when stale or damaged), a rewind holding the recording open, the display target, a panic on the thread reported as `fatal` with the recording kept | `crates/gth-android/tests/testcore.rs` | `cargo test`, every OS |
+| The game thread on the test core: splits that each replay, pause making everything durable, buttons that count until `pause` or `hold` stops play, the resume state (kept, refused when stale or damaged), a rewind holding the recording open, the display target, a panic on the thread reported as `fatal` with the recording kept | `crates/gth-android/tests/testcore.rs` | `cargo test`, every OS |
 | Without `lives`: a warning at open, the pause menu's Rewind after the player's pause (`hold`), and a `warning` from Rewind after `pause` or with rewind off | `crates/gth-android/tests/testcore.rs`, `without_lives_the_pause_menu_rewinds_after_the_players_pause`, `with_rewind_off_the_rewind_button_says_so` | `cargo test`, every OS |
 | A rewind just after a split reaches back only to the split (the new recording's ring starts empty); the finished split is untouched and both replay | `crates/gth-android/tests/testcore.rs`, `a_rewind_after_a_split_reaches_back_only_to_the_split` | `cargo test`, every OS |
 | `Native.kt` and `jni.rs` declare the same functions in the same order, with the same parameter names and types and return types; each export's doc comment quotes its Kotlin declaration | `crates/gth-android/tests/contract.rs` | `cargo test`, every OS |

@@ -3,6 +3,7 @@
 //! `serial()`: one core per process (docs/testing.md).
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -72,6 +73,25 @@ impl Target for PanickingTarget {
 
     fn present(&mut self, _: &[u32], _: usize, _: usize) -> Result<(), String> {
         panic!("the window broke");
+    }
+}
+
+/// A target whose presents stop the game thread: each says so on `parked`, then waits until
+/// the test drops the other end of `gate`.
+struct GatedTarget {
+    parked: Sender<()>,
+    gate: Receiver<()>,
+}
+
+impl Target for GatedTarget {
+    fn view_size(&self) -> (usize, usize) {
+        (1, 1)
+    }
+
+    fn present(&mut self, _: &[u32], _: usize, _: usize) -> Result<(), String> {
+        let _ = self.parked.send(());
+        let _ = self.gate.recv();
+        Ok(())
     }
 }
 
@@ -232,6 +252,73 @@ fn play_is_recorded_in_splits_that_each_replay() {
         presents.iter().all(|&size| size == (232 * 4, 320 * 4)),
         "{presents:?}"
     );
+}
+
+/// Plays with a button held and stops with `stop` while the game thread is kept busy. The
+/// button must count until that thread handles the command: released any earlier, a frame
+/// that starts in between is recorded without what the player held.
+fn the_buttons_count_until_play_stops(stop: fn(&Runtime)) {
+    let _serial = serial();
+    let dir = TempDir::new("android-test");
+    let mut runtime = start(&dir.0, 100_000);
+    runtime
+        .input()
+        .add(&dir.0.join("bindings"), 5, "Test Pad")
+        .unwrap();
+    runtime.input().key(5, AndroidKey::ButtonB.code(), true);
+    let presents = watch_frames(&runtime);
+    runtime.resume();
+    wait_for_frames(&presents, 3);
+
+    let (parked, is_parked) = channel();
+    let (open_gate, gate) = channel();
+    runtime.set_surface(Box::new(GatedTarget { parked, gate }));
+    is_parked.recv_timeout(Duration::from_secs(20)).unwrap();
+    // `pause` waits for the game thread, so it needs a thread of its own. Nothing shows from
+    // outside that `stop` has sent its command, so this watches the buttons for a while: too
+    // short a while could only miss a bug, never fail correct code.
+    let released_early = std::thread::scope(|scope| {
+        scope.spawn(|| stop(&runtime));
+        let deadline = Instant::now() + Duration::from_millis(500);
+        let mut released = false;
+        while !released && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+            released = runtime.input().mask() == 0;
+        }
+        drop(open_gate); // before any assert: the scope waits for `stop`
+        released
+    });
+    assert!(!released_early, "released before the game thread stopped");
+
+    let mut events = Vec::new();
+    wait_for(&runtime, &mut events, |seen| {
+        seen.contains(&Event::Paused { paused: true })
+    });
+    assert_eq!(runtime.input().mask(), 0, "released once play has stopped");
+    runtime.close();
+    events.extend(runtime.events().drain());
+    drop(runtime);
+    let dirs = finished(&events);
+    assert_eq!(dirs.len(), 1, "{events:?}");
+    let recording = Recording::open(&dirs[0]).unwrap();
+    assert!(recording.meta.frames >= 3);
+    assert!(
+        recording
+            .inputs
+            .iter()
+            .all(|input| input.buttons == RetroButton::A.bit()),
+        "held in every frame"
+    );
+}
+
+#[test]
+fn the_buttons_count_until_a_pause_stops_play() {
+    the_buttons_count_until_play_stops(Runtime::pause);
+}
+
+#[test]
+fn the_buttons_count_until_a_hold_stops_play() {
+    the_buttons_count_until_play_stops(Runtime::hold);
 }
 
 #[test]

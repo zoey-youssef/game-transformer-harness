@@ -197,7 +197,6 @@ impl Runtime {
     /// `Native.pause`. Returns once the recording is finished and the resume state is on
     /// disk, so `Activity.onPause` can return knowing nothing is lost if the process dies.
     pub fn pause(&self) {
-        self.input.release_all();
         self.send_and_wait(Command::Pause);
     }
 
@@ -205,7 +204,6 @@ impl Runtime {
     /// recording open ([`State::Held`]), so the pause menu can rewind; `resume` goes on in
     /// it and `pause` finishes it. Returns at once.
     pub fn hold(&self) {
-        self.input.release_all();
         self.send(Command::Hold);
     }
 
@@ -344,6 +342,11 @@ impl Game {
     }
 
     fn handle(&mut self, command: Command) {
+        // Released here, not by the caller before it sends: a frame that started in between
+        // would be recorded without the buttons the player held.
+        if matches!(command, Command::Pause | Command::Hold) {
+            self.input.release_all();
+        }
         match command {
             Command::Surface(target) => {
                 let shows = target.is_some();

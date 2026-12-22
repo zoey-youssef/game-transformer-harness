@@ -1,8 +1,8 @@
 //! Input shared between Android's UI thread and the game thread (docs/android.md,
-//! "Threading"). The UI thread owns the controllers' state ([`Pads`], behind a mutex only
-//! it and `controllerAdded`/`Removed` take) and publishes the resulting mask to an atomic;
-//! the game thread reads that atomic once at the start of each frame and never blocks on
-//! input.
+//! "Threading"). The UI thread updates the controllers' state ([`Pads`], behind a mutex) and
+//! publishes the resulting mask to an atomic; the game thread reads that atomic once at the
+//! start of each frame, so no frame waits on input. It takes the mutex only to release
+//! everything when it stops play ([`Input::release_all`]).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU16, Ordering};
@@ -65,7 +65,8 @@ impl Input {
 
     /// Releases everything every controller holds (a pause: the app may be going to the
     /// background, where key-up events never arrive). The controllers stay known, so
-    /// their next events still reach the game and the hotkeys.
+    /// their next events still reach the game and the hotkeys. Called by the game thread as
+    /// it stops play, so every frame before that is recorded with what the player held.
     pub fn release_all(&self) {
         self.update(Pads::release_all);
     }
