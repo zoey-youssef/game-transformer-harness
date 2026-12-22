@@ -31,15 +31,28 @@ pub fn downloads(lock: &Path, target: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
+    /// On the repository's own lock, whatever it pins today: a core whose pin was just bumped has
+    /// no builds until its release (docs/cores.md, "Bumping a pin"), and is then left out.
     #[test]
     fn every_pinned_build_is_listed() {
-        let lock = gth_test_support::games_dir().join("../cores.lock");
-        let list = downloads(&lock, "x86_64-pc-windows-msvc").unwrap();
-        let fbneo = (list.lines()).find(|line| line.starts_with("fbneo_libretro.dll\t"));
-        let fields: Vec<&str> = fbneo.unwrap().split('\t').collect();
-        assert_eq!(fields.len(), 3);
-        assert!(fields[1].ends_with("/fbneo_libretro.x86_64-pc-windows-msvc.dll"));
-        assert_eq!(fields[2].len(), 64);
-        assert!(downloads(&lock, "no-such-target").is_err());
+        let target = "x86_64-pc-windows-msvc";
+        let path = gth_test_support::games_dir().join("../cores.lock");
+        let lock = CoresLock::load(&path).unwrap();
+        let pinned: Vec<(&String, &String)> = (lock.cores.iter())
+            .filter_map(|(name, core)| Some((name, core.artifacts.get(target)?)))
+            .collect();
+        assert!(!pinned.is_empty(), "the lock pins no Windows build at all");
+        let list = downloads(&path, target).unwrap();
+        let lines: Vec<&str> = list.lines().collect();
+        assert_eq!(lines.len(), pinned.len());
+        for (line, (name, sha256)) in lines.iter().zip(pinned) {
+            let fields: Vec<&str> = line.split('\t').collect();
+            assert_eq!(fields.len(), 3);
+            assert_eq!(fields[0], format!("{name}_libretro.dll"));
+            assert!(fields[1].ends_with(&format!("/{name}_libretro.{target}.dll")));
+            assert_eq!(fields[2], sha256);
+            assert_eq!(fields[2].len(), 64);
+        }
+        assert!(downloads(&path, "no-such-target").is_err());
     }
 }
