@@ -108,6 +108,55 @@ file's header comment what is still a stub. A **play-only entry** is such a stub
 nobody plans to train on yet: it lets the app play and record the game, and the receiver take
 the recordings.
 
+### Before a game joins training
+
+A training run plays a game some tens of millions of steps, so the emulation is made as cheap
+as is worthwhile before the game's first experiment, not after, and never by changing what it
+emulates: every speed-up is proven to give the same frames, sound, RAM and savestates.
+
+1. **Measure** where a step's time goes, with the run's settings (docs/performance.md, "Cost
+   split"):
+
+   ```sh
+   uv run gth bench data --game <game-id> --split --frameskip 4 --obs-size 160 112 \
+       --maxpool --grayscale
+   ```
+
+   If the core's emulation isn't most of the step, stop here and say so in
+   docs/performance.md.
+2. **Profile the core** on play of that game: the share of each CPU, the sound chips and the
+   drawing, and each CPU's hottest loops (docs/cores.md, "Wait loops", has the steps). A CPU
+   that spends most of its instructions in a loop that only waits or copies is the usual find.
+3. **Speed it up in our fork** of the core (docs/cores.md, "Forks"), one commit per change:
+   - What helps every game (less work per instruction, a faster screen clear) goes in once,
+     for all of them.
+   - What depends on a game's own program goes in as a mechanism that is shared, with a small
+     table per game: the mechanism is written and proven once, and a game that isn't in the
+     table runs exactly as before. FBNeo's wait loops are the example.
+   - A game gets its table when it is about to join training, not before: an entry is cheap
+     to add but needs the game's recordings to prove. Look first at the games on the same
+     board that already have one: a shared sound program may wait in the same loop, and then
+     the entry is a copy with that program's address and checksum.
+4. **Prove it** (docs/cores.md, "Wait loops", step 5, and the table under "Forks"): every
+   recording of the game replays with each frame's picture, RAM, savestate and sound equal to
+   the pinned build's; the core's checking mode finds no mismatch over them while the skips
+   count up; savestates cross between the builds both ways; and the game's ROM test pins its
+   count of skips. The other games on the core must come out identical too, and no slower.
+   A game with no recordings yet (Strikers 1945 had none when its entries were made) is
+   proven on random play from its reset instead, several seeds and some tens of thousands of
+   frames each, with the same comparisons, the savestate crossings and planted faults. Its
+   first recordings are then replayed both ways as soon as they exist.
+5. **Bump the pin** (docs/cores.md, "Bumping a pin") and add the before and after to
+   docs/performance.md.
+
+It is done when the profile shows nothing left that is worth its risk: say in
+docs/performance.md what remains and why it stays.
+
+A game on a core that is already optimized still needs steps 1 and 2, since the tables are per
+program: the general changes help it from the start, its own loops don't until it has
+entries. Strikers 1945 runs on Gunbird's board and core, and its 68000 spends two thirds of
+its instructions in a wait loop that Gunbird's entries don't cover: it needs its own.
+
 ### Example: Gunhed
 
 `games/gunhed` is the worked example; copy its layout for a new game.
