@@ -469,9 +469,22 @@ commits built here by the release recipe:
 | `bgaregga` | 25.17 | 25.17 |
 | `ket` | 35.20 | 35.21 |
 
-For a training run the gain is smaller than the step's: with a rollout of 0.89 s in an
-iteration of 2.14 s, of which about 0.49 s waits for the games, 19% off the emulation is
-about 4 to 5% more steps a second.
+The same on the idle TheaterPC, CPU µs per step, 1,500 steps, the median of 9 rounds a build,
+the builds in turn: the released Windows build of `432bf59` and the Windows build of `ec95617`
+from the Cores run of its branch.
+
+| Game | `432bf59` | `ec95617` |
+|---|---|---|
+| `s1945` | 3281 | 1990 (-39%) |
+| `gunbird` | 2240 | 1771 (-21%) |
+
+A training run gains much less than a step. The estimate before the measurement was 4 to 5%
+more steps a second for Gunbird: a rollout takes 0.89 s of an iteration of 2.14 s and waits
+about 0.49 s of it for the games, and 19% off that wait would be 0.09 s. Measured in the
+training loop on TheaterPC (two runs at once), `9f89893` gave about 1%: 944 to about 950
+steps a second. So little of that wait is the emulation's CPU time. What the rest is wasn't
+measured; the vector env section above has candidates (every step waits for the slowest
+environment, and a process woken after a pause runs slower at first).
 
 ### TheaterPC
 
