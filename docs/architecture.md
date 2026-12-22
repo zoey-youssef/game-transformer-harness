@@ -237,6 +237,7 @@ python/gtharness/  Python package; maturin builds _native into it
 android/           the Android app's Gradle project (Kotlin; docs/android.md)
 games/             one directory per game with its game.toml (docs/games.md)
 tests/             Python tests (pytest); Rust tests live in their crates
+docker/receiver/   the receiver's container image and its health check (docs/upload.md)
 scripts/           build-core.sh, the cores workflow's build recipe; check-glibc.sh, the Linux
                    cores' glibc floor check (docs/cores.md); ale_parity.py, the ALE
                    core against ale-py (docs/cores.md); fetch-dqn-replay.sh, a DQN-Replay

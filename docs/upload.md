@@ -478,12 +478,7 @@ before new uploads. It needs `gth receive pair` first; the cores it fetches itse
 
 - **Other OSes.** The receiver runs, but advertises nothing over mDNS: the phone uses the
   host and port it was paired with.
-- **In a Linux container.** Give every path as an option (`--credentials-dir`, `--games-dir`
-  and `--lock` too), and nothing is read from a home directory. The container must see the
-  peers' own addresses: use the host's network or give it an address on the LAN, never
-  Docker's default bridge with a published port. Behind that, a connection can appear to come
-  from the bridge's own private address wherever it started, and the check for LAN peers
-  ("Security model") would let every one through, leaving the token as the only lock.
+- **In a Linux container**, on a server: the next section.
 - **A `desynced` recording** is in `desynced/<folder>/`, with its first bad frame and the
   detail in `keys/<key>.json` and `receipts.jsonl`. It is never exported, and the phone
   keeps its copy. It usually means the app's core build or core options differ from the
@@ -495,6 +490,53 @@ before new uploads. It needs `gth receive pair` first; the cores it fetches itse
 - **`recorded with ..., which no cores.lock here or published pins for ...`**: the app was built
   with a core that isn't on `main` (a test build of a branch), or there is no build of it for
   this machine. It is tried again when `main`'s pins change.
+
+## In a Linux container
+
+`docker/receiver/Dockerfile` builds an image of the receiver for x86-64 Linux. It holds this repo's
+code, the game configs and `cores.lock`: no ROM, BIOS file, core, recording or key. This repo is
+public, so a server's addresses and paths belong in its own compose file, not here.
+
+```sh
+docker build --platform linux/amd64 -f docker/receiver/Dockerfile -t gth-receiver .
+docker run -d --network host --user UID:GID --read-only --tmpfs /tmp \
+    --cap-drop ALL --security-opt no-new-privileges:true \
+    -v INBOX:/inbox -v DATA:/data -v CREDENTIALS:/credentials \
+    -v ROMS:/roms:ro -v RELEASES:/releases:ro \
+    gth-receiver receive serve --bind LAN_ADDRESS \
+    --inbox /inbox --data-dir /data --credentials-dir /credentials \
+    --rom-dir /roms --releases-dir /releases --offer-games \
+    --games-dir /usr/share/gth/games --lock /usr/share/gth/cores.lock
+```
+
+- **Every path is an option,** so nothing is read from a home directory. The last two are in the
+  image; the rest are mounted. `/data` needs `system/` with the BIOS files, and must allow
+  executing files (no `noexec`): the cores it fetches are loaded from there.
+- **The user** you give must own `INBOX`, `DATA` and `CREDENTIALS` (`chown -R UID:GID`), being able
+  to write there isn't enough: `gth receive pair` closes the credentials to everyone else, which
+  only their owner may do.
+- **The host's network, or an address of its own on the LAN,** never Docker's default bridge with a
+  published port. Behind that, a connection can appear to come from the bridge's own private address
+  wherever it started, and the check for LAN peers ("Security model") would let every one through,
+  leaving the token as the only lock.
+- **From a tailnet.** A forwarder on the server that only the tailnet reaches can pass connections
+  on to the LAN address, such as `tailscale serve --tcp=47873 tcp://LAN_ADDRESS:47873`. It passes
+  the bytes on as they are, so the phone still checks the pinned certificate. To the receiver such a
+  connection comes from the server itself. That gets it past the check for LAN peers, as any device
+  on the LAN does, and no further: every request needs the token, and no request pairs, which only
+  `gth receive pair` does. Known limit: the log shows the server's own address for all of them, not
+  which device it was. Never put a forwarder the internet can reach (`tailscale funnel`, a router's
+  port) in front of it.
+- **No mDNS advert:** give the phone the addresses with `--also-at`, once per address, before the
+  move ("Moving the receiver") and on the new receiver too.
+- **Health:** `python3 /usr/share/gth/healthy.py ADDRESS [PORT]` in the container ends with 0 if the
+  receiver there answers.
+- **Updating.** The Mac's receiver can follow `main` from a checkout; an image changes only when it
+  is built again. It still checks recordings of newer apps ("Where its settings and core come
+  from"), except after a new recording format or `game.toml` field: then update the image first.
+
+CI's `receiver-image` job builds the image on every push and publishes it nowhere. It looks through
+every file in it (`tests/image_files.py`), then loads every pinned core in it.
 
 ## Client
 

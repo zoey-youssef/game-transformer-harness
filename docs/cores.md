@@ -713,7 +713,8 @@ floor, but no build has tried it.
 - `build` in `cores.lock` names the environment, `<image>/glibc-<floor>` (now
   `ubuntu-24.04/glibc-2.39`), and is part of the release tag, so changing the image publishes a
   fresh release on the next cores run on main. It is required. The workflow fails when its
-  `unix` image or `GLIBC_FLOOR` differs from it, so the three move together.
+  `unix` image or `GLIBC_FLOOR` differs from it, so the three move together. So does the
+  base image of the receiver's container (`docker/receiver/Dockerfile`), which loads these builds.
 - `scripts/check-glibc.sh <glibc floor> <GLIBCXX floor> <core.so>...` runs in the `build` job
   before the upload. It lists each core's undefined symbols with `objdump -T` and fails on a
   `GLIBC_` or `GLIBCXX_` version above its floor, and also on a missing file, a missing or

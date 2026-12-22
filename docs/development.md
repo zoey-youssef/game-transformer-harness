@@ -93,7 +93,7 @@ therefore run on the Mac, before a push, and on GitHub only in a run started by 
 
 | What | Where |
 | --- | --- |
-| `ci.yml`'s `check` on Linux and Windows, `snes9x`, `android`, `android-app`, `upload-join` (Linux) | GitHub, every push |
+| `ci.yml`'s `check` on Linux and Windows, `snes9x`, `android`, `android-app`, `upload-join` (Linux), `receiver-image` | GitHub, every push |
 | `ci.yml`'s `check` on macOS | the Mac, before every push (part `ci`) |
 | `tv.yml`'s `check` on Windows, `package`, `release` | GitHub, on pushes `paths:` matches and on `gth-tv-v*` tags |
 | `tv.yml`'s `check` on macOS and `upload-join` | the Mac, before the same pushes (part `tv`) |

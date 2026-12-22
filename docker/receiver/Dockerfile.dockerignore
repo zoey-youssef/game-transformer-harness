@@ -1,0 +1,21 @@
+# Nothing goes to the build but what is listed, so a ROM, core or key lying in a checkout can't
+# end up in the image.
+*
+!.python-version
+!Cargo.lock
+!Cargo.toml
+!LICENSE
+!README.md
+!cores.lock
+!crates
+!docker/receiver/healthy.py
+!games/*/game.toml
+!pyproject.toml
+!python
+!rust-toolchain.toml
+!uv.lock
+crates/gth-tv
+**/target
+**/__pycache__
+**/*.so
+**/*.dylib
