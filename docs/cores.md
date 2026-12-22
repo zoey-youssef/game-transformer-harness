@@ -238,6 +238,13 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   --lock <that cores.lock> fetch <another data directory>`). That goes for everything that replays
   them, such as `gth export-shards` and the receiver of the phone's uploads (Bumping a pin).
   Savestates of `59f8620` do load.
+
+  `gunlock` repeats from boot, but not from a power-on savestate loaded after the game has run:
+  FBNeo keeps the EEPROM's data out of savestates (`EEPROMScan` in `burn/devices/eeprom.cpp`),
+  the game fills it while it boots, and the load leaves it filled. RAM then differs from frame
+  53 and the picture from about frame 112. So a recording from power-on replays if the process
+  had just started the game, not if it was restarted. Recordings started in play replay. A known
+  gap: the game has no config until our fork saves the EEPROM.
 - Three more commits skip more of Gunbird's loops, with nothing else changed ("Wait loops",
   below). A training step of Gunbird takes about 19% fewer host instructions than on
   `432bf59` (21.9 to 17.7 million on a trained agent's game, 23.0 to 18.8 on a human's), and

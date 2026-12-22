@@ -1,0 +1,88 @@
+# R-Type II (Japan) (1989), Irem M82; a clone of rtype2 (World), inside the merged rtype2.zip
+# (in_parent). Only the V30's program ROMs differ. The World version is easier (Shmups Wiki,
+# https://shmups.wiki/library/R-Type_II), so this is the Japanese one (docs/roms.md). The zip
+# also holds its revision C, rtype2jc, whose attract mode shows nearly the same frames.
+# The DIP switches are the set's defaults: difficulty Normal, 3 lives.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/irem/d_m72.cpp,
+# rtype2jRomDesc), SHA-1s from MAME 0.289 (src/mame/irem/m72.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "R-Type II"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 0           # a horizontal screen
+
+[content]
+file = "rtype2j.zip"
+in_parent = true
+members = [
+  { name = "rt2_a-h0-.ic54", size = 131072, crc32 = "7857ccf6", sha1 = "9f6774a8128ee2dbb5b6c42289095275337bc73e" },
+  { name = "rt2_a-l0-.ic60", size = 131072, crc32 = "cb22cd6e", sha1 = "a877cffbac9f55bca8932b12540a4686ba975684" },
+  { name = "rt2_a-h1-.ic53", size = 131072, crc32 = "49e75d28", sha1 = "956bafaaa6711a8a13f2bffe43e8d05d51d8a3c9" },
+  { name = "rt2_a-l1-.ic59", size = 131072, crc32 = "12ec1676", sha1 = "10cee9a87dd954444b0e64fad7f15a5ae529890d" },
+  { name = "rt2_a-sp-.ic17", size = 65536, crc32 = "73ffecb4", sha1 = "4795bf0d6263060c3d3759b659bdb189a4087600" },
+  { name = "rt2_b-n0.ic31", size = 131072, crc32 = "2cd8f913", sha1 = "a53752b35da95b420dd29a09176d265d292b3938" },
+  { name = "rt2_b-n1.ic21", size = 131072, crc32 = "5033066d", sha1 = "e125127f0610c63f9e59a585db547be5d49ed863" },
+  { name = "rt2_b-n2.ic32", size = 131072, crc32 = "ec3a0450", sha1 = "632bdd397f1bc67f6970faf7d09ab8d911e105fe" },
+  { name = "rt2_b-n3.ic22", size = 131072, crc32 = "db6176fc", sha1 = "1eaf72af0322490c98461aded202288e387caac1" },
+  { name = "rt2_a-g00.ic50", size = 131072, crc32 = "f3f8736e", sha1 = "37872b30459ad05b2981d4ac84983f3b52d0d2d6" },
+  { name = "rt2_a-g01.ic51", size = 131072, crc32 = "b4c543af", sha1 = "56042eba711160fc701021c8787414dcaddcdecb" },
+  { name = "rt2_a-g10.ic56", size = 131072, crc32 = "4cb80d66", sha1 = "31c5496c14b277e428a2f22195fe1742d6a577d4" },
+  { name = "rt2_a-g11.ic57", size = 131072, crc32 = "bee128e0", sha1 = "b149dae5f8f67a329d6df033fadf50ad75c0a57a" },
+  { name = "rt2_a-g20.ic65", size = 131072, crc32 = "2dc9c71a", sha1 = "124e89c17f3af034d5a387ff3eab906d289c27f7" },
+  { name = "rt2_a-g21.ic66", size = 131072, crc32 = "7533c428", sha1 = "ba435cfb6c3c49fcc4d716dcecf8f17545b8eec6" },
+  { name = "rt2_a-g30.ic63", size = 131072, crc32 = "a6ad67f2", sha1 = "b005b037ce8b3c932089982ecfbccdc922278fe3" },
+  { name = "rt2_a-g31.ic64", size = 131072, crc32 = "3686d555", sha1 = "d03754d9b8a6a3bfd4a85eeddacc35a36af197bd" },
+  { name = "rt2_a-vo-.ic14", size = 131072, crc32 = "637172d5", sha1 = "9dd0dc409306287238826bf301e2a7a12d6cd9ce" },
+  { name = "rt2_b-4n-.ic23", size = 256, crc32 = "b460c438", sha1 = "00e20cf754b6fd5138ee4d2f6ec28dff9e292fe6" },
+  { name = "rt2_b-4p-.ic24", size = 256, crc32 = "a4f2c4bc", sha1 = "f13b0a4b52dcc6704063b676f09d83dcba170133" },
+  { name = "rt2_a-2h-.ic5", size = 279, crc32 = "21ede612", sha1 = "5d05d3088f3d248db8948da175551ea29d7478b5" },
+  { name = "rt2_a-5l-.ic33", size = 279, crc32 = "86e87e50", sha1 = "5d4090aa76f8adfd389fbf53fb000d0bbfa1b5f6" },
+  { name = "rt2_a-7d-.ic45", size = 260, crc32 = "53c1e087", sha1 = "b214ba4e7cc3d582ee85616923f38fd4873dacb1" },
+  { name = "rt2_b-3a-.ic9", size = 279, crc32 = "8ad303aa", sha1 = "9c7b426f3aea9ce45a02b18ee65723d51ddfcc0d" },
+]
+parents = [{ file = "rtype2.zip", members = [
+    { name = "rt2_a-h0-d.ic54", size = 131072, crc32 = "d8ece6f4", sha1 = "f7bb246fe8b75af24716d419bb3c6e7d9cd0971e" },
+    { name = "rt2_a-l0-d.ic60", size = 131072, crc32 = "32cfb2e4", sha1 = "d4b44a40e2933040eddb2b09de7bfe28d76c5f25" },
+    { name = "rt2_a-h1-d.ic53", size = 131072, crc32 = "4f6e9b15", sha1 = "ef733c2615951f54691877ad3e84d08107723324" },
+    { name = "rt2_a-l1-d.ic59", size = 131072, crc32 = "0fd123bf", sha1 = "1133163f6716e9a4bbb437b3a471477d0bd97051" },
+    { name = "rt2_a-sp-.ic17", size = 65536, crc32 = "73ffecb4", sha1 = "4795bf0d6263060c3d3759b659bdb189a4087600" },
+    { name = "rt2_b-n0.ic31", size = 131072, crc32 = "2cd8f913", sha1 = "a53752b35da95b420dd29a09176d265d292b3938" },
+    { name = "rt2_b-n1.ic21", size = 131072, crc32 = "5033066d", sha1 = "e125127f0610c63f9e59a585db547be5d49ed863" },
+    { name = "rt2_b-n2.ic32", size = 131072, crc32 = "ec3a0450", sha1 = "632bdd397f1bc67f6970faf7d09ab8d911e105fe" },
+    { name = "rt2_b-n3.ic22", size = 131072, crc32 = "db6176fc", sha1 = "1eaf72af0322490c98461aded202288e387caac1" },
+    { name = "rt2_a-g00.ic50", size = 131072, crc32 = "f3f8736e", sha1 = "37872b30459ad05b2981d4ac84983f3b52d0d2d6" },
+    { name = "rt2_a-g01.ic51", size = 131072, crc32 = "b4c543af", sha1 = "56042eba711160fc701021c8787414dcaddcdecb" },
+    { name = "rt2_a-g10.ic56", size = 131072, crc32 = "4cb80d66", sha1 = "31c5496c14b277e428a2f22195fe1742d6a577d4" },
+    { name = "rt2_a-g11.ic57", size = 131072, crc32 = "bee128e0", sha1 = "b149dae5f8f67a329d6df033fadf50ad75c0a57a" },
+    { name = "rt2_a-g20.ic65", size = 131072, crc32 = "2dc9c71a", sha1 = "124e89c17f3af034d5a387ff3eab906d289c27f7" },
+    { name = "rt2_a-g21.ic66", size = 131072, crc32 = "7533c428", sha1 = "ba435cfb6c3c49fcc4d716dcecf8f17545b8eec6" },
+    { name = "rt2_a-g30.ic63", size = 131072, crc32 = "a6ad67f2", sha1 = "b005b037ce8b3c932089982ecfbccdc922278fe3" },
+    { name = "rt2_a-g31.ic64", size = 131072, crc32 = "3686d555", sha1 = "d03754d9b8a6a3bfd4a85eeddacc35a36af197bd" },
+    { name = "rt2_a-vo-.ic14", size = 131072, crc32 = "637172d5", sha1 = "9dd0dc409306287238826bf301e2a7a12d6cd9ce" },
+    { name = "rt2_b-4n-.ic23", size = 256, crc32 = "b460c438", sha1 = "00e20cf754b6fd5138ee4d2f6ec28dff9e292fe6" },
+    { name = "rt2_b-4p-.ic24", size = 256, crc32 = "a4f2c4bc", sha1 = "f13b0a4b52dcc6704063b676f09d83dcba170133" },
+    { name = "rt2_a-2h-.ic5", size = 279, crc32 = "21ede612", sha1 = "5d05d3088f3d248db8948da175551ea29d7478b5" },
+    { name = "rt2_a-5l-.ic33", size = 279, crc32 = "86e87e50", sha1 = "5d4090aa76f8adfd389fbf53fb000d0bbfa1b5f6" },
+    { name = "rt2_a-7d-.ic45", size = 260, crc32 = "53c1e087", sha1 = "b214ba4e7cc3d582ee85616923f38fd4873dacb1" },
+    { name = "rt2_b-3a-.ic9", size = 279, crc32 = "8ad303aa", sha1 = "9c7b426f3aea9ce45a02b18ee65723d51ddfcc0d" },
+]}]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires; held, it charges the beam
+a = "bomb"                # FBNeo's button 2: throws the Force off the ship or calls it back
+                          # (Shmups Wiki); does nothing without the Force, a power-up
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and the shot first answer.
+script = [
+  { press = [], frames = 760 },          # boot, the notice, the title
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title asks for Start
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 227 },          # the launch scene, then the stage
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

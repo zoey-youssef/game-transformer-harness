@@ -1,0 +1,61 @@
+# Image Fight (World) (1988), Irem M72. The PC Engine version is games/imagefight-pce. The
+# Shmups Wiki has no article on it, so it stays the World set (docs/roms.md).
+# The DIP switches are the set's defaults: difficulty Normal, 3 lives.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/irem/d_m72.cpp,
+# imgfightRomDesc), SHA-1s from MAME 0.289 (src/mame/irem/m72.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Image Fight"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "imgfight.zip"
+members = [
+  { name = "if_c-h0-a.ic40", size = 65536, crc32 = "f5c94464", sha1 = "5964a00d21ebb358eecc0f10f6221fb684f284df" },
+  { name = "if_c-l0-a.ic37", size = 65536, crc32 = "87c534fe", sha1 = "10c231a2b3046a711a1fdcc6c1631a7378295f2f" },
+  { name = "if_c-h3-.ic43", size = 131072, crc32 = "ea030541", sha1 = "ee4c12773ecced2d755443ce0ca78fb2b2c04805" },
+  { name = "if_c-l3-.ic34", size = 131072, crc32 = "c66ae348", sha1 = "eca5096ebd5bffc6e68f3fc9969cda9679bd921f" },
+  { name = "if-c-00.ic53", size = 131072, crc32 = "745e6638", sha1 = "43fb1f9da4190fea67eee3aee8caf4219becc21b" },
+  { name = "if-c-10.ic51", size = 131072, crc32 = "b7108449", sha1 = "1f41ebe7164fab86958caaf6749b99425e682657" },
+  { name = "if-c-20.ic49", size = 131072, crc32 = "aef33cba", sha1 = "2d8a8458207d0c790c81b1285366463c8540d190" },
+  { name = "if-c-30.ic47", size = 131072, crc32 = "1f98e695", sha1 = "5fddcfb17523f8e96f4b85f0cb15d837b81f2bd4" },
+  { name = "if_b-a0.ic21", size = 65536, crc32 = "34ee2d77", sha1 = "38826e0318aa8da893fa4c93f217288c015df606" },
+  { name = "if_b-a1.ic22", size = 65536, crc32 = "6bd2845b", sha1 = "149cf14f919590da88b9a8e254690da010709862" },
+  { name = "if_b-a2.ic20", size = 65536, crc32 = "090d50e5", sha1 = "4f2a7c76320b3f8dafae90a246187e034fe7562b" },
+  { name = "if_b-a3.ic23", size = 65536, crc32 = "3a8e3083", sha1 = "8a75d556790b6bea41ead1a5f95589dd293bdf4e" },
+  { name = "if_b-b0.ic26", size = 65536, crc32 = "b425c829", sha1 = "0ccd487dba00bb7cb0ff5d1c67f8fee3e68df5d8" },
+  { name = "if_b-b1.ic27", size = 65536, crc32 = "e9bfe23e", sha1 = "f97a68dbdce7e06d07faab19acf7625cdc8eeaa8" },
+  { name = "if_b-b2.ic25", size = 65536, crc32 = "256e50f2", sha1 = "9e9fda4f1f1449548942c0da4478f61fe0d263d1" },
+  { name = "if_b-b3.ic24", size = 65536, crc32 = "4c682785", sha1 = "f61f1227e0ad629fdfca106306b17a9f6a9959e3" },
+  { name = "if_c-v0.ic44", size = 65536, crc32 = "cb64a194", sha1 = "940fad6b9147bccc8290e112f5973f8ea062b52f" },
+  { name = "if_c-v1.ic45", size = 65536, crc32 = "45b68bf5", sha1 = "2fb28793019ca85b3b6d7c4c31eedff1d71f2d83" },
+  { name = "if_c-pr-a.ic1", size = 4096, crc32 = "55f10458", sha1 = "d520ec2b075c94d76d97e0105644ff96384b378c" },
+  { name = "m72_a-8l-.ic66", size = 256, crc32 = "b460c438", sha1 = "00e20cf754b6fd5138ee4d2f6ec28dff9e292fe6" },
+  { name = "m72_a-9l-.ic75", size = 256, crc32 = "a4f2c4bc", sha1 = "f13b0a4b52dcc6704063b676f09d83dcba170133" },
+  { name = "m72_a-3d-.ic11", size = 279, crc32 = "8a3732ff", sha1 = "6e3039e7dc424cbef7156312fa1ce67d7b082d30" },
+  { name = "m72_a-4d-.ic19", size = 279, crc32 = "56c29834", sha1 = "a66c589845f9995c673325f1161c687eb90d68c1" },
+  { name = "if-c-3f-.ic13", size = 279, crc32 = "2d774e1e", sha1 = "373c3cbfaf983961c17ebe96b5aff850f36cb30c" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires
+a = "aux1"                # FBNeo's button 2: changes the ship's speed, with a burst of flame
+                          # behind it; only with the shot released
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and both buttons first
+# answer, as the stage fades in from white.
+script = [
+  { press = [], frames = 640 },          # boot, the title
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title asks for Start
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 517 },          # the ship is prepared, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

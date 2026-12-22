@@ -3,11 +3,35 @@
 # which are written by hand. Frames count from power-on; review a diff here before
 # committing it.
 
+[1941]
+seed = 1
+deaths = []
+shown = [224, 384]
+aspect = 0.75
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [1943-kai-pce]
 seed = 1
 deaths = []
 shown = [256, 240]
 aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[1943j]
+seed = 1
+deaths = []
+shown = [224, 256]
+aspect = 0.75
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[1943kai]
+seed = 1
+deaths = []
+shown = [224, 256]
+aspect = 0.75
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b", "a"]
 
@@ -335,6 +359,14 @@ aspect = 1.2
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[dspirit]
+seed = 1
+deaths = []
+shown = [224, 288]
+aspect = 0.75
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [espgal]
 seed = 1
 deaths = []
@@ -491,6 +523,14 @@ aspect = 1.2
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[imgfight]
+seed = 1
+deaths = []
+shown = [256, 384]
+aspect = 0.75
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [ket]
 seed = 1
 deaths = []
@@ -587,6 +627,14 @@ aspect = 1.2
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[pulstar]
+seed = 1
+deaths = []
+shown = [320, 224]
+aspect = 1.3333
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
 [r-type-pce]
 seed = 1
 deaths = []
@@ -627,6 +675,30 @@ aspect = 1.2
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[rtype]
+seed = 1
+deaths = []
+shown = [384, 256]
+aspect = 1.3333
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[rtype2j]
+seed = 1
+deaths = []
+shown = [384, 256]
+aspect = 1.3333
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[rtypeleoj]
+seed = 1
+deaths = []
+shown = [320, 240]
+aspect = 1.3333
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
 [s1945]
 seed = 1
 deaths = [1599, 2520, 3310]
@@ -636,6 +708,14 @@ shown = [224, 320]
 aspect = 0.75
 auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
+
+[salamand]
+seed = 1
+deaths = []
+shown = [256, 224]
+aspect = 1.3333
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
 
 [salamander-pce]
 seed = 1

@@ -1,0 +1,56 @@
+# 1941: Counter Attack (World, 900227) (1990), Capcom.
+# The difficulty is Normal, set below: it is MAME's default, where FBNeo's is the easiest of 8, and
+# scores compare with other players' only at the usual difficulty. The other DIP switches are the
+# set's defaults, the same in both: the slowest bullets and level-up timer, Initial Vitality 3.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/capcom/d_cps1.cpp,
+# NTFODrvRomDesc), SHA-1s from MAME 0.289 (src/mame/capcom/cps1.cpp), whose CRC-32 matches for
+# every member (it gives 41_9.12b half its size, as it loads it in two parts) (docs/roms.md,
+# "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "1941: Counter Attack"
+core = "fbneo"
+settle_frames = 1         # unsettled, the first frame after a load can depend on what ran
+                          # before it (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "1941.zip"
+members = [
+  { name = "41em_30.11f", size = 131072, crc32 = "4249ec61", sha1 = "5323cfa6938e6d95db8469f09b2fb5b5c5068bfc" },
+  { name = "41em_35.11h", size = 131072, crc32 = "ddbee5eb", sha1 = "0fef53398f4e2cd6ccc7bc122dd893e0a4e2e052" },
+  { name = "41em_31.12f", size = 131072, crc32 = "584e88e5", sha1 = "af254408d939cc439b5653e60afbccdf59777085" },
+  { name = "41em_36.12h", size = 131072, crc32 = "3cfc31d0", sha1 = "7c0614e4e25502ff2d18aa4a97c91bf05ead875f" },
+  { name = "41-32m.8h", size = 524288, crc32 = "4e9648ca", sha1 = "d8e67e6e3a6dc79053e4f56cfd83431385ea7611" },
+  { name = "41-5m.7a", size = 524288, crc32 = "01d1cb11", sha1 = "621e5377d1aaa9f7270d85bea1bdeef6721cdd05" },
+  { name = "41-7m.9a", size = 524288, crc32 = "aeaa3509", sha1 = "6124ef06d9dfdd879181856bd49853f1800c3b87" },
+  { name = "41-1m.3a", size = 524288, crc32 = "ff77985a", sha1 = "7e08df3a829bf9617470a46c79b713d4d9ebacae" },
+  { name = "41-3m.5a", size = 524288, crc32 = "983be58f", sha1 = "83a4decdd775f859240771269b8af3a5981b244c" },
+  { name = "41_9.12b", size = 65536, crc32 = "0f9d8527", sha1 = "3a00dd5772f38081fde11d8d61ba467379e2a636" },
+  { name = "41_18.11c", size = 131072, crc32 = "d1f15aeb", sha1 = "88089383f2d54fc97026a67f067d448eee5bd0c2" },
+  { name = "41_19.12c", size = 131072, crc32 = "15aec3a6", sha1 = "8153c03aba005bab62bf0e8b3d15ec1c346326fd" },
+  { name = "yi24b.1a", size = 279, crc32 = "3004dcdf", sha1 = "a73d86d1545af1d99a03d88af83449ec82b03c5c" },
+  { name = "iob1.11e", size = 279, crc32 = "3abc0700", sha1 = "973043aa46ec6d5d1db20dc9d5937005a0f9f6ae" },
+]
+
+[core_options]
+fbneo-dipswitch-1941-Difficulty = "4 (Normal)"   # FBNeo's default is 1 (Easiest)
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires; held, it charges a stronger shot
+a = "bomb"                # FBNeo's button 2: the Mega Crash, which costs vitality
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and both buttons first
+# answer.
+script = [
+  { press = [], frames = 600 },          # boot, the notice
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 60 },           # the title asks for Start
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 316 },          # the briefing, then the stage
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

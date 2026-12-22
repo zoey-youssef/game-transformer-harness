@@ -1,0 +1,83 @@
+# R-Type Leo (Japan) (1992), Irem M92; a clone of rtypeleo (World), inside the merged
+# rtypeleo.zip (in_parent). Only two of the V33's program ROMs differ. The World version plays
+# by other rules: it has no checkpoints, and a second button sends the bits out (Shmups Wiki,
+# https://shmups.wiki/library/R-Type_Leo).
+# The DIP switches are the set's defaults: difficulty Normal, 3 lives.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/irem/d_m92.cpp,
+# rtypeleojRomDesc), SHA-1s from MAME 0.289 (src/mame/irem/m92.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "R-Type Leo"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 0           # a horizontal screen
+
+[content]
+file = "rtypeleoj.zip"
+in_parent = true
+members = [
+  { name = "rtl_-h0-d.ic28", size = 262144, crc32 = "3dbac89f", sha1 = "bfb4d1ab480b7828f6b7374df6d30d766f327b95" },
+  { name = "rtl_-l0-d.ic25", size = 262144, crc32 = "f85a2537", sha1 = "50eeca8de0c7fd28375d082a05f18473d0b15ed4" },
+  { name = "rtl_-h1-.ic27", size = 131072, crc32 = "352ff444", sha1 = "e302bc8dbf80abe5c1aaf02e92473fc72a796e72" },
+  { name = "rtl_-l1-.ic26", size = 131072, crc32 = "fd34ea46", sha1 = "aca12d46ebff94505d03884e45805e84bbece6a7" },
+  { name = "rtl_-sh0-a.ic14", size = 65536, crc32 = "e518b4e3", sha1 = "44ec1d6b27bc3e49ad967f43960398ba1a19c5e3" },
+  { name = "rtl_-sl0-a.ic17", size = 65536, crc32 = "896f0d36", sha1 = "9246b1a5a8717dd823340d4cb79012a3df6fa4b7" },
+  { name = "rtl_-c0-.ic9", size = 524288, crc32 = "fb588d7c", sha1 = "78e96db9912b22f8eff03d57e470b1ef946f7351" },
+  { name = "rtl_-c1-.ic10", size = 524288, crc32 = "e5541bff", sha1 = "cd8293603298b7ead79a16697845603223bb6a45" },
+  { name = "rtl_-c2-.ic11", size = 524288, crc32 = "faa9ae27", sha1 = "de6c7f1843adcaa9fce0d0d9407999babbf52e27" },
+  { name = "rtl_-c3-.ic12", size = 524288, crc32 = "3a2343f6", sha1 = "dea1af889d6a422af3f49abf2cee91aec4d0cac3" },
+  { name = "rtl_-000-.ic38", size = 1048576, crc32 = "82a06870", sha1 = "c7233019c4dcfcab55b665a7b0973e74cca879cd" },
+  { name = "rtl_-010-.ic39", size = 1048576, crc32 = "417e7a56", sha1 = "d33a40eb7ec0afde0a59799a428aadee12dd5c63" },
+  { name = "rtl_-020-.ic40", size = 1048576, crc32 = "f9a3f3a1", sha1 = "b4eb9326ff992e62b70925277fbbd3ea2eabf359" },
+  { name = "rtl_-030-.ic41", size = 1048576, crc32 = "03528d95", sha1 = "f2705646ee8d9e7b7f70cfd2c31b6e32798f459d" },
+  { name = "rtl_-da-.ic8", size = 524288, crc32 = "dbebd1ff", sha1 = "b369d6e944331e6773608ff24f04b8f16267b8da" },
+  { name = "m92_a-3m-.ic11", size = 279, crc32 = "fc718efe", sha1 = "d554dd74cecd95754a1e6e24c6a207d6d3428253" },
+  { name = "m92_a-7j-.ic41", size = 279, crc32 = "5730b25a", sha1 = "1877b807f6a94f6d515afc940e1d615a453490fd" },
+  { name = "m92_a-9j-.ic51", size = 279, crc32 = "92d477cf", sha1 = "6a1e9bfdb367384e8611f46300f378730817514b" },
+  { name = "m92_c-2l-.ic7", size = 279, crc32 = "67a4cc04", sha1 = "0cd035852cc0b9f803ade56529645e052a13b752" },
+  { name = "m92_c-7h-c.ic43", size = 279, crc32 = "ebea28fe", sha1 = "68d59e53bc46403e3d6e12a506ae435b3e3a34b1" },
+]
+parents = [{ file = "rtypeleo.zip", members = [
+    { name = "rtl_-h0-c.ic28", size = 262144, crc32 = "5fef7fa1", sha1 = "7d18d4ea979d887d6da42c79734b8c695f3df02b" },
+    { name = "rtl_-l0-c.ic25", size = 262144, crc32 = "8156456b", sha1 = "9755ab80feb92e3e3a36154d57ee2b53185b6816" },
+    { name = "rtl_-h1-.ic27", size = 131072, crc32 = "352ff444", sha1 = "e302bc8dbf80abe5c1aaf02e92473fc72a796e72" },
+    { name = "rtl_-l1-.ic26", size = 131072, crc32 = "fd34ea46", sha1 = "aca12d46ebff94505d03884e45805e84bbece6a7" },
+    { name = "rtl_-sh0-a.ic14", size = 65536, crc32 = "e518b4e3", sha1 = "44ec1d6b27bc3e49ad967f43960398ba1a19c5e3" },
+    { name = "rtl_-sl0-a.ic17", size = 65536, crc32 = "896f0d36", sha1 = "9246b1a5a8717dd823340d4cb79012a3df6fa4b7" },
+    { name = "rtl_-c0-.ic9", size = 524288, crc32 = "fb588d7c", sha1 = "78e96db9912b22f8eff03d57e470b1ef946f7351" },
+    { name = "rtl_-c1-.ic10", size = 524288, crc32 = "e5541bff", sha1 = "cd8293603298b7ead79a16697845603223bb6a45" },
+    { name = "rtl_-c2-.ic11", size = 524288, crc32 = "faa9ae27", sha1 = "de6c7f1843adcaa9fce0d0d9407999babbf52e27" },
+    { name = "rtl_-c3-.ic12", size = 524288, crc32 = "3a2343f6", sha1 = "dea1af889d6a422af3f49abf2cee91aec4d0cac3" },
+    { name = "rtl_-000-.ic38", size = 1048576, crc32 = "82a06870", sha1 = "c7233019c4dcfcab55b665a7b0973e74cca879cd" },
+    { name = "rtl_-010-.ic39", size = 1048576, crc32 = "417e7a56", sha1 = "d33a40eb7ec0afde0a59799a428aadee12dd5c63" },
+    { name = "rtl_-020-.ic40", size = 1048576, crc32 = "f9a3f3a1", sha1 = "b4eb9326ff992e62b70925277fbbd3ea2eabf359" },
+    { name = "rtl_-030-.ic41", size = 1048576, crc32 = "03528d95", sha1 = "f2705646ee8d9e7b7f70cfd2c31b6e32798f459d" },
+    { name = "rtl_-da-.ic8", size = 524288, crc32 = "dbebd1ff", sha1 = "b369d6e944331e6773608ff24f04b8f16267b8da" },
+    { name = "m92_a-3m-.ic11", size = 279, crc32 = "fc718efe", sha1 = "d554dd74cecd95754a1e6e24c6a207d6d3428253" },
+    { name = "m92_a-7j-.ic41", size = 279, crc32 = "5730b25a", sha1 = "1877b807f6a94f6d515afc940e1d615a453490fd" },
+    { name = "m92_a-9j-.ic51", size = 279, crc32 = "92d477cf", sha1 = "6a1e9bfdb367384e8611f46300f378730817514b" },
+    { name = "m92_c-2l-.ic7", size = 279, crc32 = "67a4cc04", sha1 = "0cd035852cc0b9f803ade56529645e052a13b752" },
+    { name = "m92_c-7h-c.ic43", size = 279, crc32 = "ebea28fe", sha1 = "68d59e53bc46403e3d6e12a506ae435b3e3a34b1" },
+]}]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires; held, it sends the bits out at enemies
+                          # (Shmups Wiki)
+# FBNeo's button 2 (RetroPad A) is left out: the Japanese version plays with one button, and it
+# only skipped screens in random play.
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and the shot first answer.
+script = [
+  { press = [], frames = 640 },          # boot, the notice
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 60 },           # the title asks for Start
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 20 },           # the intro begins
+  { press = ["b"], frames = 8 },         # shot: skip it
+  { press = [], frames = 300 },          # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

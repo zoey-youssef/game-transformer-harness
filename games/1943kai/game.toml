@@ -1,0 +1,76 @@
+# 1943 Kai: Midway Kaisen (Japan) (1987), Capcom: a revision of 1943 with other weapons and
+# pictures, only released in Japan. The PC Engine version is games/1943-kai-pce.
+# The DIP switches are the set's defaults: difficulty 8 of 16 (Normal).
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/pre90s/d_1943.cpp,
+# DrvkaiRomDesc), SHA-1s from MAME 0.289 (src/mame/capcom/1943.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "1943 Kai"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "1943kai.zip"
+members = [
+  { name = "bmk01.12d", size = 32768, crc32 = "7d2211db", sha1 = "b02a0b3daf7e1e224b7cad8fbe93439bd5ec9f0b" },
+  { name = "bmk02.13d", size = 65536, crc32 = "2ebbc8c5", sha1 = "3be5ad061411642723e3f2bcb7b3c3caa11ee15f" },
+  { name = "bmk03.14d", size = 65536, crc32 = "475a6ac5", sha1 = "fa07a855ba9173b6f81641c806ec7d938b0c282e" },
+  { name = "bmk05.4k", size = 32768, crc32 = "25f37957", sha1 = "1e50c2a920eb3b5c881843686db857e9fee5ba1d" },
+  { name = "bmk04.5h", size = 32768, crc32 = "884a8692", sha1 = "027aa8c868dc07ccd9e27705031107881aef4b91" },
+  { name = "bm15.10f", size = 32768, crc32 = "6b1a0443", sha1 = "32337c840ccd6815fd5844c194365c58d708f6dc" },
+  { name = "bmk16.11f", size = 32768, crc32 = "9416fe0d", sha1 = "92fbc8fffa4497747ab80abe20eef361f6525114" },
+  { name = "bmk17.12f", size = 32768, crc32 = "3d5acab9", sha1 = "887d45b648fda952ae2137579f383ab8ede1facd" },
+  { name = "bmk18.14f", size = 32768, crc32 = "7b62da1d", sha1 = "1926109a2ab2f550ca87b0d2af73abd2b4a7498d" },
+  { name = "bm19.10j", size = 32768, crc32 = "868ababc", sha1 = "1c7be905f53c63bad25fbbd9b3cf82d2c7749bc3" },
+  { name = "bmk20.11j", size = 32768, crc32 = "b90364c1", sha1 = "104bc02237eeead84c7f35462186d0a1af8761bc" },
+  { name = "bmk21.12j", size = 32768, crc32 = "8c7fe74a", sha1 = "8846b57d7f47c10ab1f505c359ecf36dcbacb011" },
+  { name = "bmk22.14j", size = 32768, crc32 = "d5ef8a0e", sha1 = "2e42b1fbbfe823a33740a56d1334657db56d24d2" },
+  { name = "bmk24.14k", size = 32768, crc32 = "bf186ef2", sha1 = "cacbb8a61f8a64c3ba4ffde5ca6f07fe120b9a7e" },
+  { name = "bmk25.14l", size = 32768, crc32 = "a755faf1", sha1 = "8ee286d6ad7454ae34971f5891ddba4b76c244b0" },
+  { name = "bmk06.10a", size = 32768, crc32 = "5f7e38b3", sha1 = "33f69ebe91a0ee45d9107171fed26da475aaab3a" },
+  { name = "bmk07.11a", size = 32768, crc32 = "ff3751fd", sha1 = "bc942ddd46e7b147115e8ac22d24c2d018a7c373" },
+  { name = "bmk08.12a", size = 32768, crc32 = "159d51bd", sha1 = "746aa49b18aff0eaf2fb875c573d455416d45a1d" },
+  { name = "bmk09.14a", size = 32768, crc32 = "8683e3d2", sha1 = "591dc4811b226fe11cd5441ecb51aa3e95e68ac5" },
+  { name = "bmk10.10c", size = 32768, crc32 = "1e0d9571", sha1 = "44ea9603020e9ab717e3e506f7ecf288506c0502" },
+  { name = "bmk11.11c", size = 32768, crc32 = "f1fc5ee1", sha1 = "4ffc8e57734d3b59df695b86070511f1c447b992" },
+  { name = "bmk12.12c", size = 32768, crc32 = "0f50c001", sha1 = "0e6367d3f0ba39a00ee0fa6e42ae9d43d12da23d" },
+  { name = "bmk13.14c", size = 32768, crc32 = "fd1acf8e", sha1 = "88477ff1e5fbbca251d8cd4f241b42618ba64a80" },
+  { name = "bmk14.5f", size = 32768, crc32 = "cf0f5a53", sha1 = "dc50f3f937f52910dbd0cedbc232acfed0aa6a42" },
+  { name = "bmk23.8k", size = 32768, crc32 = "17f77ef9", sha1 = "8ebb4b440042436ec2db52bad808cced832db77c" },
+  { name = "bmk1.12a", size = 256, crc32 = "e001ea33", sha1 = "4204bdf87820ac84bab2a1b5571a2ee28c4cdfc5" },
+  { name = "bmk2.13a", size = 256, crc32 = "af34d91a", sha1 = "94bc6514c980fdd1cb013ff0819d6f32464c581c" },
+  { name = "bmk3.14a", size = 256, crc32 = "43e9f6ef", sha1 = "e1f58368fe0bd9b53f6c286ce5009b218a5197dc" },
+  { name = "bmk5.7f", size = 256, crc32 = "41878934", sha1 = "8f28210ab1d409c89600169a136b74a706001cdf" },
+  { name = "bmk10.7l", size = 256, crc32 = "de44b748", sha1 = "0694fb19d98ccda728424436fc7350da7b5bd05e" },
+  { name = "bmk9.6l", size = 256, crc32 = "59ea57c0", sha1 = "f961c7e9981cc819c2adf4efdc977841d284a3a2" },
+  { name = "bmk12.12m", size = 256, crc32 = "8765f8b0", sha1 = "f32bab8e3587434b864fe97da9423f2335ccba2e" },
+  { name = "bmk11.12l", size = 256, crc32 = "87a8854e", sha1 = "0cbc601b736d566d625867d65e0f7b2abb535c65" },
+  { name = "bmk8.8c", size = 256, crc32 = "dad17e2d", sha1 = "fdb18ddc7574153bb7e27ba08b04b9dc87061c02" },
+  { name = "bmk7.7c", size = 256, crc32 = "76307f8d", sha1 = "8d655e2a5c50541795316d924b2f18b55f4b9571" },
+  { name = "bm4.12c", size = 256, crc32 = "91a8a2e1", sha1 = "9583c87eff876f04bc2ccf7218cd8081f1bcdb94" },
+  { name = "bm6.4b", size = 256, crc32 = "0eaf5158", sha1 = "bafd4108708f66cd7b280e47152b108f3e254fc9" },
+  { name = "bm.7k", size = 4096, crc32 = "cf4781bf", sha1 = "4d63da5bf39a892499c02a79c7daf33d3a94234a" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires
+a = "bomb"                # FBNeo's button 2: the Mega Crash, which costs energy
+# Both at once make the plane loop, which dodges (Shmups Wiki, on 1943): with the shot held, the
+# bomb button loops too, so release the shot for the Mega Crash.
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and both buttons first
+# answer.
+script = [
+  { press = [], frames = 600 },          # boot, the title
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 60 },           # the title asks for Start
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 859 },          # the take-off from the carrier
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

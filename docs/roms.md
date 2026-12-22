@@ -129,6 +129,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Battle Garegga, Ketsui, DoDonPachi III and DoDonPachi Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | `bgaregga`, `ket`, `ddp3`, `ddpdojblk` (in `ddp3.zip`, `in_parent`), `gunbird`, `s1945` | names, sizes and CRC-32s from the pinned FBNeo's driver tables (`a836e52`, below); SHA-1s from MAME 0.289 (below); `[content]` and `orientation` (270) are final for all six; the rest is final for `gunbird` and `s1945` (`[buttons]`, `[ram]`, `[reset]` and `[episode]`) and a stub for the others until G4-G6 |
 | Batsugun and its Special Version | `batsugun`, `batsugunsp` (in `batsugun.zip`, `in_parent`) | as the row above; `[content]`, `orientation` (270), `[buttons]`, `[reset]` and the region (Japan, a DIP switch set in `[core_options]`) are final; no RAM variables yet, so `[episode]` is a stub |
 | Aero Fighters 2, Armed Police Batrider, Battle Bakraid Unlimited, DoDonPachi, Dogyuun, ESP Ra.De., Espgaluda, Fire Shark (as Same! Same! Same!), Grind Stormer (as V-V), Sorcer Striker, Truxton II | `sonicwi2`, `batrideru`, `bbakraid`, `ddonpach`, `dogyuun`, `esprade`, `espgal`, `samesame` (in `fireshrk.zip`, `in_parent`), `vfive` (in `grindstm.zip`, `in_parent`), `sstriker`, `truxton2` | as the rows above; play-only: no RAM variables, so `[episode]` is a stub, and the rest is final. All keep their set's default settings but for the region (below), which each `game.toml` names |
+| 1941: Counter Attack, 1943: The Battle of Midway (as Midway Kaisen), 1943 Kai, Dragon Spirit, Image Fight, Pulstar, R-Type, R-Type II, R-Type Leo, Salamander | `1941`, `1943j` (in `1943.zip`, `in_parent`), `1943kai`, `dspirit`, `imgfight`, `pulstar`, `rtype`, `rtype2j` (in `rtype2.zip`, `in_parent`), `rtypeleoj` (in `rtypeleo.zip`, `in_parent`), `salamand` | as the row above, but `1941` is set to Normal, MAME's default, where FBNeo's is the easiest |
 | Grind Stormer (Genesis, USA) | `grind-stormer-md` | No-Intro, from libretro-database's `metadat/no-intro/` at `ede7f0e`; play-only, as the row above |
 
 FBNeo's driver tables list each member's name, size and CRC-32 but no SHA-1, which `members`
@@ -152,16 +153,24 @@ MAME's CRC-32 and size match FBNeo's:
 | `samesame` | [`toaplan/d_toaplan1.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_toaplan1.cpp) | [`toaplan/fireshrk.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/fireshrk.cpp) |
 | `ddonpach` | [`cave/d_dodonpachi.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/cave/d_dodonpachi.cpp) | [`atlus/cave.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/atlus/cave.cpp) |
 | `esprade` | [`cave/d_esprade.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/cave/d_esprade.cpp) | [`atlus/cave.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/atlus/cave.cpp) |
-| `sonicwi2` | [`neogeo/d_neogeo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/neogeo/d_neogeo.cpp) | [`hash/neogeo.xml`](https://github.com/mamedev/mame/blob/mame0289/hash/neogeo.xml), [`snk/neogeo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/snk/neogeo.cpp) |
+| `1941` | [`capcom/d_cps1.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/capcom/d_cps1.cpp) | [`capcom/cps1.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/capcom/cps1.cpp) |
+| `1943j`, `1943kai` | [`pre90s/d_1943.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/pre90s/d_1943.cpp) | [`capcom/1943.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/capcom/1943.cpp) |
+| `imgfight`, `rtype`, `rtype2j` | [`irem/d_m72.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/irem/d_m72.cpp) | [`irem/m72.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/irem/m72.cpp) |
+| `rtypeleoj` | [`irem/d_m92.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/irem/d_m92.cpp) | [`irem/m92.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/irem/m92.cpp) |
+| `salamand` | [`konami/d_nemesis.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/konami/d_nemesis.cpp) | [`konami/nemesis.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/konami/nemesis.cpp) |
+| `dspirit` | [`pre90s/d_namcos1.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/pre90s/d_namcos1.cpp) | [`namco/namcos1.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/namco/namcos1.cpp) |
+| `pulstar`, `sonicwi2` | [`neogeo/d_neogeo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/neogeo/d_neogeo.cpp) | [`hash/neogeo.xml`](https://github.com/mamedev/mame/blob/mame0289/hash/neogeo.xml), [`snk/neogeo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/snk/neogeo.cpp) |
 
 MAME 0.289 is the latest MAME release before the FBNeo pin (2026-07-30; the pin is from
 2026-11-10), so its tables are the closest to what FBNeo follows, and the user's sets are MAME
 merged sets. Every member's CRC-32 and size agree between the two (MAME loads Aero Fighters 2's
-`075-p1.p1` in two parts and gives the size of one), so no member lacks a SHA-1.
+`075-p1.p1` and 1941's `41_9.12b` in two parts and gives the size of one), so no member lacks
+a SHA-1.
 A set's table is FBNeo's driver table plus the BIOS table it adds (`STDROMPICKEXT`): the
-PGM sets carry their BIOS ROMs inside their own zip, so they have no `[[bios]]`. Neither has
-`sonicwi2`, whose zip holds the Neo Geo's BIOS: of FBNeo's many versions, all optional but one,
-it lists that one, and the Japanese one the config runs on. Members
+PGM sets carry their BIOS ROMs inside their own zip, so they have no `[[bios]]`. Neither have
+`sonicwi2` and `pulstar`, whose zips hold the Neo Geo's BIOS: of FBNeo's many versions, all
+optional but one (`sp-s3.sp1`), they list the Japanese one they run on, and `sonicwi2` that one
+too. `pulstar`'s zip lacks it, and the game runs without it. Members
 that were never dumped (`NODUMP` in both drivers: the PGM sets' `*_igs027a.bin`, Gunbird's
 `3020.u19` and `3021.u69`, Strikers 1945's `4-u59.bin`) are left out, as no set holds them.
 When the FBNeo pin moves, compare its tables again (docs/cores.md, "Bumping a pin").
@@ -202,13 +211,23 @@ instead, unless the [Shmups Wiki](https://shmups.wiki) says players treat anothe
 reference; an American set stays American, and a World set changes only for a difference in
 play. The other releases in a merged set get no config of their own. Of the sets here:
 
-- `dogyuun` and `truxton2` switch by a core option, and `sonicwi2` by the BIOS it runs on;
+- `dogyuun` and `truxton2` switch by a core option, and `sonicwi2` and `pulstar` by the BIOS they
+  run on;
 - Fire Shark and Grind Stormer can't switch, but their zips hold the Japanese sets, `samesame`
   (the one-player original) and `vfive`, which play by other rules (their `game.toml`s say how);
 - `sstriker` stays European: FBNeo offers no Japan for it, and the Japanese set, `mahoudai`, isn't
   in its zip;
-- `ddonpach` and `esprade` stay World: the wiki names no difference in play;
-- `batrideru` and `bbakraid` are American, and `espgal` is Japanese already.
+- 1943 (Europe), R-Type II (World) and R-Type Leo (World) can't switch either, and run as the
+  Japanese sets in their zips: `1943j`, `rtype2j` (the World version is easier) and `rtypeleoj`
+  (the World version has no checkpoints and another second button);
+- `ddonpach`, `esprade`, `rtype` and `salamand` stay as they are: the wiki names no
+  difference in play that matters. Neither do `1941`, about whose versions it says nothing, and
+  `imgfight`, on which it has no article, change;
+- `batrideru` and `bbakraid` are American, and `espgal`, `1943kai` and
+  `dspirit` are Japanese already.
+
+Gunlock (`gunlock`, Taito F3) is left out until our FBNeo fork saves its EEPROM: a recording from
+power-on may not replay (docs/cores.md, on `gunlock`).
 
 Four arcade sets on Cave's CV1000 board are left out as well: Mushihimesama (`mushisam`),
 Mushihimesama Futari Black Label (`futaribl`), Espgaluda II (`espgal2`) and DoDonPachi

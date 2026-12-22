@@ -343,7 +343,7 @@ change (docs/recording-format.md, "Versioning").
 | `title` | no | The name the TV player and the phone app show, as the game's own title screen or box has it, without platform or region; an arcade game that runs as its Japanese version (docs/roms.md) keeps its export name. Omitted: they show the id. Every game in `games/` has one, no two the same on one core (`tests/test_games.py`). It isn't kept in recordings. |
 | `core` | yes | The core's name in `cores.lock` (below). |
 | `settle_frames` | yes | Frames the core runs after each savestate load before loading it again (below, "Settle frames"): 0 for most cores. |
-| `orientation` | yes | Clockwise degrees to turn the frame: 0, or 90 / 270 for vertical (tate) games. Decide by rendering a frame with text (attract mode) at 90 and 270 and keeping the one that reads upright; FBNeo draws its vertical games on their side, the upright screen's left at the top, which is 270 for every vertical game here (Psikyo, Toaplan GP9001, PGM). |
+| `orientation` | yes | Clockwise degrees to turn the frame: 0, or 90 / 270 for vertical (tate) games. Decide by rendering a frame with text (attract mode) at 90 and 270 and keeping the one that reads upright; FBNeo draws its vertical games on their side, the upright screen's left at the top, which is 270 for every vertical game here but `dspirit` (Namco System 1), which is 90. |
 | `crop` | no | `[x, y, width, height]` of the core's frame to keep, before rotation, in core pixels. Omitted: the whole frame. |
 | `[content]` | yes | The file the core loads, its `parents` and `in_parent`, or a disc's cue sheet and `tracks` (below). |
 | `[[bios]]` | no | Files the core needs in the system directory, same form as `content`; `file` may be a relative path (`fbneo/pgm.zip`). |
@@ -368,7 +368,8 @@ process (its first frame hash differs while RAM matches). FBNeo's Toaplan GP9001
 (`bgaregga`, `batsugun`, `batsugunsp`, `batrideru`, `bbakraid`, `dogyuun`, `sstriker`,
 `truxton2`, `vfive`) draw each frame with the palette computed after the previous one, which is
 outside the state, and nothing recomputes it on load (docs/performance.md, "FBNeo and
-savestates"). With
+savestates"). `1941` (CPS-1) needs it too: the first frame differed in 7 of 16 states, for a
+reason not looked into. With
 `settle_frames = n`, every load (`Core::unserialize`, `Core::reset`, the replayer's and the
 recorder's start, `RetroEnv.reset`) runs `n` frames with no button held, unseen, and loads
 the state again, so the next frame depends only on the state. It isn't quite the frame the

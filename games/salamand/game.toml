@@ -1,0 +1,44 @@
+# Salamander (version D) (1986), Konami GX587. The PC Engine version is games/salamander-pce.
+# The differences the Shmups Wiki (https://shmups.wiki/library/Salamander) names between
+# versions are mostly cosmetic, so it stays this set (docs/roms.md).
+# The DIP switches are the set's defaults: difficulty Normal, 3 lives.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/konami/d_nemesis.cpp,
+# salamandRomDesc), SHA-1s from MAME 0.289 (src/mame/konami/nemesis.cpp), whose CRC-32 matches
+# for every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Salamander"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 0           # a horizontal screen
+
+[content]
+file = "salamand.zip"
+members = [
+  { name = "587-d02.18b", size = 65536, crc32 = "a42297f9", sha1 = "7c974779e438eae649b39b36f6f6d24847099a6e" },
+  { name = "587-d05.18c", size = 65536, crc32 = "f9130b0a", sha1 = "925ea65c13fc87fc59f893cc0ead2c82fd0bed6f" },
+  { name = "587-c03.17b", size = 131072, crc32 = "e5caf6e6", sha1 = "f5df4fbc43cfa6e2866558c99dd95ba8dc89dc7a" },
+  { name = "587-c06.17c", size = 131072, crc32 = "c2f567ea", sha1 = "0c38fea53f3d4a9ae0deada5669deca4be8c9fd3" },
+  { name = "587-d09.11j", size = 32768, crc32 = "5020972c", sha1 = "04c752c3b7fd850a8a51ecd230b39e6edde9dd7e" },
+  { name = "587-d08.8g", size = 16384, crc32 = "f9ac6b82", sha1 = "3370fc3a7f82e922e19d54afb3bca7b07fa4aa9a" },
+  { name = "587-c01.10a", size = 131072, crc32 = "09fe0632", sha1 = "4c3b29c623d70bbe8a938a0beb4638912c46fb6a" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires
+a = "bomb"                # FBNeo's button 2: missiles (Shmups Wiki); does nothing without them, a
+                          # power-up
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and the shot first answer;
+# the ship shows a little later.
+script = [
+  { press = [], frames = 600 },          # boot, the title
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 60 },           # the title asks for Start
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 16 },           # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

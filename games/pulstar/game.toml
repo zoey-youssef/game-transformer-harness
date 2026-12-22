@@ -1,0 +1,71 @@
+# Pulstar (1995), Aicom, on the Neo Geo.
+# The set holds the Neo Geo's BIOS ROMs too, so there is no [[bios]]: the last four members, of
+# which japan-j3.bin is the one it runs on ([core_options]). The set lacks sp-s3.sp1
+# (Asia/Europe), FBNeo's default. The Shmups Wiki has no article on the game, so it runs as
+# Japanese (docs/roms.md).
+# FBNeo's Neo Geo clock chip reads the host's time, so a run from power-on can differ between
+# dates (docs/cores.md); recordings replay.
+# The level is the set's default, LEVEL-4 (shown at the bottom of the screen).
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/neogeo/d_neogeo.cpp,
+# pulstarRomDesc and, for the BIOS, neogeoRomDesc), SHA-1s from MAME 0.289 (hash/neogeo.xml and
+# src/mame/snk/neogeo.cpp), whose CRC-32 matches for every member (docs/roms.md, "Content
+# tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Pulstar"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 0           # a horizontal screen
+
+[content]
+file = "pulstar.zip"
+members = [
+  { name = "089-p1.p1", size = 1048576, crc32 = "5e5847a2", sha1 = "b864d0ec4184b785569ddbf67c2115b5ab86ee3e" },
+  { name = "089-p2.sp2", size = 2097152, crc32 = "028b774c", sha1 = "fc5da2821a5072f2b78245fc59b6e3eeef116d16" },
+  { name = "089-s1.s1", size = 131072, crc32 = "c79fc2c8", sha1 = "914c224fb3c461a68d7425cae724cf22bd5f985d" },
+  { name = "089-c1.c1", size = 4194304, crc32 = "f4e97332", sha1 = "54693827a99836e7d61c45d495dd78bf3fcf1544" },
+  { name = "089-c2.c2", size = 4194304, crc32 = "836d14da", sha1 = "99cc4f9b764503eff7849ff2977d90bb47c5564a" },
+  { name = "089-c3.c3", size = 4194304, crc32 = "913611c4", sha1 = "9664eb1fe1e6f8c3ddeeff872d38ea920ed38a82" },
+  { name = "089-c4.c4", size = 4194304, crc32 = "44cef0e3", sha1 = "34f6f348ba86a2a06cb9c43a16b97cf6ee6158ac" },
+  { name = "089-c5.c5", size = 4194304, crc32 = "89baa1d7", sha1 = "976c745c44967de61e2a23227835be580b1d283a" },
+  { name = "089-c6.c6", size = 4194304, crc32 = "b2594d56", sha1 = "685c0bf8ff76c76e41c2ceaebb96349634cfdb2e" },
+  { name = "089-c7.c7", size = 2097152, crc32 = "6a5618ca", sha1 = "9a1d5f998b0dfabacf9dad45c94bef2bb43e5e0c" },
+  { name = "089-c8.c8", size = 2097152, crc32 = "a223572d", sha1 = "2791b1212f57937b2b2a95bc9e420c06d0c37669" },
+  { name = "089-m1.m1", size = 131072, crc32 = "ff3df7c7", sha1 = "59d2ef64f734f6026073b365300221909057a512" },
+  { name = "089-v1.v1", size = 4194304, crc32 = "6f726ecb", sha1 = "e8e2a46af690ce6c7ee64a58ab5010d22df9548c" },
+  { name = "089-v2.v2", size = 4194304, crc32 = "9d2db551", sha1 = "83f7e5db7fb1502ceadcd334df90b11b1bba78e5" },
+  { name = "japan-j3.bin", size = 131072, crc32 = "dff6d41f", sha1 = "e92910e20092577a4523a6b39d578a71d4de7085" },
+  { name = "sm1.sm1", size = 131072, crc32 = "94416d67", sha1 = "42f9d7ddd6c0931fd64226a60dc73602b2819dcf" },
+  { name = "sfix.sfix", size = 131072, crc32 = "c2ea0cfd", sha1 = "fd4a618cdcdbf849374f0a50dd8efe9dbab706c3" },
+  { name = "000-lo.lo", size = 131072, crc32 = "5a86cff2", sha1 = "5992277debadeb64d1c1c64b0a92d9293eaf7e4a" },
+]
+
+[core_options]
+fbneo-dipswitch-pulstar-BIOS = "MVS Japan (J3)"    # FBNeo's default is Asia/Europe
+
+[buttons]
+b = "shot"                # the Neo Geo's A: fires; held, it charges a stronger shot
+a = "bomb"                # the Neo Geo's B: with the shot it throws the pod, which explodes;
+                          # alone it changes how the options turn (its how-to-play screen). Does
+                          # nothing without those power-ups
+# The Neo Geo's C and D did nothing in random play but skip screens.
+
+[reset]
+# One player, stage 1, which the stage select starts on. The end is where the d-pad and the shot
+# first answer.
+script = [
+  { press = [], frames = 760 },          # boot: the Neo Geo's logo
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 40 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the how-to-play screen comes up
+  { press = ["b"], frames = 8 },         # shot: skip it
+  { press = [], frames = 150 },          # the stage select comes up on stage 1
+  { press = ["b"], frames = 8 },         # shot: take that
+  { press = [], frames = 150 },          # the launch scene begins
+  { press = ["b"], frames = 8 },         # shot: skip it
+  { press = [], frames = 131 },          # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends
