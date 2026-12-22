@@ -28,6 +28,13 @@ COPY . .
 RUN uv sync --locked \
  && PYO3_BUILD_EXTENSION_MODULE=1 uv run --locked maturin build --release --locked \
       --compatibility linux --out /wheels
+# The licences of the crates built into it, which a public image has to carry. The Python
+# packages and Ubuntu's bring their own.
+RUN for crate in "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/*; do \
+      for text in "$crate"/LICEN[CS]E* "$crate"/COPYING* "$crate"/NOTICE*; do \
+        [ ! -f "$text" ] || install -D -m 644 "$text" "/licences/${crate##*/}/${text##*/}"; \
+      done; \
+    done && [ -d /licences ]
 RUN uv export --locked --no-dev --no-emit-project --output-file /requirements.txt \
  && uv venv /opt/gth \
  && uv pip install --python /opt/gth/bin/python --require-hashes -r /requirements.txt \
@@ -35,6 +42,7 @@ RUN uv export --locked --no-dev --no-emit-project --output-file /requirements.tx
 
 FROM base
 COPY --from=build /opt/gth /opt/gth
+COPY --from=build /licences /usr/share/gth/licences
 COPY games /usr/share/gth/games
 COPY cores.lock LICENSE docker/receiver/healthy.py /usr/share/gth/
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

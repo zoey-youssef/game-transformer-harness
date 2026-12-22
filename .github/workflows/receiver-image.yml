@@ -1,0 +1,85 @@
+name: Receiver image
+
+# The recording receiver as a container (docs/upload.md, "In a Linux container"). Every branch
+# that changes what goes into it builds, checks and uses it. Only main publishes it, as the
+# public package ghcr.io/<owner>/gth-receiver: the very image that passed, from the same job.
+on:
+  push:
+    branches: ['**']
+    paths:
+      - .github/workflows/receiver-image.yml
+      - .github/actions/receiver-image/**
+      - .github/actions/harness/**
+      - docker/receiver/**
+      # What the Dockerfile copies (Dockerfile.dockerignore).
+      - .python-version
+      - Cargo.lock
+      - Cargo.toml
+      - LICENSE
+      - README.md
+      - cores.lock
+      - crates/**
+      - '!crates/gth-tv/**'
+      - games/**
+      - pyproject.toml
+      - python/**
+      - rust-toolchain.toml
+      - uv.lock
+      # What checks it.
+      - tests/container_join.py
+      - tests/image_files.py
+      - tests/receive_support.py
+      - tests/testcore_files.py
+      - tests/upload_join.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: receiver-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/receiver-image
+
+  # The one job that can write packages, so third-party actions in it are pinned by commit.
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/receiver-image
+
+      # A version is never replaced: a run that already published fails here when it is rerun.
+      - name: Publish it
+        env:
+          TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/gth-receiver:0.1.${{ github.run_number }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          # Only the registry saying that it isn't there will do, not any failed lookup.
+          if found=$(docker manifest inspect "$IMAGE" 2>&1); then
+            echo "$IMAGE is there already" >&2
+            exit 1
+          elif ! grep -qiE 'manifest unknown|name unknown|no such manifest' <<<"$found"; then
+            echo "can't tell whether $IMAGE is there already: $found" >&2
+            exit 1
+          fi
+          docker tag gth-receiver "$IMAGE"
+          docker push "$IMAGE"
+          docker logout ghcr.io
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          echo "Published \`$IMAGE@${digest#*@}\`" | tee -a "$GITHUB_STEP_SUMMARY"

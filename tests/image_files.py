@@ -1,15 +1,20 @@
 """Checks that the receiver's image (docker/receiver) holds nothing that must stay private
 or out of a public repo: no ROM or BIOS file, core, recording, key, token or address of
-someone's network. CI's `receiver-image` job runs it on every file of the image:
+someone's network. The receiver-image workflow runs it on the image before publishing it:
 
-    docker export <container> | python tests/image_files.py GAMES_DIR
+    docker save IMAGE | python tests/image_files.py GAMES_DIR
+
+It goes through every layer, so it also finds a file that a later layer deletes: whoever pulls
+the image has that one too. The image's settings and build history are looked through as well.
 
 GAMES_DIR is the checkout's games/, whose game.toml files give the SHA-1 of every ROM and BIOS
 file a game needs. Exit status: 0 if nothing was found, 1 otherwise, each finding on a line."""
 
 from __future__ import annotations
 
+import gzip
 import hashlib
+import io
 import re
 import sys
 import tarfile
@@ -87,11 +92,37 @@ def game_hashes(games: Path) -> frozenset[str]:
     return frozenset(found)
 
 
-def findings(image: IO[bytes], hashes: frozenset[str]) -> tuple[list[str], int]:
-    """What is wrong in ``image``, a tar stream of its files, and how many files it has."""
+def image_findings(saved: IO[bytes], hashes: frozenset[str]) -> tuple[list[str], int]:
+    """What is wrong in the image ``saved``, a stream from `docker save`, and how many files its
+    layers have. A part that isn't a layer is its settings, history or index, all JSON."""
     found = []
     count = 0
-    with tarfile.open(fileobj=image, mode="r|") as archive:
+    with tarfile.open(fileobj=saved, mode="r|") as archive:
+        for part in archive:
+            if not part.isfile():
+                continue
+            file = archive.extractfile(part)
+            assert file is not None
+            data = file.read()
+            if data[:2] == b"\x1f\x8b":
+                data = gzip.decompress(data)
+            if data[257:262] == b"ustar":
+                in_layer, files = findings(io.BytesIO(data), hashes)
+                found += in_layer
+                count += files
+            elif not data.lstrip().startswith((b"{", b"[")) and part.name not in ("VERSION",):
+                # A compression this can't open, say: not looked at is not passed.
+                found.append(f"{part.name}: neither a layer nor JSON")
+            elif KEY.search(data) or ADDRESS.search(data):
+                found.append(f"{part.name}: a private key or address in the image's settings")
+    return found, count
+
+
+def findings(layer: IO[bytes], hashes: frozenset[str]) -> tuple[list[str], int]:
+    """What is wrong in ``layer``, a tar stream of files, and how many files it has."""
+    found = []
+    count = 0
+    with tarfile.open(fileobj=layer, mode="r|") as archive:
         for member in archive:
             name = member.name.removeprefix("./")
             path = PurePosixPath(name)
@@ -122,7 +153,7 @@ def findings(image: IO[bytes], hashes: frozenset[str]) -> tuple[list[str], int]:
 
 def main() -> int:
     hashes = game_hashes(Path(sys.argv[1]))
-    found, count = findings(sys.stdin.buffer, hashes)
+    found, count = image_findings(sys.stdin.buffer, hashes)
     for line in found:
         print(line)
     print(f"image-files: {count} files checked against {len(hashes)} hashes, {len(found)} findings")

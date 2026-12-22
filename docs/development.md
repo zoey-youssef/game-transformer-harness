@@ -77,6 +77,10 @@ cargo check -p gth-play --no-default-features   # without its desktop feature (d
   when the lock or the build script changes, and publishes them from main only
   (docs/cores.md). Its harness setup (`.github/actions/harness`) repeats CI's setup-uv and uv
   versions, with third-party actions pinned by commit: bump them in both.
+- The receiver-image workflow (`.github/workflows/receiver-image.yml`) builds and checks the
+  receiver's container image, and publishes it from main (docs/upload.md, "In a Linux container").
+  Its base image is pinned by digest in `docker/receiver/Dockerfile`: bump it by hand for
+  Ubuntu's security updates.
 - The release workflow (`.github/workflows/release.yml`) turns an `android-v<version>` tag
   pushed by the repo's owner into a public GitHub release: the core-bundled APK signed with
   the phone's key, every bundled core's source at its pin and this repo's, and the licence
@@ -93,7 +97,7 @@ therefore run on the Mac, before a push, and on GitHub only in a run started by 
 
 | What | Where |
 | --- | --- |
-| `ci.yml`'s `check` on Linux and Windows, `snes9x`, `android`, `android-app`, `upload-join` (Linux), `receiver-image` | GitHub, every push |
+| `ci.yml`'s `check` on Linux and Windows, `snes9x`, `android`, `android-app`, `upload-join` (Linux) | GitHub, every push |
 | `ci.yml`'s `check` on macOS | the Mac, before every push (part `ci`) |
 | `tv.yml`'s `check` on Windows, `package`, `release` | GitHub, on pushes `paths:` matches and on `gth-tv-v*` tags |
 | `tv.yml`'s `check` on macOS and `upload-join` | the Mac, before the same pushes (part `tv`) |

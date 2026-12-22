@@ -1,6 +1,7 @@
 """``image_files.py``, which looks for what must not be in the receiver's image: each kind of file
 is found when it is there, and what the image does hold isn't mistaken for one."""
 
+import gzip
 import hashlib
 import io
 import re
@@ -12,7 +13,7 @@ import pytest
 
 import image_files
 from gtharness.env import GAMES_DIR
-from image_files import findings, game_hashes
+from image_files import findings, game_hashes, image_findings
 from testcore_files import TESTCORE_BIOS, TESTCORE_CONTENT
 
 PACKAGE = "opt/gth/lib/python3.12/site-packages/gtharness"
@@ -63,6 +64,38 @@ def test_what_must_not_be_there_is_found(name: str, data: bytes, says: str):
 )
 def test_what_belongs_there_is_not(name: str, data: bytes):
     assert findings(image(name, data), game_hashes(GAMES_DIR)) == ([], 1)
+
+
+def saved(*parts: tuple[str, bytes]) -> io.BytesIO:
+    """What `docker save` writes, as far as it is read here."""
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w") as archive:
+        for name, data in parts:
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+    stream.seek(0)
+    return stream
+
+
+def test_every_layer_and_the_settings_are_looked_through():
+    hashes = game_hashes(GAMES_DIR)
+    good = image("usr/bin/tool", b"x").getvalue()
+    # In a layer of its own, whether or not a later one deletes it.
+    bad = image("tmp/copied", TESTCORE_CONTENT).getvalue()
+    settings = ("blobs/sha256/a", b'{"config": {"Env": ["PATH=/usr/bin"]}}')
+    layers = ("blobs/sha256/b", good), ("blobs/sha256/c", gzip.compress(good))
+    assert image_findings(saved(settings, *layers), hashes) == ([], 2)
+    for data in (bad, gzip.compress(bad)):
+        found, count = image_findings(saved(settings, *layers, ("d", data)), hashes)
+        assert count == 3 and len(found) == 1 and "by its SHA-1" in found[0]
+    told = ("blobs/sha256/e", b'{"config": {"Env": ["HOST=192.168.7.20"]}}')
+    assert len(image_findings(saved(told, *layers), hashes)[0]) == 1
+    # Zstandard, which this doesn't open.
+    unknown = ("blobs/sha256/f", b"\x28\xb5\x2f\xfd" + bytes(300))
+    assert image_findings(saved(settings, *layers, unknown), hashes)[0] == [
+        "blobs/sha256/f: neither a layer nor JSON"
+    ]
 
 
 def test_ubuntus_own_files_pass_only_as_they_are(monkeypatch):

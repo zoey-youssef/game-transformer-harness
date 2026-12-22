@@ -1,0 +1,35 @@
+name: Receiver image
+description: >-
+  Builds the receiver's container image as gth-receiver, looks through every file in it for what
+  must stay out of a public image, and uses it as on a server (docs/upload.md, "In a Linux
+  container"). Run after actions/checkout, on ubuntu-24.04: the test core, built there, must
+  load in the container.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/harness
+
+    - name: Build the image
+      shell: bash
+      run: >-
+        docker build --platform linux/amd64 -f docker/receiver/Dockerfile
+        --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+        --label "org.opencontainers.image.revision=$GITHUB_SHA"
+        --label org.opencontainers.image.licenses=MIT
+        -t gth-receiver .
+
+    - name: No ROM, BIOS file, core, key or private address in it
+      shell: bash
+      run: docker save gth-receiver | uv run --locked python tests/image_files.py games
+
+    - name: Pair, upload, replay and restart
+      shell: bash
+      run: uv run --locked python tests/container_join.py --image gth-receiver "$RUNNER_TEMP/join"
+
+    # What a real recording needs beyond the test core: every pinned core loads with the
+    # libraries the image has. `exec`, or nothing in a tmpfs can be loaded.
+    - name: The pinned cores load in it
+      shell: bash
+      run: >-
+        docker run --rm --user 99:100 --read-only --tmpfs /tmp --tmpfs /data:exec --cap-drop ALL
+        gth-receiver cores --lock /usr/share/gth/cores.lock fetch /data

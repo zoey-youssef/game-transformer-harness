@@ -379,36 +379,3 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           scripts/upload-join.sh --no-daemon -Pgth.native=skip
-
-  # The receiver as a container (docs/upload.md, "In a Linux container"): built, looked through for
-  # anything that must stay out of it, and used as on a server. Nothing is published or uploaded.
-  receiver-image:
-    name: receiver image
-    # The image the Linux cores are built on: the test core, built here, must load in the container.
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/harness
-
-      - name: Build the image
-        run: docker build --platform linux/amd64 -f docker/receiver/Dockerfile -t gth-receiver .
-
-      - name: No ROM, BIOS file, core, key or private address in it
-        run: |
-          container=$(docker create gth-receiver)
-          docker export "$container" | uv run --locked python tests/image_files.py games
-          docker rm "$container"
-
-      - name: Pair, upload, replay and restart
-        run: uv run --locked python tests/container_join.py --image gth-receiver "$RUNNER_TEMP/join"
-
-      # What a real recording needs beyond the test core: every pinned core loads with the
-      # libraries the image has. `exec`, or nothing in a tmpfs can be loaded.
-      - name: The pinned cores load in it
-        run: >-
-          docker run --rm --user 99:100 --read-only --tmpfs /tmp --tmpfs /data:exec --cap-drop ALL
-          gth-receiver cores --lock /usr/share/gth/cores.lock fetch /data
