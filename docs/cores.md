@@ -758,6 +758,14 @@ change, then test and publish each core again. They aren't in the desktop tag.
    before the merge, or the run's on main: the dispatch takes any cores run that built the
    pinned commit.
 
+From step 1 until the hashes are committed, the release of the lock's desktop tag doesn't exist
+(the tag covers every core's commit), so nothing can be downloaded from it. The TV player's
+workflow would fail there, since its `package` job installs the player with its cores: while
+`scripts/unpinned-cores.py` names a core without a Windows hash, it builds and packs but skips
+the steps that install, with a notice, except on a tag, where it fails. The hash commit changes
+`cores.lock`, which is in that workflow's `paths:`, so its run installs again and is the test of
+the new release. A release that is missing while every hash is there still fails.
+
 CI is green all the way, but **between steps 5 and 6 no app release can be made**. The lock then
 pins no android build of the core; the old build's hash can't stay, since the pins and the
 release are both the new commit's. The release workflow's dry runs accept that with a warning

@@ -170,9 +170,28 @@ jobs:
           uv run --no-project --python 3.12 python ../../scripts/package-tv.py \
             ../../target/tv/release/gth-tv.exe ../../target/dist
 
+      # Installing downloads every core from the release of the lock's tag. Between a pin bump
+      # and the commit of its release's hashes (docs/cores.md, "Bumping a pin") that release
+      # doesn't exist, so the steps that install are left out, and the hash commit's own run does
+      # them (cores.lock is in `paths:` above). Only a core without a hash says so: a release
+      # that is missing while every hash is there still fails. A tag never skips them.
+      - name: Can the cores be downloaded?
+        id: cores
+        run: |
+          missing=$(uv run --no-project --python 3.12 python ../../scripts/unpinned-cores.py \
+            ../../cores.lock x86_64-pc-windows-msvc | tr -d '\r')
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+          [ -n "$missing" ] || exit 0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::cores.lock pins no Windows build of: $missing. No release from it."
+            exit 1
+          fi
+          echo "::notice::cores.lock pins no Windows build of: $missing (a pin bump before its hash commit). The install steps are skipped; the hash commit's run does them."
+
       # Windows PowerShell, which every Windows 11 has, not the runner's newer pwsh. Twice: the
       # second time is an update, which must keep the settings.
       - name: Install it and update it
+        if: steps.cores.outputs.missing == ''
         shell: powershell
         run: |
           $package = (Get-Item ../../target/dist/gth-tv-*-windows.zip).FullName
@@ -199,6 +218,7 @@ jobs:
       # A core that can't be moved, as one in use can't: the program has been swapped by then, and
       # must be swapped back.
       - name: An update that fails halfway leaves the old version
+        if: steps.cores.outputs.missing == ''
         shell: powershell
         run: |
           $root = "$env:RUNNER_TEMP\tv"
@@ -224,6 +244,7 @@ jobs:
       # What the player's own "Update" does: once well, once without a network. The player takes
       # the error's file away when it shows it.
       - name: Update and start again
+        if: steps.cores.outputs.missing == ''
         timeout-minutes: 5
         shell: powershell
         run: |
@@ -244,6 +265,7 @@ jobs:
           Get-Content "$env:RUNNER_TEMP\tv\gth-tv.log"
 
       - name: Start what was installed
+        if: steps.cores.outputs.missing == ''
         timeout-minutes: 5
         run: |
           home="$(cygpath "$RUNNER_TEMP")/tv"
