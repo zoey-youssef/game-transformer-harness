@@ -19,7 +19,7 @@ TheaterPC only.
 | A real core on content the test writes itself, no ROM (skips without `data/cores/`, as on CI; `test_sms_load.py` also skips if the core isn't the pinned build) | `tests/test_sms_load.py` (`.sms` on `genesis_plus_gx`), `tests/test_ale_core.py` | pytest |
 | The Super Nintendo core on programs the tests make and ppu's free test ROM: its dumps, savestates and replays (below, "Core tests") | `tests/test_snes_core.py`, its programs in `tests/snes_images.py` | pytest; CI's `snes9x` job and the cores workflow run it on fresh builds |
 | The Genesis core's savestates, on a program the test makes (below, "Core tests") | `tests/test_genesis_core.py` | pytest; the cores workflow |
-| Every game's rewind rules and shown picture on its real core and the user's ROM, against recorded numbers (local only) | the ROM sweep, `crates/gth-android/examples/rom_sweep/` (below, "ROM sweep") | `cargo run --example rom_sweep` |
+| Every game's rewind rules, shown picture, answering buttons and replaying recordings on its real core and the user's ROM, against recorded numbers (local only) | the ROM sweep, `crates/gth-android/examples/rom_sweep/` (below, "ROM sweep") | `cargo run --release --example rom_sweep` |
 | A real core checked against ppu's dump tools (skips without ppu's checkout in `GTH_PPU_DIR`, the ROM or the pinned core), and dumps of the user's recordings against pinned digests (skips without them in `GTH_RECORDINGS_DIR`) | `tests/test_dump.py` (docs/dump.md, "Checks") | pytest |
 
 Shared pytest fixtures are in `tests/conftest.py`: `testcore_path` (the built test core), `rom`
@@ -181,11 +181,11 @@ The Atari ROM tests (`tests/test_ale.py`) take their ROMs from ale-py's bundled 
 CI covers) on its real core and the user's ROM, and checks the rules the players rewind by
 and the picture the phone shows. Run it, or have a test-runner run it, after changing a RAM
 rule (`lost_a_life` and what `Session` watches, docs/human-play.md, "Rewind"), a game's
-`[ram]`, `[reset]`, `[episode]`, `orientation` or `crop`, the display maths
+`[ram]`, `[reset]`, `[episode]`, `[buttons]`, `orientation` or `crop`, the display maths
 (`gth_android::display`) or a core pin. CI can't run it: it has no ROMs.
 
 ```sh
-cargo run -p gth-android --example rom_sweep -- --data-dir <main checkout>/data \
+cargo run --release -p gth-android --example rom_sweep -- --data-dir <main checkout>/data \
     --rom-dir ~/roms --rom-dir <ale-py venv>/lib/python3.*/site-packages/ale_py/roms
 ```
 
@@ -194,8 +194,8 @@ and `system/`; a worktree has none, so give its absolute path. Give one `--rom-d
 directory (the Atari ROMs are ale-py's, docs/roms.md, "Atari ROMs"); `--game <id>`
 (repeatable) runs some games only; `--jobs N` (default 4) runs that many games at once. It
 prints a table, one row per game, and a summary line: how many games ran, and why it failed
-(how many failed, how many skipped and why, stale expectations). The whole sweep takes a few
-seconds on the Mac.
+(how many failed, how many skipped and why, stale expectations). The whole sweep of
+32 games took 136 s with `--jobs 1`, on the Mac while other work kept it busy.
 
 **Exit status:** 0 only when every selected game ran and passed. 1 when a game failed, was
 skipped, or has a stale expectation, or when a `--rom-dir` isn't a directory or the
@@ -216,12 +216,25 @@ and reads them through `Session::watch` and `Session::watches_playing` (docs/hum
 if later) it shows the frame through the phone's `Display`. A game without RAM variables (a
 stub) stops there.
 
+It then goes back to the reset's end to try each input: the d-pad's four directions and the
+game's own buttons, each held for 600 frames from the same savestate. An input **answers** if
+the picture differs from a run that holds nothing (made twice, so a core that doesn't resume
+exactly isn't taken for one that answers). Last, it makes two recordings with the players'
+recorder, each with a check every 10 frames: one from power-on through the reset and 900
+frames of random input, and one of 900 more that starts there, in play, as a recording does
+after a resume or a rewind. Other processes replay them. They live in the temporary directory
+until then.
+
 **What fails a game:**
 
 - a difference from its recorded numbers in `crates/gth-android/examples/rom_sweep.toml`: the
   frames deaths were counted at, the game-over frame, the first frame `playing` is 1, the
   shown size (cropped and rotated) and the aspect the phone shows it at, and whether it gets
-  automatic rewind. So a config turned back to `orientation = 0` fails on the shown size;
+  automatic rewind, and the inputs that answer. So a config turned back to
+  `orientation = 0` fails on the shown size;
+- nothing answering at the reset's end: the reset stops short of play, or the buttons are
+  wrong. A stub reset (no press in it) is let off. An input missing from a finished game's
+  `answers` is only worth a look: a ship may start against a wall, or have no bomb yet;
 - a death counted before the reset script ends (power-on RAM, docs/human-play.md);
 - `lives` falling in play (with `playing` 1 before the frame, or always for a game without
   `playing`) without a death counted;
@@ -234,9 +247,13 @@ stub) stops there.
 for that build) is listed as `SKIPPED`. A sweep that skipped a game hasn't checked it, so run
 only the games you have (`--game`) when some ROMs are missing, and say which in the report.
 
-**Warnings** are rule gaps: `lives` falling outside play, and an episode that ends with no
-death counted on its last frame. Each known one is pinned by hand in the game's entry, with
-its exact text and why it happens:
+**Warnings** are rule gaps (`lives` falling outside play, and an episode that ends with no
+death counted on its last frame) and recordings that don't replay. A game whose core can't
+resume its savestates gets the second kind: pin it, and say in the game's `game.toml` that
+its recordings may not replay. The row says where the replay first differed.
+
+Each known warning is pinned by hand in the game's entry, with its exact text and why it
+happens:
 
 ```toml
 [[zanac.known_warnings]]

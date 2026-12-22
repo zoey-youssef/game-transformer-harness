@@ -7,9 +7,12 @@
 //! a child process of its own (one core per process, docs/architecture.md): power-on, the
 //! reset script, then seeded random input until the episode ends or [`FRAMES`] frames have
 //! run, applying `gth_play::session::lost_a_life` on every frame and showing the frame at
-//! [`SHOW_AT`] through `gth_android::display::Display`. `--child <game> <rom dir> <seed>`
-//! runs one game alone and prints its report as JSON; with `--trace` it also prints every
-//! change of the watched variables to stderr.
+//! [`SHOW_AT`] through `gth_android::display::Display`. Then, from the reset's end, it tries
+//! the d-pad and each button ([`answers`]), and makes two recordings
+//! ([`record_runs`]), which other processes replay. `--child <game> <rom dir> <seed>` runs
+//! one game alone and prints its report as JSON; with `--trace` it also prints every change
+//! of the watched variables to stderr, and with `--record-to <dir>` it writes the
+//! recordings there. `--verify <dir> <rom dir>` replays one.
 //!
 //! Exit status: 0 when every selected game ran and passed; 1 when a game failed, was
 //! skipped (no ROM, no core, or not the pinned core) or has a stale expectation, or a
@@ -25,10 +28,10 @@ use std::time::Instant;
 use gth_android::display::Display;
 use gth_android::events::Event as AppEvent;
 use gth_config::{GameConfig, RetroButton};
-use gth_core::Rng;
-use gth_play::game::{GamePaths, core_library, load, pinned_core, reset_state};
+use gth_core::{Core, Rng};
+use gth_play::game::{Failure, GamePaths, core_library, load, pinned_core, reset_state, verify};
 use gth_play::session::{RecordSettings, RewindMode, Session, lost_a_life};
-use gth_record::RecorderKind;
+use gth_record::{Recorder, RecorderKind, RecordingInfo};
 use serde::{Deserialize, Serialize};
 
 /// Frames a game plays at most after its reset (10 minutes at 60 fps).
@@ -38,6 +41,16 @@ const SEED: u64 = 1;
 /// The frame whose picture is shown through the display maths, unless the reset ends later
 /// (then its last frame): late enough for every core to have left its boot resolution.
 const SHOW_AT: u64 = 600;
+/// How long an input is held to see whether the picture answers it: past the tune some games
+/// play before they let the player move.
+const ANSWER_FRAMES: u32 = 600;
+/// Frames of random input in each of the two recordings. The second starts where the first
+/// ends, and has to start in play: ALE stops emulating at the game over and keeps showing the
+/// last picture, which its savestates don't hold. No game here is over this early.
+const RECORD_FRAMES: usize = 900;
+/// Frames between two checks of a recording: closer than the players' 60, so a picture
+/// that is wrong for a moment is seen.
+const CHECKS_EVERY: NonZeroU32 = NonZeroU32::new(10).unwrap();
 /// The expectations, beside this file.
 const EXPECTED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/rom_sweep.toml");
 
@@ -74,6 +87,9 @@ struct Outcome {
     aspect: f64,
     /// Whether the players rewind automatically on a death.
     auto_rewind: bool,
+    /// The inputs that change the picture at the reset's end, of the d-pad's four and the game's
+    /// own buttons: the ones a policy or player has from the first frame.
+    answers: Vec<String>,
     /// The warnings this game is known to give (only in `rom_sweep.toml`; `--record` keeps
     /// them as they were).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -87,6 +103,9 @@ struct Report {
     violations: Vec<String>,
     /// Deaths the rules may miss, reported without failing (docs/testing.md, "ROM sweep").
     warnings: Vec<String>,
+    /// Where the replays of its recordings first differed (the parent's to fill).
+    #[serde(default)]
+    desyncs: Vec<String>,
     frames: u64,
     seconds: f64,
 }
@@ -102,6 +121,21 @@ struct Args {
     trace: bool,
     /// Child mode: run this game from this ROM directory and print a [`Report`].
     child: Option<(String, PathBuf, u64)>,
+    /// The directory a child writes its recordings to; without it, it makes none.
+    record_to: Option<PathBuf>,
+    /// Verify mode: replay this recording with this ROM directory.
+    verify: Option<(PathBuf, PathBuf)>,
+}
+
+impl Args {
+    fn paths(&self, rom_dir: &Path) -> GamePaths {
+        GamePaths {
+            games_dir: self.games_dir.clone(),
+            data_dir: self.data_dir.clone(),
+            rom_dir: Some(rom_dir.to_owned()),
+            core: None,
+        }
+    }
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -114,6 +148,8 @@ fn parse_args() -> Result<Args, String> {
         record: false,
         trace: false,
         child: None,
+        record_to: None,
+        verify: None,
     };
     let mut data_dir = None;
     let mut it = std::env::args().skip(1);
@@ -139,11 +175,16 @@ fn parse_args() -> Result<Args, String> {
                 let seed = value()?.parse().map_err(|_| "--child: bad seed")?;
                 args.child = Some((game, rom_dir, seed));
             }
+            "--record-to" => args.record_to = Some(PathBuf::from(value()?)),
+            "--verify" => {
+                let recording = PathBuf::from(value()?);
+                args.verify = Some((recording, PathBuf::from(value()?)));
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }
     args.data_dir = data_dir.ok_or("--data-dir is required (it holds cores/ and system/)")?;
-    if args.child.is_none() && args.rom_dirs.is_empty() {
+    if args.child.is_none() && args.verify.is_none() && args.rom_dirs.is_empty() {
         return Err("give at least one --rom-dir".into());
     }
     Ok(args)
@@ -182,6 +223,18 @@ fn main() -> ExitCode {
             }
         };
     }
+    if let Some((recording, rom_dir)) = &args.verify {
+        return match verify(recording, &args.paths(rom_dir)) {
+            Ok(_) => ExitCode::SUCCESS,
+            Err(failure) => {
+                eprintln!("{failure}");
+                ExitCode::from(match failure {
+                    Failure::Desync(_) => 1,
+                    Failure::Setup(_) => 2,
+                })
+            }
+        };
+    }
     match parent(&args) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
@@ -208,17 +261,179 @@ fn directions() -> [u16; 9] {
     [0, u, d, l, r, u | l, u | r, d | l, d | r]
 }
 
+/// Random play: a direction and buttons, each held for 4 to 20 frames; one mask a frame.
+fn random_input(game: &GameConfig, seed: u64) -> impl Iterator<Item = u16> + use<> {
+    let buttons = random_buttons(game);
+    let directions = directions();
+    let mut rng = Rng::new(seed);
+    let mut held = (0u16, 0u32); // (mask, frames left)
+    std::iter::from_fn(move || {
+        if held.1 == 0 {
+            let pick = |rng: &mut Rng, n: usize| (rng.next_u64() % n as u64) as usize;
+            let mut mask = directions[pick(&mut rng, directions.len())];
+            for &bit in &buttons {
+                if rng.next_u64().is_multiple_of(2) {
+                    mask |= bit;
+                }
+            }
+            held = (mask, 4 + pick(&mut rng, 17) as u32);
+        }
+        held.1 -= 1;
+        Some(held.0)
+    })
+}
+
+/// How a game's reset starts, as [`child`] found it.
+enum ResetStart {
+    Script(Vec<(u16, u32)>),
+    State(Vec<u8>),
+}
+
+impl ResetStart {
+    /// Whether the script is the stub of a game whose reset isn't written yet (docs/games.md):
+    /// no press at all. An empty one is a real reset: the core loads into play (`ale`).
+    fn is_stub(&self) -> bool {
+        matches!(self, ResetStart::Script(steps)
+            if !steps.is_empty() && steps.iter().all(|&(mask, _)| mask == 0))
+    }
+
+    /// Takes `core` to the end of the reset.
+    fn run(&self, core: &mut Core) -> Result<(), String> {
+        core.reset();
+        match self {
+            ResetStart::Script(steps) => core.run_inputs(steps),
+            ResetStart::State(state) => core.unserialize(state).map_err(|e| e.to_string())?,
+        }
+        Ok(())
+    }
+}
+
+/// Replays a game's [`RECORDINGS`] in `dir`, each in a process of its own started by
+/// `command`, and adds a warning and the first difference to `report` for each that desyncs.
+fn replay(
+    command: &impl Fn() -> Command,
+    dir: &Path,
+    rom_dir: &Path,
+    report: &mut Report,
+) -> Result<(), String> {
+    for (name, warning) in RECORDINGS {
+        let output = command()
+            .arg("--verify")
+            .arg(dir.join(name))
+            .arg(rom_dir)
+            .output()
+            .map_err(|e| e.to_string())?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        match output.status.code() {
+            Some(0) => {}
+            Some(1) => {
+                report.warnings.push(warning.to_owned());
+                let last = stderr.lines().last().unwrap_or_default();
+                report.desyncs.push(last.to_owned());
+            }
+            _ => return Err(format!("replaying {name}: {}: {stderr}", output.status)),
+        }
+    }
+    Ok(())
+}
+
+/// The inputs that change the picture from the reset's end: each is held for
+/// [`ANSWER_FRAMES`] from the same state, and answers if a frame differs from the run that
+/// holds nothing. That run is made twice, and frames on which the two differ don't count: a
+/// core that doesn't resume a state exactly would seem to answer everything.
+fn answers(core: &mut Core, game: &GameConfig, reset: &ResetStart) -> Result<Vec<String>, String> {
+    reset.run(core)?;
+    let state = core.serialize().map_err(|e| e.to_string())?;
+    let mut pictures = |mask: u16| -> Result<Vec<String>, String> {
+        core.unserialize(&state).map_err(|e| e.to_string())?;
+        Ok((0..ANSWER_FRAMES)
+            .map(|_| {
+                core.run_frames(1, mask);
+                core.with_frame(|frame| gth_config::sha1_hex(frame.data))
+            })
+            .collect())
+    };
+    let (idle, again) = (pictures(0)?, pictures(0)?);
+    use RetroButton::{Down, Left, Right, Up};
+    let mut found = Vec::new();
+    for button in [Up, Down, Left, Right]
+        .into_iter()
+        .chain(game.buttons.keys().copied())
+    {
+        let held = pictures(button.bit())?;
+        let differs = |frame: usize| idle[frame] == again[frame] && held[frame] != idle[frame];
+        if (0..idle.len()).any(differs) {
+            found.push(format!("{button:?}").to_lowercase());
+        }
+    }
+    Ok(found)
+}
+
+/// The two recordings of a game: their files' names, and the warning for one that desyncs. The
+/// warnings leave out the frame, which may differ from run to run for a core that doesn't
+/// repeat; the row's detail has it.
+const RECORDINGS: [(&str, &str); 2] = [
+    (
+        "power-on.gthrec",
+        "a recording from power-on doesn't replay in a fresh process",
+    ),
+    (
+        "play.gthrec",
+        "a recording started in play doesn't replay in a fresh process",
+    ),
+];
+
+/// Records [`RECORDINGS`] into `dir`: the reset and then [`RECORD_FRAMES`] of random input
+/// from the state right after loading (or from a savestate reset's state), and as many frames
+/// from where that ended. The second is what a player gets who resumes, rewinds or practises:
+/// it needs the core to save everything the game has set up by then.
+fn record_runs(
+    core: &mut Core,
+    game: &GameConfig,
+    game_id: &str,
+    content: &Path,
+    reset: &ResetStart,
+    seed: u64,
+    dir: &Path,
+) -> Result<(), String> {
+    let mut input = random_input(game, seed);
+    core.reset();
+    let mut script = match reset {
+        ResetStart::Script(steps) => steps.clone(),
+        ResetStart::State(state) => {
+            core.unserialize(state).map_err(|e| e.to_string())?;
+            Vec::new()
+        }
+    };
+    for (name, _) in RECORDINGS {
+        let info = RecordingInfo {
+            game_id: game_id.to_owned(),
+            recorder: RecorderKind::Scripted,
+            player: "rom_sweep".into(),
+            license: "CC0-1.0".into(),
+            checks_every: CHECKS_EVERY,
+            core_lock: None,
+            harness: gth_build_info::build_info_owned(),
+        };
+        let mut recorder = Recorder::create(&dir.join(name), core, game, Some(content), info)
+            .map_err(|e| e.to_string())?;
+        let random = input.by_ref().take(RECORD_FRAMES).map(|mask| (mask, 1));
+        for (mask, frames) in script.drain(..).chain(random) {
+            recorder
+                .run(core, frames, mask)
+                .map_err(|e| e.to_string())?;
+        }
+        recorder.finish(core).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Runs one game (in its own process) and reports what it did.
 fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report, String> {
     let started = Instant::now();
-    let paths = GamePaths {
-        games_dir: args.games_dir.clone(),
-        data_dir: args.data_dir.clone(),
-        rom_dir: Some(rom_dir.to_owned()),
-        core: None,
-    };
-    let loaded = load(game_id, &paths)?;
+    let loaded = load(game_id, &args.paths(rom_dir))?;
     let game = loaded.game.clone();
+    let content = loaded.content.clone();
     let settings = RecordSettings {
         dir: std::env::temp_dir(),
         recorder: RecorderKind::Scripted,
@@ -235,8 +450,8 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
     // (`Session::watch`), never recording, so the core runs straight through `core_mut`.
     let watches_playing = session.watches_playing();
 
-    let reset: Vec<(u16, u32)> = match game.reset_inputs() {
-        Some(inputs) => inputs,
+    let (reset, reset_start) = match game.reset_inputs() {
+        Some(inputs) => (inputs.clone(), ResetStart::Script(inputs)),
         None => {
             let state = reset_state(&game, game_id, &args.data_dir)?
                 .ok_or("a savestate reset without a state")?;
@@ -244,32 +459,13 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
                 .core_mut()
                 .unserialize(&state)
                 .map_err(|e| e.to_string())?;
-            Vec::new()
+            (Vec::new(), ResetStart::State(state))
         }
     };
     let reset_frames: u64 = reset.iter().map(|&(_, n)| u64::from(n)).sum();
     let reset_masks = reset
         .iter()
         .flat_map(|&(mask, n)| std::iter::repeat_n(mask, n as usize));
-
-    let buttons = random_buttons(&game);
-    let directions = directions();
-    let mut rng = Rng::new(seed);
-    let mut held = (0u16, 0u32); // (mask, frames left)
-    let random = std::iter::from_fn(move || {
-        if held.1 == 0 {
-            let pick = |rng: &mut Rng, n: usize| (rng.next_u64() % n as u64) as usize;
-            let mut mask = directions[pick(&mut rng, directions.len())];
-            for &bit in &buttons {
-                if rng.next_u64().is_multiple_of(2) {
-                    mask |= bit;
-                }
-            }
-            held = (mask, 4 + pick(&mut rng, 17) as u32);
-        }
-        held.1 -= 1;
-        Some(held.0)
-    });
 
     let mut display = Display::new(&game);
     let show_at = reset_frames.max(SHOW_AT);
@@ -280,7 +476,7 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
     let (mut game_over_at, mut first_playing) = (None, None);
     let mut before = session.watch();
     let mut frame = 0u64;
-    for mask in reset_masks.chain(random) {
+    for mask in reset_masks.chain(random_input(&game, seed)) {
         if frame >= reset_frames + FRAMES {
             break;
         }
@@ -368,6 +564,15 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
                 .map_or(String::new(), |f| format!(" (the last at {f})"))
         ));
     }
+    let answers = answers(session.core_mut(), &game, &reset_start)?;
+    if answers.is_empty() && !reset_start.is_stub() {
+        violations.push("nothing answers at the reset's end: no direction and no button".into());
+    }
+    if let Some(dir) = &args.record_to {
+        let core = session.core_mut();
+        record_runs(core, &game, game_id, &content, &reset_start, seed, dir)
+            .map_err(|error| format!("recording its runs: {error}"))?;
+    }
     Ok(Report {
         outcome: Outcome {
             seed,
@@ -377,10 +582,12 @@ fn child(args: &Args, game_id: &str, rom_dir: &Path, seed: u64) -> Result<Report
             shown,
             aspect,
             auto_rewind,
+            answers,
             known_warnings: Vec::new(),
         },
         violations,
         warnings,
+        desyncs: Vec::new(),
         frames: frame,
         seconds: started.elapsed().as_secs_f64(),
     })
@@ -530,6 +737,15 @@ fn parent(args: &Args) -> Result<bool, String> {
     }
 
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let command = || {
+        let mut command = Command::new(&exe);
+        command.arg("--data-dir").arg(&args.data_dir);
+        command.arg("--games-dir").arg(&args.games_dir);
+        command
+    };
+    // The recordings, each removed once replayed.
+    let scratch = std::env::temp_dir().join(format!("gth-rom-sweep-{}", std::process::id()));
+    std::fs::create_dir(&scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
     let queue = Mutex::new(runnable.into_iter());
     let results = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
@@ -540,15 +756,14 @@ fn parent(args: &Args) -> Result<bool, String> {
                         return;
                     };
                     let seed = expected.get(&id).map_or(SEED, |e| e.seed);
-                    let output = Command::new(&exe)
-                        .arg("--data-dir")
-                        .arg(&args.data_dir)
-                        .arg("--games-dir")
-                        .arg(&args.games_dir)
+                    let recordings = scratch.join(&id);
+                    let output = command()
                         .arg("--child")
                         .arg(&id)
                         .arg(&dir)
                         .arg(seed.to_string())
+                        .arg("--record-to")
+                        .arg(&recordings)
                         .output();
                     let result = match output {
                         Err(error) => Err(error.to_string()),
@@ -557,13 +772,19 @@ fn parent(args: &Args) -> Result<bool, String> {
                             out.status,
                             String::from_utf8_lossy(&out.stderr).trim()
                         )),
-                        Ok(out) => read_report(&out.stdout),
+                        Ok(out) => read_report(&out.stdout).and_then(|mut report| {
+                            replay(&command, &recordings, &dir, &mut report)?;
+                            Ok(report)
+                        }),
                     };
+                    let _ = std::fs::remove_dir_all(&recordings);
                     results.lock().expect("unpoisoned").push((id, result));
                 }
             });
         }
     });
+
+    let _ = std::fs::remove_dir_all(&scratch);
 
     let mut recorded = expected.clone();
     let mut ran = 0;
@@ -574,6 +795,9 @@ fn parent(args: &Args) -> Result<bool, String> {
             Err(error) => (false, error),
             Ok(report) => {
                 let mut detail = summary(&report);
+                for desync in &report.desyncs {
+                    detail.push_str(&format!("; {desync}"));
+                }
                 let known = expected.get(&id).map_or(&[][..], |e| &e.known_warnings[..]);
                 let mut problems = report.violations.clone();
                 for warning in &report.warnings {
@@ -690,7 +914,7 @@ fn summary(report: &Report) -> String {
         "landscape"
     };
     format!(
-        "{} death{}{}, {}x{} {orientation} at {:.4}, {} frames in {:.1} s",
+        "{} death{}{}, {}x{} {orientation} at {:.4}, answers {}, {} frames in {:.1} s",
         o.deaths.len(),
         if o.deaths.len() == 1 { "" } else { "s" },
         o.game_over
@@ -698,6 +922,11 @@ fn summary(report: &Report) -> String {
         o.shown[0],
         o.shown[1],
         o.aspect,
+        if o.answers.is_empty() {
+            "nothing".to_owned()
+        } else {
+            o.answers.join(" ")
+        },
         report.frames,
         report.seconds
     )
@@ -740,5 +969,6 @@ fn differences(want: &Outcome, got: &Outcome) -> Vec<String> {
         want.auto_rewind.to_string(),
         got.auto_rewind.to_string(),
     );
+    check("answers", want.answers.join(" "), got.answers.join(" "));
     out
 }

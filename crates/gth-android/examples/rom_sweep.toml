@@ -10,6 +10,7 @@ game_over = 1759
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["left", "right", "b"]
 
 [atari-assault]
 seed = 1
@@ -18,6 +19,7 @@ game_over = 3458
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["up", "left", "right"]
 
 [atari-demon-attack]
 seed = 1
@@ -26,6 +28,7 @@ game_over = 4378
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["left", "right", "b"]
 
 [atari-gravitar]
 seed = 1
@@ -34,6 +37,7 @@ game_over = 2340
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["up", "down", "left", "right", "b"]
 
 [atari-ms-pacman]
 seed = 1
@@ -42,6 +46,7 @@ game_over = 1993
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["up", "down", "right"]
 
 [atari-phoenix]
 seed = 1
@@ -50,6 +55,7 @@ game_over = 2826
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["down", "left", "right", "b"]
 
 [atari-pong]
 seed = 1
@@ -58,6 +64,7 @@ game_over = 4595
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["left", "right"]
 
 [atari-robotank]
 seed = 1
@@ -66,6 +73,7 @@ game_over = 9791
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["up", "down", "left", "right", "b"]
 
 [atari-seaquest]
 seed = 1
@@ -74,6 +82,7 @@ game_over = 2305
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["down", "left", "right"]
 
 [atari-space-invaders]
 seed = 1
@@ -82,6 +91,7 @@ game_over = 2273
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["right", "b"]
 
 [atari-star-gunner]
 seed = 1
@@ -90,6 +100,7 @@ game_over = 5057
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["up", "down", "left", "right", "b"]
 
 [atari-yars-revenge]
 seed = 1
@@ -98,6 +109,7 @@ game_over = 4568
 shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
+answers = ["up", "down", "left", "right"]
 
 [batsugun]
 seed = 1
@@ -105,6 +117,7 @@ deaths = []
 shown = [240, 320]
 aspect = 0.75
 auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [batsugunsp]
 seed = 1
@@ -112,6 +125,7 @@ deaths = []
 shown = [240, 320]
 aspect = 0.75
 auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "y", "a"]
 
 [bgaregga]
 seed = 1
@@ -119,6 +133,7 @@ deaths = []
 shown = [240, 320]
 aspect = 0.75
 auto_rewind = false
+answers = []
 
 [ddp3]
 seed = 1
@@ -126,6 +141,7 @@ deaths = []
 shown = [224, 448]
 aspect = 0.75
 auto_rewind = false
+answers = []
 
 [ddpdojblk]
 seed = 1
@@ -133,6 +149,7 @@ deaths = []
 shown = [224, 448]
 aspect = 0.75
 auto_rewind = false
+answers = ["down", "a"]
 
 [donkey-kong-country]
 seed = 1
@@ -140,6 +157,7 @@ deaths = []
 shown = [512, 224]
 aspect = 1.3333
 auto_rewind = false
+answers = []
 
 [f-zero]
 seed = 1
@@ -147,6 +165,7 @@ deaths = []
 shown = [256, 224]
 aspect = 1.3333
 auto_rewind = false
+answers = []
 
 [gley-lancer]
 seed = 1
@@ -154,6 +173,7 @@ deaths = []
 shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
+answers = []
 
 [gradius-nes]
 seed = 1
@@ -161,6 +181,7 @@ deaths = []
 shown = [256, 224]
 aspect = 1.3061
 auto_rewind = false
+answers = []
 
 [gunbird]
 seed = 1
@@ -170,6 +191,7 @@ first_playing = 800
 shown = [224, 320]
 aspect = 0.75
 auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [gunhed]
 seed = 1
@@ -179,6 +201,7 @@ first_playing = 131
 shown = [256, 240]
 aspect = 1.2
 auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [ket]
 seed = 1
@@ -186,6 +209,7 @@ deaths = []
 shown = [224, 448]
 aspect = 0.75
 auto_rewind = false
+answers = []
 
 [lightening-force]
 seed = 1
@@ -193,6 +217,7 @@ deaths = []
 shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
+answers = ["a"]
 
 [musha]
 seed = 1
@@ -200,6 +225,7 @@ deaths = []
 shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
+answers = []
 
 [robo-aleste]
 seed = 1
@@ -207,6 +233,7 @@ deaths = []
 shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "y", "a"]
 
 [s1945]
 seed = 1
@@ -216,6 +243,7 @@ first_playing = 954
 shown = [224, 320]
 aspect = 0.75
 auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [thunder-force-3]
 seed = 1
@@ -223,6 +251,7 @@ deaths = []
 shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
+answers = []
 
 [truxton-md]
 seed = 1
@@ -232,10 +261,11 @@ first_playing = 369
 shown = [320, 224]
 aspect = 1.5238
 auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [[truxton-md.known_warnings]]
 warning = "the game ended at frame 2564 without a death counted there (the last at 2306): the death that ends the game doesn't rewind"
-reason = "Not a gap: the last ship's hit is counted, and rewinds, at frame 2306. The episode ends 258 frames later, when the scene does, because an extra ship earned by its last shots would go on (games/truxton-md/README.md, \"Credits\")"
+reason = """Not a gap: the last ship's hit is counted, and rewinds, at frame 2306. The episode ends 258 frames later, when the scene does, because an extra ship earned by its last shots would go on (games/truxton-md/README.md, "Credits")"""
 
 [winds-of-thunder]
 seed = 1
@@ -243,6 +273,7 @@ deaths = []
 shown = [256, 240]
 aspect = 1.2
 auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [zanac]
 seed = 1
@@ -252,3 +283,4 @@ first_playing = 80
 shown = [256, 224]
 aspect = 1.3061
 auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
