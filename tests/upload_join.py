@@ -69,10 +69,10 @@ def record(testcore: Path, data: Path, out: Path) -> Path:
     return recording
 
 
-def lock_pinning(name: str, library: Path) -> _native.CoresLock:
+def lock_text(name: str, library: Path) -> str:
     """A cores lock pinning ``library`` as the core ``name`` for this machine's target."""
     sha256 = hashlib.sha256(library.read_bytes()).hexdigest()
-    text = (
+    return (
         'build = "test/glibc-0"\n'
         'android_build = "ndk-0/api-0"\n\n'
         f"[cores.{name}]\n"
@@ -81,7 +81,6 @@ def lock_pinning(name: str, library: Path) -> _native.CoresLock:
         f'library_version = "{_native.probe_core(library, library.parent)["library_version"]}"\n\n'
         f'[cores.{name}.artifacts]\n"{cores.TARGET}" = "{sha256}"\n'
     )
-    return _native.CoresLock.parse(text, "upload join lock")
 
 
 def release(releases: Path) -> Path:
@@ -130,7 +129,8 @@ def main() -> int:
     pairing = receive.pair(config, port, adb=False, host="127.0.0.1")
     (work / "pairing.json").write_text(pairing.to_json(), encoding="utf-8")
     inbox = work / "inbox"
-    checker = receive.Checker(data, roms, GAMES_DIR, lock_pinning("gth_testcore", core), None)
+    lock = _native.CoresLock.parse(lock_text("gth_testcore", core), "upload join lock")
+    checker = receive.Checker(data, roms, GAMES_DIR, lock, None)
     receiver = receive.Receiver(inbox, checker)
     apk = release(work / "releases")
     releases = receive.Releases(work / "releases")

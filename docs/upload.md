@@ -536,7 +536,11 @@ docker run -d --network host --user UID:GID --read-only --tmpfs /tmp \
   from"), except after a new recording format or `game.toml` field: then update the image first.
 
 CI's `receiver-image` job builds the image on every push and publishes it nowhere. It looks through
-every file in it (`tests/image_files.py`), then loads every pinned core in it.
+every file in it (`tests/image_files.py`), then runs it as above (`tests/container_join.py`): it
+pairs, refuses requests without the token, takes a test-core recording until it is `verified`, hands
+out a release and a game's files, and starts again on the same folders. Then it loads every pinned
+core in it. What that leaves out: real games on Linux (docs/cores.md, "Cross-platform replay"), so
+check copies of your own recordings there before you move the receiver.
 
 ## Client
 
