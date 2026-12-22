@@ -418,6 +418,48 @@ vectorises it: clang does at both levels, GCC at `-O3` (the Makefile's level) bu
 loop has no vector stores and the new one has, plus calls to `memcpy` and `bzero`; its speed, GCC's x86-64 code and
 MSVC weren't checked.
 
+### FBNeo speed-ups, round two, 2026-12-22
+
+What the fork's next commits (docs/cores.md, "Forks": `2de71e8`, `4556781`, `9f89893`) save on
+Gunbird, with the training settings of the table above and unseen frames hidden. The Mac was
+busy with other jobs, so the builds are compared by the host instructions a step retires
+(`proc_pid_rusage`), which the load doesn't change: the released build of `432bf59` (CI's
+compiler) and builds of the later commits by the release recipe on this Mac (its own clang;
+on Gunbird the two compilers' builds of one source are within 0.1%). TheaterPC was idle, so
+there it is CPU time, the median of 9 rounds a build, the builds in turn: the released Windows
+build of `432bf59` and the Windows build of `9f89893` from the Cores run of its branch (the
+released one has other bytes and was replayed there, not timed).
+
+| Gunbird | `432bf59` | + the sprite-list copy as one copy (`2de71e8`) | + the Z80's idle loop skipped (`4556781`, and `9f89893`) |
+|---|---|---|---|
+| A trained agent's game, 1,534 steps: million instructions per step (Mac) | 21.91 | 20.40 (-6.9%) | 17.67 (-19.3%) |
+| A person's game, 4,672 steps (Mac) | 23.00 | 21.50 (-6.5%) | 18.82 (-18.2%) |
+| The agent's game: µs per step (TheaterPC, the Windows builds) | 2309 | | 1862 (-19.4%) |
+| The person's game's inputs (TheaterPC) | 2331 | | 1890 (-18.9%) |
+
+Where a Gunbird step's time went before these commits (the build at `432bf59`, by samples):
+the 68000 41 to 44%, the Z80 15 to 19%, the sound chip 13 to 15%, drawing 13 to 15%, the
+harness 8 to 9%. The copy loop was 22% of the 68000's instructions and the idle loop 71% of
+the Z80's. What is left is the game's own work: the next largest single find was 2 to 4% (a
+shorter path for the 68000's extension words), which touches every 68000 game and wasn't done.
+
+The other games, random play from the reset, 1,500 steps, million instructions per step, the
+same two kinds of build. No table has entries for them, so the commits change nothing for
+them. The PGM games' 4% is the compiler's, not the commits': the two compilers' builds of one
+source (`9f89893`) differ as much on `ket`, 36.59 and 35.20.
+
+| Game | `432bf59`, CI's build | `4556781`, built here |
+|---|---|---|
+| `s1945` | 45.31 | 45.14 |
+| `bgaregga` | 25.83 | 25.80 |
+| `ket` | 37.33 | 35.70 |
+| `ddp3` | 37.32 | 35.70 |
+| `ddpdojblk` | 36.24 | 34.70 |
+
+For a training run the gain is smaller than the step's: with a rollout of 0.89 s in an
+iteration of 2.14 s, of which about 0.49 s waits for the games, 19% off the emulation is
+about 4 to 5% more steps a second.
+
 ### TheaterPC
 
 Pending: TheaterPC wasn't reachable when this was written. Run the benchmark there as
