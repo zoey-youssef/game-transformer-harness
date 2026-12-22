@@ -671,3 +671,317 @@ notes = """
 II shoots, and charges the beam while held. What I does is unknown and its slot is a guess: it
 did nothing in random play (8 runs of 2400 frames; whether one picked up a power-up wasn't
 checked)."""
+
+[rabio-lepus-special-pce]
+title = "Rabio Lepus Special"
+file = "Rabio Lepus Special (Japan).pce"
+size = 393216
+sha1 = "ebd12a22e2d139a904b8aff535787abc128ad61a"
+crc32 = "d8373de6"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 358, why = "the stage comes up, its orders being typed out" },
+]
+notes = "II shoots; I launches a volley of missiles, from a stock of five."
+
+[raiden-pce]
+title = "Raiden"
+file = "Raiden (USA).pce"
+size = 786432
+sha1 = "910e7346976b7a6e83ddb7e68b49d33ced9dbc2c"
+crc32 = "bc59c31e"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 512, why = "the take-off, then the stage comes up" },
+]
+notes = "II shoots; I bombs."
+
+[rock-on-pce]
+title = "Rock-On"
+file = "Rock-On (Japan).pce"
+size = 393216
+sha1 = "19a7744bc8355076f481446978f49175dbd132b9"
+crc32 = "2fd65312"
+buttons = { b = "aux1", a = "shot" }
+reset = [
+  { press = [], frames = 300, why = "the story" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 300, why = "the name rolls by" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the briefing" },
+  { press = [], frames = 300, why = "the briefing" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 53, why = "the stage comes up" },
+]
+notes = "I shoots; II fires a collected weapon such as the laser, and does nothing at the start."
+
+[salamander-pce]
+title = "Salamander"
+file = "Salamander (Japan) (En).pce"
+size = 262144
+sha1 = "a24e3a4ff36ec9fffd5ea1f4c6b526f61f842584"
+crc32 = "faecce20"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the maker's logo" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on 1 PLAYER, BEGINNER" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 265, why = "the ship comes in" },
+]
+notes = """
+II shoots; I fires collected missiles, and does nothing without them.
+The level is BEGINNER, the first choice; EXPERT is the other."""
+
+[sidearms-pce]
+title = "Hyper Dyne SideArms"
+file = "SideArms (USA).pce"
+size = 262144
+sha1 = "773a372ef5ee599ebd6f048fddb86739e255583e"
+crc32 = "d1993c9f"
+buttons = { b = "aux1", a = "shot" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 873, why = "the launch scene, then the stage comes up" },
+]
+notes = """
+I shoots to the right, the way the stage goes; II shoots to the left. Neither does anything
+until the ship has turned into a robot, within a second of the reset."""
+
+[sinistron-pce]
+title = "Sinistron"
+file = "Sinistron (USA).pce"
+size = 393216
+sha1 = "65defeeecfe60564a214b6572f94243fcfea78e0"
+crc32 = "4f6e2dbd"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the title unfolds" },
+  { press = ["start"], frames = 6, why = "Run: skip to the full title" },
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 157, why = "the stage comes up" },
+]
+notes = """
+II shoots; I opens and closes the ship's front claws. It does nothing at the start: probably a
+power-up turns it on (not checked which)."""
+
+[soldier-blade-pce]
+title = "Soldier Blade"
+file = "Soldier Blade (USA).pce"
+size = 524288
+sha1 = "3b4cc242f68a1d61c83a1a0dbdee23d2ae8f1427"
+crc32 = "4bb68b13"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on NORMAL GAME" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 847, why = "the launch scene, then the operation comes up" },
+]
+notes = """
+II shoots; I spends a collected power-up on a special attack, and does nothing without
+one."""
+
+[soldier-blade-special-version-pce]
+title = "Soldier Blade Special Version"
+file = "Soldier Blade - Special Version (Japan) (En).pce"
+size = 524288
+sha1 = "328a85924778d742cc5b191ac60d79a7ed9b0620"
+crc32 = "f39f38ed"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up on NORMAL, 2 MINUTES" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 173, why = "the stage comes up" },
+]
+notes = """
+II shoots. What I does is unknown and its slot is a guess, from Soldier Blade's special attack:
+it did nothing in random play (8 runs of 2400 frames; whether one picked up a power-up wasn't
+checked).
+A score contest against the clock: 2 minutes. The level is NORMAL, where the title starts; EASY
+is the other."""
+
+[space-invaders-fukkatsu-no-hi-pce]
+title = "Space Invaders: Fukkatsu no Hi"
+file = "Space Invaders - Fukkatsu no Hi (Japan).pce"
+size = 262144
+sha1 = "cf6a4ef91b3eebe81bb6af55ed9ef6dd816d1765"
+crc32 = "99496db3"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 606, why = "a logo Run doesn't skip, then the title, on the original game" },
+  { press = ["start"], frames = 6, why = "Run: take that" },
+  { press = [], frames = 300, why = "the score table comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 137, why = "the invaders come up" },
+]
+notes = """
+II and I both shoot. The ship only moves left and right.
+The mode is the original game, the first choice on the title; the other is a remake."""
+
+[super-star-soldier-pce]
+title = "Super Star Soldier"
+file = "Super Star Soldier (USA).pce"
+size = 524288
+sha1 = "e0c487782e155b1cf50f5fb4c8d6a24be0301a6e"
+crc32 = "db29486f"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up on NORMAL GAME" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 248, why = "the stage comes up" },
+]
+notes = """
+II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
+runs of 2400 frames; whether one picked up a power-up wasn't checked)."""
+
+[tatsujin-pce]
+title = "Tatsujin"
+file = "Tatsujin (Japan) (En).pce"
+size = 524288
+sha1 = "dda768075fbf8c0624e2c1f217b1092513b1c942"
+crc32 = "a6088275"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 481, why = "the ship takes off" },
+]
+notes = "II shoots; I bombs."
+
+[tenseiryuu-saint-dragon-pce]
+title = "Tenseiryuu: Saint Dragon"
+file = "Tenseiryuu - Saint Dragon (Japan) (En).pce"
+size = 393216
+sha1 = "a9637a5efeb555426a44ae1cc86ed25a9520759d"
+crc32 = "2e278ccb"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 380, why = "a short scene, then the stage comes up" },
+]
+notes = "II and I both shoot."
+
+[terra-cresta-ii-pce]
+title = "Terra Cresta II: Mandoler no Gyakushuu"
+file = "Terra Cresta II - Mandoler no Gyakushuu (Japan) (En).pce"
+size = 524288
+sha1 = "c58d3ea8df6cb518349d431d6b3d6fd2c14898ec"
+crc32 = "1b2d0077"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the mode menu" },
+  { press = [], frames = 200, why = "the menu comes up on NORMAL" },
+  { press = ["a"], frames = 6, why = "I: take that; Run and II do nothing here" },
+  { press = [], frames = 200, why = "the stage menu comes up on GAME START" },
+  { press = ["a"], frames = 6, why = "I: start the game" },
+  { press = [], frames = 1150, why = "the launch scene, then the stage comes up" },
+]
+notes = """
+II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
+runs of 2400 frames; whether one picked up a power-up wasn't checked).
+The mode is NORMAL, the first choice; SCORE is the other."""
+
+[toilet-kids-pce]
+title = "Toilet Kids"
+file = "Toilet Kids (Japan).pce"
+size = 524288
+sha1 = "1148ec489899928592212ceac61c83cbc67751cb"
+crc32 = "53b7784b"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 450, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the menu" },
+  { press = [], frames = 200, why = "the menu comes up on 1 player, EASY" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 30, why = "the opening scene" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 114, why = "the stage comes up" },
+]
+notes = """
+II shoots; I bombs the ground at the sight ahead.
+The level is EASY, where the menu starts."""
+
+[toy-shop-boys-pce]
+title = "Toy Shop Boys"
+file = "Toy Shop Boys (Japan) (En).pce"
+size = 262144
+sha1 = "d552223399ff54c3664a5a06fc620ffb717cea57"
+crc32 = "97c5ee9a"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on 1PLAYER" },
+  { press = ["start"], frames = 6, why = "Run: open the level menu" },
+  { press = [], frames = 300, why = "the menu comes up on NORMAL" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 54, why = "the stage comes up" },
+]
+notes = """
+II uses the weapon of the boy in front; I changes who that is.
+The level is NORMAL, where the menu starts; EASY and HARD are the others."""
+
+[veigues-tactical-gladiator-pce]
+title = "Veigues Tactical Gladiator"
+file = "Veigues - Tactical Gladiator (USA).pce"
+size = 393216
+sha1 = "88a858feeba77031e7d2fb85e563aafcbd9b0b39"
+crc32 = "99d14fb7"
+buttons = { b = "aux1", a = "shot" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 218, why = "the stage comes up" },
+]
+notes = "I fires the gun; II punches."
+
+[w-ring-the-double-rings-pce]
+title = "W Ring: The Double Rings"
+file = "W Ring - The Double Rings (Japan) (En).pce"
+size = 393216
+sha1 = "95d0a95ce9f08da3f096cfdc654ba5dfeb794add"
+crc32 = "be990010"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the maker's logo" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on START" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 107, why = "the stage comes up" },
+]
+notes = "II shoots; I changes the speed, from 1 to 3."
+
+[xevious-fardraut-densetsu-pce]
+title = "Xevious: Fardraut Densetsu"
+file = "Xevious - Fardraut Densetsu (Japan).pce"
+size = 262144
+sha1 = "13da0500ace1957d0748b11dfaae68e40e71230e"
+crc32 = "f8f85eec"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up on FARDRAUT" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 120, why = "the story's first page; Run does nothing on these" },
+  { press = ["b"], frames = 6, why = "II: skip it" },
+  { press = [], frames = 60, why = "the second page" },
+  { press = ["b"], frames = 6, why = "II: skip it" },
+  { press = [], frames = 60, why = "the third page" },
+  { press = ["b"], frames = 6, why = "II: skip it" },
+  { press = [], frames = 60, why = "the fourth page" },
+  { press = ["b"], frames = 6, why = "II: skip it" },
+  { press = [], frames = 29, why = "READY!, and the ship is there" },
+]
+notes = """
+II shoots; I bombs the ground at the sight ahead.
+The mode is FARDRAUT, the story game and the first choice; ARCADE is the other."""

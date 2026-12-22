@@ -1,0 +1,32 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Space Invaders - Fukkatsu no Hi (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II and I both shoot. The ship only moves left and right.
+# The mode is the original game, the first choice on the title; the other is a remake.
+
+title = "Space Invaders: Fukkatsu no Hi"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Space Invaders - Fukkatsu no Hi (Japan).pce"
+size = 262144
+sha1 = "cf6a4ef91b3eebe81bb6af55ed9ef6dd816d1765"
+crc32 = "99496db3"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 606 },         # a logo Run doesn't skip, then the title, on the original game
+  { press = ["start"], frames = 6 },    # Run: take that
+  { press = [], frames = 300 },         # the score table comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 137 },         # the invaders come up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

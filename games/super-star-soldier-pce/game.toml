@@ -1,0 +1,30 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Super Star Soldier (USA), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
+# runs of 2400 frames; whether one picked up a power-up wasn't checked).
+
+title = "Super Star Soldier"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Super Star Soldier (USA).pce"
+size = 524288
+sha1 = "e0c487782e155b1cf50f5fb4c8d6a24be0301a6e"
+crc32 = "db29486f"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up on NORMAL GAME
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 248 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

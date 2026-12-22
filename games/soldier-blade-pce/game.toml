@@ -1,0 +1,32 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Soldier Blade (USA), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I spends a collected power-up on a special attack, and does nothing without
+# one.
+
+title = "Soldier Blade"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Soldier Blade (USA).pce"
+size = 524288
+sha1 = "3b4cc242f68a1d61c83a1a0dbdee23d2ae8f1427"
+crc32 = "4bb68b13"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the intro
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up on NORMAL GAME
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 847 },         # the launch scene, then the operation comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

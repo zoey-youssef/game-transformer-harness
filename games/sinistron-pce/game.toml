@@ -1,0 +1,32 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Sinistron (USA), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I opens and closes the ship's front claws. It does nothing at the start: probably a
+# power-up turns it on (not checked which).
+
+title = "Sinistron"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Sinistron (USA).pce"
+size = 393216
+sha1 = "65defeeecfe60564a214b6572f94243fcfea78e0"
+crc32 = "4f6e2dbd"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title unfolds
+  { press = ["start"], frames = 6 },    # Run: skip to the full title
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 157 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

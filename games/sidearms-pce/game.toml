@@ -1,0 +1,30 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# SideArms (USA), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# I shoots to the right, the way the stage goes; II shoots to the left. Neither does anything
+# until the ship has turned into a robot, within a second of the reset.
+
+title = "Hyper Dyne SideArms"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "SideArms (USA).pce"
+size = 262144
+sha1 = "773a372ef5ee599ebd6f048fddb86739e255583e"
+crc32 = "d1993c9f"
+
+[buttons]
+b = "aux1"                # II
+a = "shot"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 873 },         # the launch scene, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

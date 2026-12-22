@@ -1,0 +1,35 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Rock-On (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# I shoots; II fires a collected weapon such as the laser, and does nothing at the start.
+
+title = "Rock-On"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Rock-On (Japan).pce"
+size = 393216
+sha1 = "19a7744bc8355076f481446978f49175dbd132b9"
+crc32 = "2fd65312"
+
+[buttons]
+b = "aux1"                # II
+a = "shot"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the story
+  { press = ["start"], frames = 6 },    # Run: skip it
+  { press = [], frames = 300 },         # the name rolls by
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: open the briefing
+  { press = [], frames = 300 },         # the briefing
+  { press = ["start"], frames = 6 },    # Run: skip it
+  { press = [], frames = 53 },          # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

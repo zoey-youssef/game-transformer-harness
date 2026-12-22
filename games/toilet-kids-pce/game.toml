@@ -1,0 +1,34 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Toilet Kids (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I bombs the ground at the sight ahead.
+# The level is EASY, where the menu starts.
+
+title = "Toilet Kids"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Toilet Kids (Japan).pce"
+size = 524288
+sha1 = "1148ec489899928592212ceac61c83cbc67751cb"
+crc32 = "53b7784b"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 450 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: open the menu
+  { press = [], frames = 200 },         # the menu comes up on 1 player, EASY
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 30 },          # the opening scene
+  { press = ["start"], frames = 6 },    # Run: skip it
+  { press = [], frames = 114 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

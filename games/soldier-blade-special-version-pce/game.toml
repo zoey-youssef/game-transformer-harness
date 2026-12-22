@@ -1,0 +1,33 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Soldier Blade - Special Version (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots. What I does is unknown and its slot is a guess, from Soldier Blade's special attack:
+# it did nothing in random play (8 runs of 2400 frames; whether one picked up a power-up wasn't
+# checked).
+# A score contest against the clock: 2 minutes. The level is NORMAL, where the title starts; EASY
+# is the other.
+
+title = "Soldier Blade Special Version"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Soldier Blade - Special Version (Japan) (En).pce"
+size = 524288
+sha1 = "328a85924778d742cc5b191ac60d79a7ed9b0620"
+crc32 = "f39f38ed"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up on NORMAL, 2 MINUTES
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 173 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

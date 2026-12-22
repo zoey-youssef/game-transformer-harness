@@ -1,0 +1,32 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Salamander (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I fires collected missiles, and does nothing without them.
+# The level is BEGINNER, the first choice; EXPERT is the other.
+
+title = "Salamander"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Salamander (Japan) (En).pce"
+size = 262144
+sha1 = "a24e3a4ff36ec9fffd5ea1f4c6b526f61f842584"
+crc32 = "faecce20"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the maker's logo
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up on 1 PLAYER, BEGINNER
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 265 },         # the ship comes in
+]
+
+[episode]
+terminate = "0"           # stub: never ends

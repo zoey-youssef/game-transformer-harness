@@ -1,0 +1,38 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Xevious - Fardraut Densetsu (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I bombs the ground at the sight ahead.
+# The mode is FARDRAUT, the story game and the first choice; ARCADE is the other.
+
+title = "Xevious: Fardraut Densetsu"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Xevious - Fardraut Densetsu (Japan).pce"
+size = 262144
+sha1 = "13da0500ace1957d0748b11dfaae68e40e71230e"
+crc32 = "f8f85eec"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up on FARDRAUT
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 120 },         # the story's first page; Run does nothing on these
+  { press = ["b"], frames = 6 },        # II: skip it
+  { press = [], frames = 60 },          # the second page
+  { press = ["b"], frames = 6 },        # II: skip it
+  { press = [], frames = 60 },          # the third page
+  { press = ["b"], frames = 6 },        # II: skip it
+  { press = [], frames = 60 },          # the fourth page
+  { press = ["b"], frames = 6 },        # II: skip it
+  { press = [], frames = 29 },          # READY!, and the ship is there
+]
+
+[episode]
+terminate = "0"           # stub: never ends

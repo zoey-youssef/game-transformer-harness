@@ -539,6 +539,22 @@ aspect = 1.2
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b"]
 
+[rabio-lepus-special-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[raiden-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [robo-aleste]
 seed = 1
 deaths = []
@@ -546,6 +562,14 @@ shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b", "y", "a"]
+
+[rock-on-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [s1945]
 seed = 1
@@ -557,6 +581,86 @@ aspect = 0.75
 auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[salamander-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[sidearms-pce]
+seed = 1
+deaths = []
+shown = [352, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right"]
+
+[sinistron-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[soldier-blade-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[soldier-blade-special-version-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[space-invaders-fukkatsu-no-hi-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["right", "b", "a"]
+
+[super-star-soldier-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[tatsujin-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[tenseiryuu-saint-dragon-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[terra-cresta-ii-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
 [thunder-force-3]
 seed = 1
 deaths = []
@@ -564,6 +668,22 @@ shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
 answers = []
+
+[toilet-kids-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[toy-shop-boys-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [truxton-md]
 seed = 1
@@ -579,7 +699,31 @@ answers = ["up", "down", "left", "right", "b", "a"]
 warning = "the game ended at frame 2564 without a death counted there (the last at 2306): the death that ends the game doesn't rewind"
 reason = """Not a gap: the last ship's hit is counted, and rewinds, at frame 2306. The episode ends 258 frames later, when the scene does, because an extra ship earned by its last shots would go on (games/truxton-md/README.md, "Credits")"""
 
+[veigues-tactical-gladiator-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[w-ring-the-double-rings-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [winds-of-thunder]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[xevious-fardraut-densetsu-pce]
 seed = 1
 deaths = []
 shown = [256, 240]

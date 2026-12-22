@@ -1,0 +1,35 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Terra Cresta II - Mandoler no Gyakushuu (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
+# runs of 2400 frames; whether one picked up a power-up wasn't checked).
+# The mode is NORMAL, the first choice; SCORE is the other.
+
+title = "Terra Cresta II: Mandoler no Gyakushuu"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Terra Cresta II - Mandoler no Gyakushuu (Japan) (En).pce"
+size = 524288
+sha1 = "c58d3ea8df6cb518349d431d6b3d6fd2c14898ec"
+crc32 = "1b2d0077"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: open the mode menu
+  { press = [], frames = 200 },         # the menu comes up on NORMAL
+  { press = ["a"], frames = 6 },        # I: take that; Run and II do nothing here
+  { press = [], frames = 200 },         # the stage menu comes up on GAME START
+  { press = ["a"], frames = 6 },        # I: start the game
+  { press = [], frames = 1150 },        # the launch scene, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

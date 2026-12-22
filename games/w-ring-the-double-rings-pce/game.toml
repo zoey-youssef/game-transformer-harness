@@ -1,0 +1,31 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# W Ring - The Double Rings (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I changes the speed, from 1 to 3.
+
+title = "W Ring: The Double Rings"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "W Ring - The Double Rings (Japan) (En).pce"
+size = 393216
+sha1 = "95d0a95ce9f08da3f096cfdc654ba5dfeb794add"
+crc32 = "be990010"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the maker's logo
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up on START
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 107 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

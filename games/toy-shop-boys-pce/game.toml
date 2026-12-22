@@ -1,0 +1,34 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Toy Shop Boys (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II uses the weapon of the boy in front; I changes who that is.
+# The level is NORMAL, where the menu starts; EASY and HARD are the others.
+
+title = "Toy Shop Boys"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Toy Shop Boys (Japan) (En).pce"
+size = 262144
+sha1 = "d552223399ff54c3664a5a06fc620ffb717cea57"
+crc32 = "97c5ee9a"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the intro
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up on 1PLAYER
+  { press = ["start"], frames = 6 },    # Run: open the level menu
+  { press = [], frames = 300 },         # the menu comes up on NORMAL
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 54 },          # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends
