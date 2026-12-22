@@ -1,0 +1,31 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Coryoon (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I uses a collected bomb, and does nothing without one.
+
+title = "Coryoon"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Coryoon (Japan).pce"
+size = 524288
+sha1 = "709595f04defcc55181f7502a0065e4c22d5fb19"
+crc32 = "b4d29e3b"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 60 },          # the screen goes black before the story
+  { press = ["start"], frames = 6 },    # Run: skip the story
+  { press = [], frames = 463 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

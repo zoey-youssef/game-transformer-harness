@@ -1,0 +1,29 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Darius Alpha (Japan) (En) (SG Enhanced), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I drops bombs. The ship starts at the left edge, so left does nothing at first.
+
+title = "Darius Alpha"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Darius Alpha (Japan) (En) (SG Enhanced).pce"
+size = 393216
+sha1 = "f59c538fa632f687c356af70659fb07b37933f78"
+crc32 = "b0ba689f"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 92 },          # the ship comes in
+]
+
+[episode]
+terminate = "0"           # stub: never ends

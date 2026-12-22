@@ -1,0 +1,31 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# 1943 Kai (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I calls down lightning, which costs energy.
+
+title = "1943 Kai"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "1943 Kai (Japan).pce"
+size = 524288
+sha1 = "3ac86354155ca01859c53e2f2287a715cd3fca13"
+crc32 = "fde08d6d"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the 1943 logo spins in
+  { press = ["start"], frames = 6 },    # Run: open the menu
+  { press = [], frames = 300 },         # the menu comes up on 1P PLAY
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 1137 },        # the target's name, then the take-off
+]
+
+[episode]
+terminate = "0"           # stub: never ends

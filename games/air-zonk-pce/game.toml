@@ -1,0 +1,33 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Air Zonk (USA), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I, held, charges an attack.
+
+title = "Air Zonk"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Air Zonk (USA).pce"
+size = 524288
+sha1 = "1ee94b6016ffdf996409955287e8799019a68658"
+crc32 = "933d5bcc"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the copyright screen
+  { press = ["start"], frames = 6 },    # Run: skip it
+  { press = [], frames = 366 },         # the settings come up on SPICY MODE
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 1300 },        # the stage's name, then the friend menu, on AUTO
+  { press = ["start"], frames = 6 },    # Run: take that
+  { press = [], frames = 147 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

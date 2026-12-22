@@ -3,6 +3,38 @@
 # which are written by hand. Frames count from power-on; review a diff here before
 # committing it.
 
+[1943-kai-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[aero-blasters-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[air-zonk-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[armed-f-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
 [atari-alien]
 seed = 1
 deaths = [471, 1257, 1759]
@@ -111,6 +143,22 @@ aspect = 1.3333
 auto_rewind = true
 answers = ["up", "down", "left", "right"]
 
+[atomic-robo-kid-special-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "left", "right", "b", "a"]
+
+[barunba-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [batsugun]
 seed = 1
 deaths = []
@@ -135,6 +183,54 @@ aspect = 0.75
 auto_rewind = false
 answers = []
 
+[burning-angels-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[coryoon-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[cyber-core-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[daisenpuu-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[darius-alpha-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "right", "b", "a"]
+
+[darius-plus-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "right", "b", "a"]
+
 [ddp3]
 seed = 1
 deaths = []
@@ -151,6 +247,30 @@ aspect = 0.75
 auto_rewind = false
 answers = ["down", "a"]
 
+[dead-moon-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[deep-blue-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[detana-twinbee-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [donkey-kong-country]
 seed = 1
 deaths = []
@@ -159,6 +279,30 @@ aspect = 1.3333
 auto_rewind = false
 answers = []
 
+[down-load-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[dragon-saber-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[dragon-spirit-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [f-zero]
 seed = 1
 deaths = []
@@ -166,6 +310,22 @@ shown = [256, 224]
 aspect = 1.3333
 auto_rewind = false
 answers = []
+
+[fantasy-zone-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[final-blaster-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
 
 [gley-lancer]
 seed = 1

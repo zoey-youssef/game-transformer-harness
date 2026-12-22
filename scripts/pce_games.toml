@@ -18,3 +18,325 @@
 #
 # `pce_configs.py entry <file>` prints one with the file's part filled in. Games with RAM
 # variables aren't here: their configs are edited by hand.
+
+[1943-kai-pce]
+title = "1943 Kai"
+file = "1943 Kai (Japan).pce"
+size = 524288
+sha1 = "3ac86354155ca01859c53e2f2287a715cd3fca13"
+crc32 = "fde08d6d"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the 1943 logo spins in" },
+  { press = ["start"], frames = 6, why = "Run: open the menu" },
+  { press = [], frames = 300, why = "the menu comes up on 1P PLAY" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 1137, why = "the target's name, then the take-off" },
+]
+notes = "II shoots; I calls down lightning, which costs energy."
+
+[aero-blasters-pce]
+title = "Aero Blasters"
+file = "Aero Blasters (USA).pce"
+size = 524288
+sha1 = "23b7da6a6067563af5fdf303d83adeae818cdcdf"
+crc32 = "b03e0b32"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 150, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 268, why = "the ship takes off" },
+]
+notes = "II shoots; I, held, charges the gauge at the top for a flash."
+
+[air-zonk-pce]
+title = "Air Zonk"
+file = "Air Zonk (USA).pce"
+size = 524288
+sha1 = "1ee94b6016ffdf996409955287e8799019a68658"
+crc32 = "933d5bcc"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the copyright screen" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 366, why = "the settings come up on SPICY MODE" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 1300, why = "the stage's name, then the friend menu, on AUTO" },
+  { press = ["start"], frames = 6, why = "Run: take that" },
+  { press = [], frames = 147, why = "the stage comes up" },
+]
+notes = "II shoots; I, held, charges an attack."
+
+[armed-f-pce]
+title = "Formation Armed F"
+file = "Armed F (Japan) (En).pce"
+size = 262144
+sha1 = "a326c9cece6f14b82629c4c79b34df819b022dce"
+crc32 = "20ef87fd"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 242, why = "the ship launches from its carrier" },
+]
+notes = """
+II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (16
+runs of 2400 frames; whether one picked up a power-up wasn't checked)."""
+
+[atomic-robo-kid-special-pce]
+title = "Atomic Robo-Kid Special"
+file = "Atomic Robo-Kid Special (Japan) (En).pce"
+size = 524288
+sha1 = "1ea46287855ef25e4614a3f37a7037baa5a49545"
+crc32 = "dd175efd"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 260, why = "the act's name, then the act comes up" },
+]
+notes = "II shoots; I hops. The robot starts on the ground, where only up moves it at once."
+
+[barunba-pce]
+title = "Barunba"
+file = "Barunba (Japan).pce"
+size = 524288
+sha1 = "5f110864af252462e144aa01a7a6ecb88d2a4eb1"
+crc32 = "4a3df3ca"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 60, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 60, why = "the area's map" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 10, why = "the area comes up" },
+]
+notes = "II shoots; I turns the guns around the ship."
+
+[burning-angels-pce]
+title = "Burning Angels"
+file = "Burning Angels (Japan).pce"
+size = 393216
+sha1 = "d34f38058ac1d8276e145a47fc4fdc1310f49a60"
+crc32 = "d233c05a"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 150, why = "the title comes up on the first ship, Dragon" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 75, why = "stage 1 comes up" },
+]
+notes = """
+II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (12
+runs of 3000 frames; whether one picked up a power-up wasn't checked)."""
+
+[coryoon-pce]
+title = "Coryoon"
+file = "Coryoon (Japan).pce"
+size = 524288
+sha1 = "709595f04defcc55181f7502a0065e4c22d5fb19"
+crc32 = "b4d29e3b"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 60, why = "the screen goes black before the story" },
+  { press = ["start"], frames = 6, why = "Run: skip the story" },
+  { press = [], frames = 463, why = "the stage comes up" },
+]
+notes = "II shoots; I uses a collected bomb, and does nothing without one."
+
+[cyber-core-pce]
+title = "Cyber Core"
+file = "Cyber-Core (USA).pce"
+size = 393216
+sha1 = "d0765259b06b12dfda66d8b861954ebc62022440"
+crc32 = "4cfb6e3e"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 874, why = "the briefing, then the stage fades in" },
+]
+notes = "II shoots; I bombs the ground."
+
+[daisenpuu-pce]
+title = "Daisenpuu"
+file = "Daisenpuu (Japan) (En).pce"
+size = 524288
+sha1 = "81f8c8f01530bb3d22e2dd463202d0e26e7faf24"
+crc32 = "9107bcc8"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the logo comes in" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the menu" },
+  { press = [], frames = 300, why = "the menu comes up on START" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 1442, why = "the take-off" },
+]
+notes = "II shoots; I calls the helper planes; pressed again as they come, it bombs."
+
+[darius-alpha-pce]
+title = "Darius Alpha"
+file = "Darius Alpha (Japan) (En) (SG Enhanced).pce"
+size = 393216
+sha1 = "f59c538fa632f687c356af70659fb07b37933f78"
+crc32 = "b0ba689f"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 92, why = "the ship comes in" },
+]
+notes = "II shoots; I drops bombs. The ship starts at the left edge, so left does nothing at first."
+
+[darius-plus-pce]
+title = "Darius Plus"
+file = "Darius Plus (Japan) (En) (SG Enhanced).pce"
+size = 786432
+sha1 = "a362c06e4466b2b3dc7a682f892988189117ef62"
+crc32 = "bebfe042"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 126, why = "the ship comes in" },
+]
+notes = "II shoots; I drops bombs. The ship starts at the left edge, so left does nothing at first."
+
+[dead-moon-pce]
+title = "Dead Moon"
+file = "Dead Moon (USA).pce"
+size = 524288
+sha1 = "b289533a795ef874cc9bac158e3035101f892475"
+crc32 = "f5d98b0b"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 150, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 360, why = "the scene's name, then the scene comes up" },
+]
+notes = "II shoots; I bombs."
+
+[deep-blue-pce]
+title = "Deep Blue"
+file = "Deep Blue (USA).pce"
+size = 262144
+sha1 = "91b8dd861d848033bb95b0c8c5e878ee827fef41"
+crc32 = "16b40b44"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 132, why = "the first area comes up" },
+]
+notes = "II and I both shoot, not always alike."
+
+[detana-twinbee-pce]
+title = "Detana!! TwinBee"
+file = "Detana!! TwinBee (Japan).pce"
+size = 524288
+sha1 = "e1d07a2f71c695b53755bade6fe81e46e4c4828c"
+crc32 = "5cf59d80"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the maker's logo" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 300, why = "the title starts to come in" },
+  { press = ["start"], frames = 6, why = "Run: skip to the menu" },
+  { press = [], frames = 300, why = "the menu comes up on 1 PLAYER" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 1152, why = "the story, then the ship flies in" },
+]
+notes = "II shoots; I throws bombs at the ground."
+
+[down-load-pce]
+title = "Down Load"
+file = "Down Load (Japan).pce"
+size = 524288
+sha1 = "847bd22cccdf929def8fc348b973faee2688e648"
+crc32 = "85101c20"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the menu" },
+  { press = [], frames = 300, why = "the menu comes up on NEW GAME START" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 300, why = "the briefing" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 300, why = "the weapon menu, on its first choices" },
+  { press = ["start"], frames = 6, why = "Run: take those" },
+  { press = [], frames = 94, why = "the stage fades in" },
+]
+notes = "II fires the main weapon, I the sub weapon, which has limited shots."
+
+[dragon-saber-pce]
+title = "Dragon Saber"
+file = "Dragon Saber (Japan) (En).pce"
+size = 524288
+sha1 = "6d94cd3e27dbe1694229f7f006dc821be4764aa2"
+crc32 = "3219849c"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the menu" },
+  { press = [], frames = 60, why = "the menu comes up on 1PLAYER" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 772, why = "the story, then the stage comes up" },
+]
+notes = "II shoots; I bombs the ground."
+
+[dragon-spirit-pce]
+title = "Dragon Spirit"
+file = "Dragon Spirit (USA).pce"
+size = 262144
+sha1 = "3bdd082360335232715633b469da71ab2597279d"
+crc32 = "086f148c"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 252, why = "the area's name, then the area comes up" },
+]
+notes = "II shoots; I bombs the ground."
+
+[fantasy-zone-pce]
+title = "Fantasy Zone"
+file = "Fantasy Zone (USA).pce"
+size = 262144
+sha1 = "7c419163d860691dfea9720639921190e20e3c97"
+crc32 = "e8c3573d"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 555, why = "the stage's name, over the stage" },
+]
+notes = "II shoots; I drops bombs."
+
+[final-blaster-pce]
+title = "Final Blaster"
+file = "Final Blaster (Japan) (En).pce"
+size = 393216
+sha1 = "4a013fde3938ceaacf38fcc4f56828d1292142d0"
+crc32 = "c90971ba"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the maker's logo" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 60, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 60, why = "the launch" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 97, why = "round 1 comes up" },
+]
+notes = "II shoots; I sets off a collected pod as a flash, and does nothing without one."

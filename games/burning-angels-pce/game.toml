@@ -1,0 +1,32 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Burning Angels (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (12
+# runs of 3000 frames; whether one picked up a power-up wasn't checked).
+
+title = "Burning Angels"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Burning Angels (Japan).pce"
+size = 393216
+sha1 = "d34f38058ac1d8276e145a47fc4fdc1310f49a60"
+crc32 = "d233c05a"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the intro
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 150 },         # the title comes up on the first ship, Dragon
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 75 },          # stage 1 comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

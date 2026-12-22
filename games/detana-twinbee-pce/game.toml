@@ -1,0 +1,33 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Detana!! TwinBee (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I throws bombs at the ground.
+
+title = "Detana!! TwinBee"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Detana!! TwinBee (Japan).pce"
+size = 524288
+sha1 = "e1d07a2f71c695b53755bade6fe81e46e4c4828c"
+crc32 = "5cf59d80"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the maker's logo
+  { press = ["start"], frames = 6 },    # Run: skip it
+  { press = [], frames = 300 },         # the title starts to come in
+  { press = ["start"], frames = 6 },    # Run: skip to the menu
+  { press = [], frames = 300 },         # the menu comes up on 1 PLAYER
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 1152 },        # the story, then the ship flies in
+]
+
+[episode]
+terminate = "0"           # stub: never ends

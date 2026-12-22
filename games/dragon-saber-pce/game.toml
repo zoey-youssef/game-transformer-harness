@@ -1,0 +1,31 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Dragon Saber (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I bombs the ground.
+
+title = "Dragon Saber"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Dragon Saber (Japan) (En).pce"
+size = 524288
+sha1 = "6d94cd3e27dbe1694229f7f006dc821be4764aa2"
+crc32 = "3219849c"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: open the menu
+  { press = [], frames = 60 },          # the menu comes up on 1PLAYER
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 772 },         # the story, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

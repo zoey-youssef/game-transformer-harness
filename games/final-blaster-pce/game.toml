@@ -1,0 +1,33 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Final Blaster (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I sets off a collected pod as a flash, and does nothing without one.
+
+title = "Final Blaster"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Final Blaster (Japan) (En).pce"
+size = 393216
+sha1 = "4a013fde3938ceaacf38fcc4f56828d1292142d0"
+crc32 = "c90971ba"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the maker's logo
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 60 },          # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 60 },          # the launch
+  { press = ["start"], frames = 6 },    # Run: skip it
+  { press = [], frames = 97 },          # round 1 comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

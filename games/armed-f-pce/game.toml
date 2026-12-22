@@ -1,0 +1,30 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Armed F (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (16
+# runs of 2400 frames; whether one picked up a power-up wasn't checked).
+
+title = "Formation Armed F"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Armed F (Japan) (En).pce"
+size = 262144
+sha1 = "a326c9cece6f14b82629c4c79b34df819b022dce"
+crc32 = "20ef87fd"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 242 },         # the ship launches from its carrier
+]
+
+[episode]
+terminate = "0"           # stub: never ends

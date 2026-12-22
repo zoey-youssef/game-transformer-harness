@@ -1,0 +1,33 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Daisenpuu (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I calls the helper planes; pressed again as they come, it bombs.
+
+title = "Daisenpuu"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Daisenpuu (Japan) (En).pce"
+size = 524288
+sha1 = "81f8c8f01530bb3d22e2dd463202d0e26e7faf24"
+crc32 = "9107bcc8"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the logo comes in
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: open the menu
+  { press = [], frames = 300 },         # the menu comes up on START
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 1442 },        # the take-off
+]
+
+[episode]
+terminate = "0"           # stub: never ends
