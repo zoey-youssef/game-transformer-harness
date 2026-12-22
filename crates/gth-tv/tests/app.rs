@@ -51,7 +51,7 @@ impl Start for Home {
                 && menu
                     .items
                     .iter()
-                    .any(|i| i.label == "Testcore" && i.enabled)
+                    .any(|i| i.label == "Test Core" && i.enabled)
         });
         player
     }
@@ -132,7 +132,7 @@ impl Player {
     /// From the list of games into play.
     #[track_caller]
     fn play(&mut self) {
-        self.choose("Testcore");
+        self.choose("Test Core");
         self.choose("Play");
         self.until("play", 0, |p| p.app.view().is_none());
     }
@@ -166,7 +166,7 @@ fn a_game_without_its_rom_says_so_and_cannot_be_chosen() {
     let mut player = home.start();
     let menu = player.menu();
     let labels: Vec<&str> = menu.items.iter().map(|i| i.label.as_str()).collect();
-    assert_eq!(labels, ["Testcore", "Settings", "Quit", "Gunbird"]);
+    assert_eq!(labels, ["Test Core", "Settings", "Quit", "Gunbird"]);
     assert!(!menu.items[3].enabled);
     player.choose("Gunbird");
     assert_eq!(player.menu().title, "Games");
@@ -191,7 +191,7 @@ fn a_run_records_itself_until_its_game_over() {
 
     player.until("game over", SCORE, |p| p.app.view().is_some());
     let menu = player.menu();
-    assert_eq!(menu.title, "Testcore");
+    assert_eq!(menu.title, "Test Core");
     assert_eq!(menu.lines[0], "Next run: warm-up 2 of 3");
     assert!(
         menu.lines.iter().any(|l| l.ends_with("game over. Saved.")),
@@ -217,11 +217,11 @@ fn a_run_records_itself_until_its_game_over() {
     // The next start is on the game played last, before any file is looked for.
     let player = home.first_start();
     let menu = player.menu();
-    assert_eq!(menu.items[menu.selected].label, "Testcore");
+    assert_eq!(menu.items[menu.selected].label, "Test Core");
     drop(player);
     // The time that counts is known before the game is loaded.
     let mut player = home.start();
-    player.choose("Testcore");
+    player.choose("Test Core");
     let line = &player.menu().lines[1];
     assert!(line.starts_with("Time that counts:"), "{line}");
 }
@@ -250,7 +250,7 @@ fn pausing_stops_the_game_and_a_run_can_be_ended_by_hand() {
     player.tick(0);
     player.pause();
     player.choose("End the run");
-    assert_eq!(player.menu().title, "Testcore");
+    assert_eq!(player.menu().title, "Test Core");
     assert!(
         (player.menu().lines.iter()).any(|l| l.ends_with("ended by hand. Saved.")),
         "{:?}",
@@ -268,7 +268,7 @@ fn a_run_left_before_it_began_leaves_nothing() {
     let _serial = serial();
     let home = Home::new();
     let mut player = home.start();
-    player.choose("Testcore");
+    player.choose("Test Core");
     player.choose("Play");
     player.until("the countdown", 0, |p| p.app.frame_rate().is_some());
     player.app.set_focus(false);
@@ -293,7 +293,7 @@ fn a_run_that_cannot_be_recorded_does_not_start() {
     let home = Home::new();
     std::fs::write(home.dir.join("recordings"), "in the way").unwrap();
     let mut player = home.start();
-    player.choose("Testcore");
+    player.choose("Test Core");
     player.choose("Play");
     player.until(
         "the error",
@@ -302,7 +302,7 @@ fn a_run_that_cannot_be_recorded_does_not_start() {
     );
     assert_eq!(player.frames, 0);
     player.press(BACK);
-    assert_eq!(player.menu().title, "Testcore");
+    assert_eq!(player.menu().title, "Test Core");
 }
 
 #[test]
@@ -369,7 +369,7 @@ fn an_unknown_controller_is_set_up_on_the_screen() {
     }
     assert_eq!(player.menu().title, "Games");
     press(&mut player, 40); // shot
-    assert_eq!(player.menu().title, "Testcore");
+    assert_eq!(player.menu().title, "Test Core");
     press(&mut player, 41); // bomb: back
     assert_eq!(player.menu().title, "Games");
     // And after a restart.
@@ -378,7 +378,7 @@ fn an_unknown_controller_is_set_up_on_the_screen() {
     player.pads = vec![pad(&[])];
     player.tick(0);
     press(&mut player, 40);
-    assert_eq!(player.menu().title, "Testcore");
+    assert_eq!(player.menu().title, "Test Core");
 }
 
 /// A controller that drops out stops play, and what it held means nothing: not Select let go
@@ -433,10 +433,10 @@ fn practice_tries_again_on_select() {
         std::fs::write(dir.join("02.state"), core.serialize().unwrap()).unwrap();
     }
     let mut player = home.start();
-    player.choose("Testcore");
+    player.choose("Test Core");
     player.choose("Practice");
     player.choose("Back");
-    assert_eq!(player.menu().title, "Testcore");
+    assert_eq!(player.menu().title, "Test Core");
     player.choose("Practice");
     player.choose("The hard part");
     // The spot can be seen before it starts.
@@ -549,7 +549,7 @@ fn a_running_job_is_a_warning() {
     let job = home.dir.join("jobs/train");
     std::fs::create_dir_all(&job).unwrap();
     let mut player = home.start();
-    player.choose("Testcore");
+    player.choose("Test Core");
     let warned = |player: &Player| {
         let lines = player.menu().lines;
         lines.iter().any(|line| line.contains("busy with train"))
@@ -714,7 +714,7 @@ fn setup_over_a_paused_run_goes_back_to_it() {
     }
     assert_eq!(player.menu().title, "Paused");
     player.choose("End the run");
-    assert_eq!(player.menu().title, "Testcore");
+    assert_eq!(player.menu().title, "Test Core");
     drop(player);
     let recordings = home.recordings();
     assert_eq!(recordings.len(), 1);
@@ -807,7 +807,7 @@ fn a_device_with_a_switch_leaves_the_menus_alone() {
     player.now += SETUP_WAITS;
     both(&mut player, &[5], 0);
     both(&mut player, &[5], XBOX_SHOT);
-    assert_eq!(player.menu().title, "Testcore");
+    assert_eq!(player.menu().title, "Test Core");
 }
 
 /// Another program in front for a moment, as a message of Windows' may be: what is pressed there
@@ -899,7 +899,7 @@ fn a_run_that_starts_without_the_focus_waits() {
     let _serial = serial();
     let home = Home::new();
     let mut player = home.start();
-    player.choose("Testcore");
+    player.choose("Test Core");
     player.choose("Play");
     player.app.set_focus(false);
     for _ in 0..200 {

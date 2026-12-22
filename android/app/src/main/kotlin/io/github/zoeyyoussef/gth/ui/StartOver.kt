@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import io.github.zoeyyoussef.gth.GthApp
 import io.github.zoeyyoussef.gth.Storage
+import io.github.zoeyyoussef.gth.Titles
 
 /**
  * "Start <game> over", from Settings and from the pause menu (docs/android.md, "Screens"):
@@ -24,7 +25,7 @@ object StartOver {
         then: () -> Unit,
     ): AlertDialog =
         AlertDialog.Builder(activity)
-            .setTitle("Start $gameId over?")
+            .setTitle("Start ${Titles.of(gameId)} over?")
             .setMessage(
                 "It starts from the beginning instead of where you stopped. " +
                     "Recordings are kept.",

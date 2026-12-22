@@ -14,34 +14,6 @@ pub struct Game {
     pub config: GameConfig,
 }
 
-/// Titles that can't be made from the id.
-const TITLES: [(&str, &str); 10] = [
-    ("batsugunsp", "Batsugun Special Version"),
-    ("bgaregga", "Battle Garegga"),
-    ("ddp3", "DoDonPachi III"),
-    ("ddpdojblk", "DoDonPachi DaiOuJou Black Label"),
-    ("gradius-nes", "Gradius"),
-    ("ket", "Ketsui"),
-    ("musha", "M.U.S.H.A."),
-    ("s1945", "Strikers 1945"),
-    ("thunder-force-3", "Thunder Force III"),
-    ("truxton-md", "Truxton"),
-];
-
-/// The name to show for a game's id.
-pub fn title(id: &str) -> String {
-    if let Some((_, title)) = TITLES.iter().find(|(known, _)| *known == id) {
-        return (*title).to_owned();
-    }
-    let words = id.split('-').map(|word| {
-        let mut letters = word.chars();
-        (letters.next()).map_or(String::new(), |first| {
-            first.to_uppercase().chain(letters).collect()
-        })
-    });
-    words.collect::<Vec<String>>().join(" ")
-}
-
 /// The games in `games_dir`, by title.
 pub fn list(games_dir: &Path) -> Result<Vec<Game>, String> {
     let cannot = |error| format!("cannot list {}: {error}", games_dir.display());
@@ -53,10 +25,11 @@ pub fn list(games_dir: &Path) -> Result<Vec<Game>, String> {
             continue;
         };
         if path.exists() {
+            let config = GameConfig::load(&path).map_err(|error| error.to_string())?;
             games.push(Game {
                 id: id.to_owned(),
-                title: title(id),
-                config: GameConfig::load(&path).map_err(|error| error.to_string())?,
+                title: config.title_or(id).to_owned(),
+                config,
             });
         }
     }
@@ -96,13 +69,9 @@ mod tests {
 
     #[test]
     fn titles() {
-        assert_eq!(title("gunbird"), "Gunbird");
-        assert_eq!(title("donkey-kong-country"), "Donkey Kong Country");
-        assert_eq!(title("s1945"), "Strikers 1945");
         let games = list(&gth_test_support::games_dir()).unwrap();
-        assert!(games.iter().any(|game| game.id == "gunbird"));
-        for (id, _) in TITLES {
-            assert!(games.iter().any(|game| game.id == id), "{id} is no game");
-        }
+        let title = |id: &str| &games.iter().find(|game| game.id == id).unwrap().title;
+        assert_eq!(title("s1945"), "Strikers 1945");
+        assert!(games.is_sorted_by_key(|game| &game.title));
     }
 }

@@ -9,6 +9,8 @@ import org.json.JSONObject
  */
 data class GameStatus(
     val id: String,
+    /** The name to show: game.toml's title, or the id without one. */
+    val title: String,
     val core: String,
     /** The ROM's name in game.toml; the file is found by hash, whatever it is called. */
     val contentFile: String,
@@ -45,6 +47,7 @@ data class GameStatus(
 
         private fun parse(json: JSONObject) = GameStatus(
             id = json.getString("id"),
+            title = json.getString("title"),
             core = json.getString("core"),
             contentFile = json.getString("content_file"),
             hasContent = json.getBoolean("has_content"),

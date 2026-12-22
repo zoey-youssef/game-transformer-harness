@@ -2,6 +2,7 @@
 # ~/roms/manifest.md, CRC-32 from the file. Where the buttons, reset, RAM variables, continue
 # and reward come from: README.md here. There is no sprite_hw yet.
 
+title = "Truxton"
 core = "genesis_plus_gx"
 settle_frames = 0
 orientation = 0           # the Genesis picture is horizontal (the game scrolls vertically)

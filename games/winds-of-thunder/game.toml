@@ -4,6 +4,7 @@
 # The rest is a stub until the game's RAM work: there are no RAM variables, and episodes never
 # end. Where everything here comes from: README.md.
 
+title = "Winds of Thunder"
 core = "mednafen_pce_fast"
 settle_frames = 0         # the CD drive, ADPCM and CD-DA are in the core's states (README.md)
 orientation = 0

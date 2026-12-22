@@ -3,6 +3,7 @@
 # the core checks before loading. Everything else is the same for every Atari game:
 # docs/games.md, "Atari (ALE core)".
 
+title = "Ms. Pac-Man"
 core = "ale"
 settle_frames = 0
 orientation = 0

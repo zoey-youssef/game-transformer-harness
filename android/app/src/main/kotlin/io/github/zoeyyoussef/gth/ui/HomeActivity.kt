@@ -29,6 +29,7 @@ import io.github.zoeyyoussef.gth.Native
 import io.github.zoeyyoussef.gth.NativeException
 import io.github.zoeyyoussef.gth.Settings
 import io.github.zoeyyoussef.gth.Storage
+import io.github.zoeyyoussef.gth.Titles
 import io.github.zoeyyoussef.gth.update.GameFetcher
 import io.github.zoeyyoussef.gth.update.GamesState
 import io.github.zoeyyoussef.gth.update.Installer
@@ -118,6 +119,7 @@ class HomeActivity : Activity() {
             } catch (error: NativeException) {
                 Result.failure(error)
             }
+            result.onSuccess(Titles::update)
             val queue = UploadQueue(applicationContext)
             queue.resumeIfRepaired(recordings) // back from `gth receive pair --adb`, say
             val uploads = queue.summary(recordings)
@@ -157,7 +159,7 @@ class HomeActivity : Activity() {
             val games = received.notes().map { (id, note) ->
                 val here = (note as? GamesState.Note.Getting)
                     ?.let { GameFetcher.progress(storage.external, it) } ?: 0
-                Offered(id, UpdateText.game(id, note, here))
+                Offered(id, UpdateText.game(Titles.of(id), note, here))
             }
             val offered = listOfNotNull(app?.let { Offered(null, it) }) + games
             val count = received.arrived()
@@ -229,7 +231,7 @@ class HomeActivity : Activity() {
         }
         val views = mutableListOf<android.view.View>(updateBox)
         games.firstOrNull { it.id == settings.lastGame && it.ready }?.let { last ->
-            val continueButton = button("Continue ${last.id}") { play(last) }
+            val continueButton = button("Continue ${last.title}") { play(last) }
             continueButton.textSize = 24f
             continueButton.minHeight = 240
             views += continueButton
@@ -322,9 +324,9 @@ class HomeActivity : Activity() {
         val missing = game.missing()
         val label = text(
             when {
-                missing != null -> "${game.id}: $missing"
-                game.hasResume -> "${game.id} (resume)"
-                else -> game.id
+                missing != null -> "${game.title}: $missing"
+                game.hasResume -> "${game.title} (resume)"
+                else -> game.title
             },
         )
         label.setPadding(dp(12), 0, 0, 0)

@@ -2,6 +2,7 @@
 # (docs/games.md): only [content], the core and the orientation are final. The [reset] script
 # and `terminate` are stubs, and there are no RAM variables, no reward and no episode end.
 
+title = "Gley Lancer"
 core = "genesis_plus_gx"
 settle_frames = 0
 orientation = 0

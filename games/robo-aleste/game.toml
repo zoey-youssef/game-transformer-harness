@@ -4,6 +4,7 @@
 # the region and the reset to stage 1. The rest is a stub until the game's RAM work: the
 # buttons are provisional, there are no RAM variables, and episodes never end.
 
+title = "Robo Aleste"
 core = "genesis_plus_gx"
 settle_frames = 0         # the CD drive, PCM and CD-DA are in the core's states (README.md)
 orientation = 0

@@ -7,6 +7,7 @@
 # holds it). The rest is a stub, so the config parses and the ROM audit can check the
 # content, until G5 sets the buttons, reset and RAM variables.
 
+title = "DoDonPachi DaiOuJou Black Label"
 core = "fbneo"
 settle_frames = 1         # FBNeo dupes a fresh process's first frame: verified (docs/games.md)
 orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side

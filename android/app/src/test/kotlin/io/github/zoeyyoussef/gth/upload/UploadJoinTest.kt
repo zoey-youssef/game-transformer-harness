@@ -116,7 +116,7 @@ class UploadJoinTest {
         val bios = files.keys().asSequence().filter { it.startsWith("system/") }
             .map { it.removePrefix("system/") }.toList()
         val game = GameStatus(
-            "testcore", "gth_testcore", "testcore.gthc", hasContent = false, contentDir = null,
+            "testcore", "Test Core", "gth_testcore", "testcore.gthc", hasContent = false, contentDir = null,
             missingParents = emptyList(), missingBios = bios, hasCore = true, corePinned = true,
             hasResume = false, error = null,
         )

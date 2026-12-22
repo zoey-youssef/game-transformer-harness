@@ -5,6 +5,7 @@
 # "Content tables"). The rest is a stub, so the config parses and the ROM audit can check the
 # content, until G4 sets the buttons, reset and RAM variables.
 
+title = "Battle Garegga"
 core = "fbneo"
 settle_frames = 1         # Toaplan GP9001 driver: verified (docs/games.md)
 orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side

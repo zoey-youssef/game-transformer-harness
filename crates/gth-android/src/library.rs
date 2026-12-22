@@ -37,6 +37,8 @@ impl LibraryQuery {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct GameStatus {
     pub id: String,
+    /// The name to show: `game.toml`'s `title`, or the id without one.
+    pub title: String,
     pub core: String,
     /// The content file's name in `game.toml`, for "push this ROM" (any file with its hash
     /// is found, whatever it is called).
@@ -96,6 +98,7 @@ fn status(
 ) -> GameStatus {
     let mut status = GameStatus {
         id: id.to_owned(),
+        title: id.to_owned(),
         core: String::new(),
         content_file: String::new(),
         has_content: false,
@@ -114,6 +117,7 @@ fn status(
             return status;
         }
     };
+    status.title = game.title_or(id).to_owned();
     status.core.clone_from(&game.core);
     status.content_file.clone_from(&game.content.file);
     let names = |specs: Vec<&gth_config::FileSpec>| specs.iter().map(|s| s.file.clone()).collect();
@@ -196,6 +200,10 @@ members = [{ name = "p", size = 3, crc32 = "352441c2", sha1 = "a9993e364706816ab
         };
         let game = || library(&query).unwrap().remove(0);
         assert_eq!(game().error, None);
+        assert_eq!(game().title, "g", "the id, without a title");
+        let titled = format!("title = \"The Game\"\n{GAME}");
+        std::fs::write(at("games/g/game.toml"), titled).unwrap();
+        assert_eq!(game().title, "The Game");
         assert_eq!((game().has_content, game().content_dir), (false, None));
         std::fs::write(at("roms/sub/renamed.bin"), b"abc").unwrap();
         let found = game();

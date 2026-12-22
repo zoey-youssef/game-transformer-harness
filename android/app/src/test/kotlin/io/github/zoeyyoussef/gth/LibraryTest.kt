@@ -14,20 +14,29 @@ class LibraryTest {
         parents: List<String> = emptyList(),
         bios: List<String> = emptyList(),
         error: String? = null,
-    ) = GameStatus(id, core, "$id.bin", hasContent, null, parents, bios, hasCore, hasCore, false, error)
+        title: String = id,
+    ) = GameStatus(id, title, core, "$id.bin", hasContent, null, parents, bios, hasCore, hasCore, false, error)
 
     @Test
-    fun listsReadyGamesFirstEachGroupById() {
+    fun listsReadyGamesFirstEachGroupByTitle() {
         val games = listOf(
             game("zanac", hasContent = false),
             game("gunhed"),
             game("abadox", hasContent = false),
             game("bgaregga"),
+            game("s1945", title = "Aces 1945"),
         )
         assertEquals(
-            listOf("bgaregga", "gunhed", "abadox", "zanac"),
+            listOf("s1945", "bgaregga", "gunhed", "abadox", "zanac"),
             Library.shown(games, debuggable = false).map { it.id },
         )
+    }
+
+    @Test
+    fun namesAGameByItsIdUntilTheListIsKnown() {
+        Titles.update(listOf(game("s1945", title = "Strikers 1945")))
+        assertEquals("Strikers 1945", Titles.of("s1945"))
+        assertEquals("gunhed", Titles.of("gunhed"))
     }
 
     @Test

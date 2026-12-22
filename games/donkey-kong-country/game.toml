@@ -2,6 +2,7 @@
 # [content], the core and the orientation are final. The [reset] script and `terminate` are
 # stubs, and there are no RAM variables, no reward and no episode end.
 
+title = "Donkey Kong Country"
 core = "snes9x"
 settle_frames = 0
 orientation = 0

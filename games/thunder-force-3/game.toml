@@ -4,6 +4,7 @@
 # (RetroPad B, the Genesis B button). The [reset] script and `terminate` are stubs, and
 # there is no [ram] or sprite_hw: they come with the RL/BC work.
 
+title = "Thunder Force III"
 core = "genesis_plus_gx"
 settle_frames = 0
 orientation = 0           # horizontal scroller

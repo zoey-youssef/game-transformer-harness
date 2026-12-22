@@ -5,6 +5,7 @@
 # "Content tables"). Still to do, as a later task: the RAM variables (lives, score, stage), and
 # with them the episode end, the continue, the reward and the players' automatic rewind.
 
+title = "Batsugun"
 core = "fbneo"
 settle_frames = 1         # Toaplan GP9001 driver: verified (docs/games.md)
 orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side

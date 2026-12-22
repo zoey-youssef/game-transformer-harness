@@ -12,7 +12,8 @@ table and RAM variable key (the other forms of `reset` and `content`, a savestat
 
 1. **Pick the id**: the directory name under `games/`, lowercase with hyphens
    (`lightening-force`). Recordings, savestate paths (`<data_dir>/states/<id>/`) and the
-   audit name the game by it, so don't rename it later.
+   audit name the game by it, so don't rename it later. The name people see is `title`
+   (below, "Fields"), which can change.
 2. **Content and BIOS hashes** (below, "Content and BIOS files"): size, SHA-1 and CRC-32 in
    lowercase hex, from the user's own dump, never from a download (docs/roms.md, "Rules").
    On the Mac `~/roms/manifest.md` lists names, sizes and SHA-1s; `shasum -a 1 <file>` and
@@ -315,7 +316,7 @@ change (docs/recording-format.md, "Versioning").
 
 | Field | Required | Meaning |
 |---|---|---|
-| `title` | no | The game's name for people, as the game's own title screen or box has it, without platform or region. It isn't kept in recordings. |
+| `title` | no | The name the TV player and the phone app show, as the game's own title screen or box has it, without platform or region. Omitted: they show the id. Every game in `games/` has one, no two the same on one core (`tests/test_games.py`). It isn't kept in recordings. |
 | `core` | yes | The core's name in `cores.lock` (below). |
 | `settle_frames` | yes | Frames the core runs after each savestate load before loading it again (below, "Settle frames"): 0 for most cores. |
 | `orientation` | yes | Clockwise degrees to turn the frame: 0, or 90 / 270 for vertical (tate) games. Decide by rendering a frame with text (attract mode) at 90 and 270 and keeping the one that reads upright; FBNeo draws its vertical games on their side, the upright screen's left at the top, which is 270 for every vertical game here (Psikyo, Toaplan GP9001, PGM). |

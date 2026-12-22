@@ -10,13 +10,13 @@ object Library {
     const val TEST_CORE = "gth_testcore"
 
     /**
-     * The games Home lists: the ready ones first, each group by id. The test core's game
+     * The games Home lists: the ready ones first, each group by title. The test core's game
      * only in a debuggable build that bundles the test core: anywhere else it is a game
      * nobody can play.
      */
     fun shown(games: List<GameStatus>, debuggable: Boolean): List<GameStatus> =
         games.filter { it.core != TEST_CORE || (debuggable && it.hasCore) }
-            .sortedWith(compareBy({ !it.ready }, { it.id }))
+            .sortedWith(compareBy({ !it.ready }, { it.title.lowercase() }, { it.id }))
 
     /** One collapsible group of Home's list: a platform and its games. */
     data class Category(val name: String, val games: List<GameStatus>)

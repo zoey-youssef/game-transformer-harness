@@ -3,6 +3,7 @@
 # stubs, and there are no RAM variables, no reward and no episode end.
 # HELD OUT: an Aleste-series game (Compile), never in any training set.
 
+title = "M.U.S.H.A."
 core = "genesis_plus_gx"
 settle_frames = 0
 orientation = 0

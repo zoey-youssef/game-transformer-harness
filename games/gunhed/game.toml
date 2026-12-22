@@ -3,6 +3,7 @@
 # from the file). Where the buttons, reset, RAM variables, continue and reward come from:
 # README.md here.
 
+title = "Gunhed"
 core = "mednafen_pce_fast"
 settle_frames = 0
 orientation = 0

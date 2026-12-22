@@ -4,6 +4,7 @@
 # tests/test_gradius_nes.py). The [reset] script and `terminate` are stubs, and there is no
 # [ram] or sprite_hw: they come with the RL/BC work.
 
+title = "Gradius"
 core = "fceumm"
 settle_frames = 0
 orientation = 0           # the NES picture is horizontal (the game scrolls horizontally)

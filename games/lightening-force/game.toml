@@ -3,6 +3,7 @@
 # SHA-1 from the manifest, CRC-32 from the file). The rest is a stub, so the config parses
 # and the ROM audit can check the content, until G3 sets the buttons, reset and RAM variables.
 
+title = "Lightening Force"
 core = "genesis_plus_gx"
 settle_frames = 0
 orientation = 0

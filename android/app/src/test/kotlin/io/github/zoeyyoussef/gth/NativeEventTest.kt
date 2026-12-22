@@ -35,11 +35,12 @@ class NativeEventTest {
 
     @Test
     fun parsesAGameStatus() {
-        val json = "[{\"id\":\"gunhed\",\"core\":\"mednafen_pce_fast\",\"content_file\":\"g.pce\"," +
+        val json = "[{\"id\":\"gunhed\",\"title\":\"Gunhed\",\"core\":\"mednafen_pce_fast\",\"content_file\":\"g.pce\"," +
             "\"has_content\":true,\"content_dir\":\"/r/roms\",\"missing_parents\":[],\"missing_bios\":[\"syscard3.pce\"]," +
             "\"has_core\":true,\"core_pinned\":true,\"has_resume\":false,\"error\":null}]"
         val game = GameStatus.parseList(json).single()
         assertEquals("gunhed", game.id)
+        assertEquals("Gunhed", game.title)
         assertEquals("/r/roms", game.contentDir)
         assertEquals(false, game.ready)
         assertEquals("BIOS missing: syscard3.pce", game.missing())

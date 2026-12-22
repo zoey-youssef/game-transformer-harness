@@ -39,17 +39,17 @@ object UpdateText {
         else -> "It installs once no game is open."
     }
 
-    /** What Home says about the game [id], of whose files [here] bytes have come so far. */
-    fun game(id: String, note: GamesState.Note, here: Long): Shown = when (note) {
+    /** What Home says about the game called [title], of whose files [here] bytes have come so far. */
+    fun game(title: String, note: GamesState.Note, here: Long): Shown = when (note) {
         is GamesState.Note.Getting -> Shown(
-            "Getting $id: ${here * 100 / note.bytes}% of ${megabytes(note.bytes)}",
+            "Getting $title: ${here * 100 / note.bytes}% of ${megabytes(note.bytes)}",
             null,
         )
-        is GamesState.Note.Large -> Shown(null, "Get $id (${megabytes(note.bytes)})")
+        is GamesState.Note.Large -> Shown(null, "Get $title (${megabytes(note.bytes)})")
         is GamesState.Note.Space ->
-            Shown("$id can come from the Mac with ${megabytes(note.bytes)} of free space.", null)
+            Shown("$title can come from the Mac with ${megabytes(note.bytes)} of free space.", null)
         is GamesState.Note.Taken -> Shown(
-            "$id can't come from the Mac: ${note.file} on the phone is another file, which the " +
+            "$title can't come from the Mac: ${note.file} on the phone is another file, which the " +
                 "app leaves alone. Rename or delete it.",
             null,
         )

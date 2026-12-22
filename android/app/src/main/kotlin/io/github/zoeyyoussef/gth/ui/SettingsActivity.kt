@@ -15,6 +15,7 @@ import io.github.zoeyyoussef.gth.Native
 import io.github.zoeyyoussef.gth.RewindLength
 import io.github.zoeyyoussef.gth.Settings
 import io.github.zoeyyoussef.gth.Storage
+import io.github.zoeyyoussef.gth.Titles
 import io.github.zoeyyoussef.gth.upload.Address
 import io.github.zoeyyoussef.gth.upload.Pairing
 import io.github.zoeyyoussef.gth.upload.UploadQueue
@@ -163,7 +164,7 @@ class SettingsActivity : Activity() {
         }
         for ((gameId, seconds) in rewinds) {
             perGame.addView(
-                button("$gameId: rewind ${RewindLength.describe(seconds)}") {
+                button("${Titles.of(gameId)}: rewind ${RewindLength.describe(seconds)}") {
                     askRewindSeconds(gameId, seconds, confirm = "Save") { chosen ->
                         settings.setRewindSeconds(gameId, chosen)
                         showPerGame()
@@ -172,7 +173,7 @@ class SettingsActivity : Activity() {
             )
         }
         for (gameId in resumable) {
-            perGame.addView(button("Start $gameId over") { confirmStartOver(gameId) })
+            perGame.addView(button("Start ${Titles.of(gameId)} over") { confirmStartOver(gameId) })
         }
     }
 

@@ -6,6 +6,7 @@
 # holds them). [reset], [episode], [reward] and the orientation are final
 # (games/gunbird/README.md, "Reset", "Reward" and "Orientation").
 
+title = "Gunbird"
 core = "fbneo"
 settle_frames = 1         # FBNeo dupes a fresh process's first frame: verified (docs/games.md)
 orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side

@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.text.InputType
 import android.widget.EditText
 import io.github.zoeyyoussef.gth.RewindLength
+import io.github.zoeyyoussef.gth.Titles
 
 /**
  * Asks [gameId]'s rewind length: on its first play (Home) and to change it (Settings).
@@ -21,7 +22,7 @@ fun Activity.askRewindSeconds(
     input.hint = "seconds, 0 for no rewinds"
     if (current != null) input.setText(current.toString())
     AlertDialog.Builder(this)
-        .setTitle("Rewind length for $gameId")
+        .setTitle("Rewind length for ${Titles.of(gameId)}")
         .setMessage(
             "After losing a life, play goes back this many seconds and pauses. " +
                 "0 turns rewinds off. Up to ${RewindLength.MAX_SECONDS.toInt()}. " +

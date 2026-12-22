@@ -2,6 +2,7 @@
 # Hashes of the user's dump (~/roms/manifest.md: size and SHA-1 from the manifest, CRC-32
 # from the file). Where the buttons, reset and RAM variables come from: README.md here.
 
+title = "Zanac"
 core = "fceumm"
 settle_frames = 0
 orientation = 0

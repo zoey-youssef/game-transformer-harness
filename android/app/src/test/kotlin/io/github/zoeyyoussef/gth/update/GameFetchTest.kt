@@ -296,7 +296,7 @@ class GameFetchTest {
         parents: List<String> = emptyList(),
         bios: List<String> = emptyList(),
     ) = GameStatus(
-        id, "core", "$id.bin", dir != null, dir?.let { at(it).path }, parents, bios,
+        id, id, "core", "$id.bin", dir != null, dir?.let { at(it).path }, parents, bios,
         hasCore = true, corePinned = true, hasResume = false, error = null,
     )
 

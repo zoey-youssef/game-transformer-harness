@@ -89,6 +89,16 @@ def test_testcore_config_uses_every_field():
     assert again.to_toml() == config.to_toml()
 
 
+def test_every_game_has_a_title_of_its_own():
+    """What the players list it by; two games of one core with the same title look alike."""
+    seen: dict[tuple[str, str], str] = {}
+    for path in sorted(GAMES_DIR.glob("*/game.toml")):
+        config = _native.GameConfig.load(path)
+        assert config.title, f"{path.parent.name} has no title"
+        same = seen.setdefault((config.core, config.title), path.parent.name)
+        assert same == path.parent.name, f"{same} and {path.parent.name}: {config.title}"
+
+
 def test_rom_fixture_finds_content_by_sha1(testcore_data: Path, rom, tmp_path: Path):
     assert rom("testcore") == tmp_path / "roms" / "sub" / "renamed.gthc"
 
