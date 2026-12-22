@@ -1,0 +1,34 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Psychosis (USA), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots. What I does is unknown and its slot is a guess: in random play (8 runs of 2400
+# frames; whether one picked up a power-up wasn't checked) it only skipped the stage's name after
+# a lost ship. The sweep still sees it answer: a line of the picture flickers, or an enemy moves
+# differently.
+
+title = "Psychosis"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Psychosis (USA).pce"
+size = 262144
+sha1 = "1cfcfc95bb01b24755e1fc9c3dfea393cb3cc3a9"
+crc32 = "6cc10824"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 110 },         # the stage's name, 1st CAUSE
+  { press = ["start"], frames = 6 },    # Run: skip it
+  { press = [], frames = 40 },          # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

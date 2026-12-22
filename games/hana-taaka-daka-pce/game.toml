@@ -1,0 +1,31 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Hana Taaka Daka! (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I throws a collected bomb weapon, and does nothing without one.
+
+title = "Hana Taaka Daka!?"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Hana Taaka Daka! (Japan).pce"
+size = 524288
+sha1 = "664ccd11372b04739e388fb921ac507eb71986cd"
+crc32 = "ba4d0dd4"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 450 },         # the intro
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 60 },          # the title comes up on the middle choice, start
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 600 },         # a short scene, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

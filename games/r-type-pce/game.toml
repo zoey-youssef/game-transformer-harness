@@ -1,0 +1,31 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# R-Type (USA), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots, and charges the beam while held. What I does is unknown and its slot is a guess: it
+# did nothing in random play (8 runs of 2400 frames; whether one picked up a power-up wasn't
+# checked).
+
+title = "R-Type"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "R-Type (USA).pce"
+size = 524288
+sha1 = "7e3d4dc9e8d880ac8d813fa69af0c6804b75cd9a"
+crc32 = "91ce5156"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 378 },         # the ship comes in
+]
+
+[episode]
+terminate = "0"           # stub: never ends

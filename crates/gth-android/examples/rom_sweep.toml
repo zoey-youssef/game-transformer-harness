@@ -327,6 +327,30 @@ aspect = 1.2
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b"]
 
+[final-soldier-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[final-soldier-special-version-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[galaga-90-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["left", "right", "b", "a"]
+
 [gley-lancer]
 seed = 1
 deaths = []
@@ -342,6 +366,14 @@ shown = [256, 224]
 aspect = 1.3061
 auto_rewind = false
 answers = []
+
+[gradius-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
 
 [gunbird]
 seed = 1
@@ -363,6 +395,46 @@ aspect = 1.2
 auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[gunhed-special-version-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[hana-taaka-daka-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[hanii-in-the-sky-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[heavy-unit-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[imagefight-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [ket]
 seed = 1
 deaths = []
@@ -370,6 +442,14 @@ shown = [224, 448]
 aspect = 0.75
 auto_rewind = false
 answers = []
+
+[kyuukyoku-tiger-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [lightening-force]
 seed = 1
@@ -379,6 +459,22 @@ aspect = 1.5238
 auto_rewind = false
 answers = ["a"]
 
+[magical-chase-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[mr-heli-no-daibouken-pce]
+seed = 1
+deaths = []
+shown = [352, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [musha]
 seed = 1
 deaths = []
@@ -386,6 +482,62 @@ shown = [320, 224]
 aspect = 1.5238
 auto_rewind = false
 answers = []
+
+[ordyne-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[override-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[p-47-the-freedom-fighter-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[parodius-da-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
+
+[psycho-chaser-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[psychosis-pce]
+seed = 1
+deaths = []
+shown = [256, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b", "a"]
+
+[r-type-pce]
+seed = 1
+deaths = []
+shown = [352, 240]
+aspect = 1.2
+auto_rewind = false
+answers = ["up", "down", "left", "right", "b"]
 
 [robo-aleste]
 seed = 1

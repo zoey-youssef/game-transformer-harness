@@ -1,0 +1,39 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Magical Chase (USA), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I holds the two stars in place around the witch, and frees them when pressed again.
+# The difficulty is BUMPY, the second of three: the menu starts on BREEZE, which is said to have
+# only the first three of the six stages (Wikipedia; not checked in the game).
+
+title = "Magical Chase"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Magical Chase (USA).pce"
+size = 524288
+sha1 = "50c940cc9b52167cb99dd760c25079a19fc0aa2b"
+crc32 = "95cd2979"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the maker's logo
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: open the difficulty menu
+  { press = [], frames = 250 },         # the menu comes up on BREEZE
+  { press = ["down"], frames = 6 },     # Down: go to BUMPY
+  { press = [], frames = 30 },          # the choice moves
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 300 },         # the stage's name
+  { press = ["start"], frames = 6 },    # Run: skip it
+  { press = [], frames = 181 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

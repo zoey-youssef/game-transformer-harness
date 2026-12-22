@@ -1,0 +1,29 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Heavy Unit (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II and I both shoot.
+
+title = "Heavy Unit"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Heavy Unit (Japan) (En).pce"
+size = 393216
+sha1 = "d55b3f1bf4f26e37be745e8bfade4384912eb647"
+crc32 = "eb923de5"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 377 },         # the round's number, over the stage
+]
+
+[episode]
+terminate = "0"           # stub: never ends

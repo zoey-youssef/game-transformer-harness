@@ -1,0 +1,31 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Mr. Heli no Daibouken (Japan), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots ahead; I fires a missile upwards in the air, and drops a rolling bomb on the ground.
+
+title = "Mr. Heli no Daibouken"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Mr. Heli no Daibouken (Japan).pce"
+size = 524288
+sha1 = "df6346583d7169ffdec03925c9b15d3e4f066079"
+crc32 = "2cb92290"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the intro
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up on NORMAL MODE
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 985 },         # the launch scene, then the stage fades in
+]
+
+[episode]
+terminate = "0"           # stub: never ends

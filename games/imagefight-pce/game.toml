@@ -1,0 +1,36 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# ImageFight (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I changes the speed, from 1 to 4, with a burst behind the ship.
+# The class is RECRUIT CLASS, the menu's first choice of four and probably the easiest.
+
+title = "ImageFight"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "ImageFight (Japan) (En).pce"
+size = 524288
+sha1 = "4f2256e49cc71613a6b35d224be706ee95df17b9"
+crc32 = "a80c565f"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the intro
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: open the menus
+  { press = [], frames = 300 },         # the class menu comes up on RECRUIT CLASS
+  { press = ["start"], frames = 6 },    # Run: take that
+  { press = [], frames = 300 },         # the shot menu comes up on NORMAL SHOT
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 578 },         # the checks before the start, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

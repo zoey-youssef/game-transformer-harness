@@ -1,0 +1,29 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Override (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I changes the speed.
+
+title = "Override"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Override (Japan) (En).pce"
+size = 262144
+sha1 = "9da08c896e02b67257521b948c2fa5bc55724c0d"
+crc32 = "b74ec562"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 606 },         # the title comes up; Run does nothing yet at 300
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 446 },         # the launch, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends

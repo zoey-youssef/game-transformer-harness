@@ -340,3 +340,334 @@ reset = [
   { press = [], frames = 97, why = "round 1 comes up" },
 ]
 notes = "II shoots; I sets off a collected pod as a flash, and does nothing without one."
+
+[final-soldier-pce]
+title = "Final Soldier"
+file = "Final Soldier (Japan) (En).pce"
+size = 524288
+sha1 = "ce89c6ea5d9eb36a642742ecad9c35c16b761c49"
+crc32 = "af2dd2af"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on NORMAL GAME" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 222, why = "the ship takes off" },
+]
+notes = """
+II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
+runs of 2400 frames; whether one picked up a power-up wasn't checked)."""
+
+[final-soldier-special-version-pce]
+title = "Final Soldier Special Version"
+file = "Final Soldier - Special Version (Japan) (En).pce"
+size = 524288
+sha1 = "ba15992964c84d4c5998f5622ae78ad843cda5f0"
+crc32 = "02a578c5"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on 2 MINUTE GAME" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 57, why = "the stage comes up" },
+]
+notes = """
+II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
+runs of 2400 frames; whether one picked up a power-up wasn't checked).
+A score contest against the clock: 2 minutes, the first choice on the title."""
+
+[galaga-90-pce]
+title = "Galaga '90"
+file = "Galaga '90 (USA).pce"
+size = 262144
+sha1 = "ff73a144eb2da537d0e1a3c8c56ef197fd6ce1ce"
+crc32 = "2909dec6"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the ship menu" },
+  { press = [], frames = 300, why = "the menu comes up on SINGLE" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 691, why = "the launch, then stage 1 comes up" },
+]
+notes = "II and I both shoot. The ship only moves left and right."
+
+[gradius-pce]
+title = "Gradius"
+file = "Gradius (Japan) (En).pce"
+size = 262144
+sha1 = "338f62b6d57f30b1850c32f5ae0d8c26c761974b"
+crc32 = "0517da65"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the maker's logo" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on 1 PLAYER" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 322, why = "the ship comes in" },
+]
+notes = "II shoots; I takes the power-up lit on the bar, and does nothing while none is."
+
+[gunhed-special-version-pce]
+title = "Gunhed Special Version"
+file = "Gunhed - Special Version (Japan) (En).pce"
+size = 262144
+sha1 = "f21597e7d04506c515b156acea7fdb4c70a5c1c8"
+crc32 = "57f183ae"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up on 2 MINUTES" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 231, why = "the area comes up" },
+]
+notes = """
+II shoots; I bombs.
+A score contest against the clock: 2 minutes, the first choice on the title."""
+
+[hana-taaka-daka-pce]
+title = "Hana Taaka Daka!?"
+file = "Hana Taaka Daka! (Japan).pce"
+size = 524288
+sha1 = "664ccd11372b04739e388fb921ac507eb71986cd"
+crc32 = "ba4d0dd4"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 450, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 60, why = "the title comes up on the middle choice, start" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 600, why = "a short scene, then the stage comes up" },
+]
+notes = "II shoots; I throws a collected bomb weapon, and does nothing without one."
+
+[hanii-in-the-sky-pce]
+title = "Hanii in the Sky"
+file = "Hanii in the Sky (Japan).pce"
+size = 262144
+sha1 = "49b1c5d889002bf52be65114d7f0646493500170"
+crc32 = "bf3e2cc7"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on its first choice, from the beginning" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 147, why = "the stage comes up" },
+]
+notes = "II shoots; I turns the gun around the ship."
+
+[heavy-unit-pce]
+title = "Heavy Unit"
+file = "Heavy Unit (Japan) (En).pce"
+size = 393216
+sha1 = "d55b3f1bf4f26e37be745e8bfade4384912eb647"
+crc32 = "eb923de5"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 377, why = "the round's number, over the stage" },
+]
+notes = "II and I both shoot."
+
+[imagefight-pce]
+title = "ImageFight"
+file = "ImageFight (Japan) (En).pce"
+size = 524288
+sha1 = "4f2256e49cc71613a6b35d224be706ee95df17b9"
+crc32 = "a80c565f"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the menus" },
+  { press = [], frames = 300, why = "the class menu comes up on RECRUIT CLASS" },
+  { press = ["start"], frames = 6, why = "Run: take that" },
+  { press = [], frames = 300, why = "the shot menu comes up on NORMAL SHOT" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 578, why = "the checks before the start, then the stage comes up" },
+]
+notes = """
+II shoots; I changes the speed, from 1 to 4, with a burst behind the ship.
+The class is RECRUIT CLASS, the menu's first choice of four and probably the easiest."""
+
+[kyuukyoku-tiger-pce]
+title = "Kyuukyoku Tiger"
+file = "Kyuukyoku Tiger (Japan) (En).pce"
+size = 262144
+sha1 = "e062b7e1fe9fe04f9c29df38165e3a4eb867fe2d"
+crc32 = "09509315"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 907, why = "the stage's number, then the take-off" },
+]
+notes = "II shoots; I bombs."
+
+[magical-chase-pce]
+title = "Magical Chase"
+file = "Magical Chase (USA).pce"
+size = 524288
+sha1 = "50c940cc9b52167cb99dd760c25079a19fc0aa2b"
+crc32 = "95cd2979"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the maker's logo" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the difficulty menu" },
+  { press = [], frames = 250, why = "the menu comes up on BREEZE" },
+  { press = ["down"], frames = 6, why = "Down: go to BUMPY" },
+  { press = [], frames = 30, why = "the choice moves" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 300, why = "the stage's name" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 181, why = "the stage comes up" },
+]
+notes = """
+II shoots; I holds the two stars in place around the witch, and frees them when pressed again.
+The difficulty is BUMPY, the second of three: the menu starts on BREEZE, which is said to have
+only the first three of the six stages (Wikipedia; not checked in the game)."""
+
+[mr-heli-no-daibouken-pce]
+title = "Mr. Heli no Daibouken"
+file = "Mr. Heli no Daibouken (Japan).pce"
+size = 524288
+sha1 = "df6346583d7169ffdec03925c9b15d3e4f066079"
+crc32 = "2cb92290"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the intro" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on NORMAL MODE" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 985, why = "the launch scene, then the stage fades in" },
+]
+notes = """
+II shoots ahead; I fires a missile upwards in the air, and drops a rolling bomb on the ground."""
+
+[ordyne-pce]
+title = "Ordyne"
+file = "Ordyne (USA).pce"
+size = 524288
+sha1 = "06880cfeaf9a495cefa49e8c4fc2e94887d1543b"
+crc32 = "e7bf2a74"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 250, why = "the round's number, then the round comes up" },
+]
+notes = "II shoots; I drops bombs."
+
+[override-pce]
+title = "Override"
+file = "Override (Japan) (En).pce"
+size = 262144
+sha1 = "9da08c896e02b67257521b948c2fa5bc55724c0d"
+crc32 = "b74ec562"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 606, why = "the title comes up; Run does nothing yet at 300" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 446, why = "the launch, then the stage comes up" },
+]
+notes = "II shoots; I changes the speed."
+
+[p-47-the-freedom-fighter-pce]
+title = "P-47: The Freedom Fighter"
+file = "P-47 - The Freedom Fighter (Japan) (En).pce"
+size = 262144
+sha1 = "54face25e1bdd6c1b842b957bcce272797ba7f1c"
+crc32 = "7632db90"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 153, why = "the stage comes up" },
+]
+notes = "II shoots; I fires a collected weapon such as missiles, and does nothing without one."
+
+[parodius-da-pce]
+title = "Parodius Da!"
+file = "Parodius Da! - Shinwa kara Owarai e (Japan) (En).pce"
+size = 1048576
+sha1 = "5110dcc06efd1daaeb98305378d818519da88d28"
+crc32 = "647718f9"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the maker's logo" },
+  { press = ["start"], frames = 6, why = "Run: skip to the title" },
+  { press = [], frames = 300, why = "the title comes up on 1 PLAYER" },
+  { press = ["start"], frames = 6, why = "Run: open the ship menu" },
+  { press = [], frames = 250, why = "the menu comes up on Vic Viper" },
+  { press = ["b"], frames = 6, why = "II: take that" },
+  { press = [], frames = 200, why = "the power-up menu comes up on AUTO" },
+  { press = ["right"], frames = 6, why = "Right: go to MANUAL" },
+  { press = [], frames = 60, why = "the choice moves" },
+  { press = ["b"], frames = 6, why = "II: take that" },
+  { press = [], frames = 200, why = "the difficulty menu comes up on NORMAL" },
+  { press = ["b"], frames = 6, why = "II: start the game" },
+  { press = [], frames = 357, why = "the ship comes in" },
+]
+notes = """
+II shoots; I takes the power-up lit on the bar, and does nothing while none is.
+The ship is the first, Vic Viper, with MANUAL power-ups: the menu starts on AUTO, which leaves I
+without a use."""
+
+[psycho-chaser-pce]
+title = "Psycho Chaser"
+file = "Psycho Chaser (Japan) (En).pce"
+size = 262144
+sha1 = "753fc6f1aa16770c87cc12967a43e951a7b1ec83"
+crc32 = "03883ee8"
+buttons = { b = "shot", a = "aux1" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: open the status screen" },
+  { press = [], frames = 250, why = "the status screen comes up; Run does nothing there" },
+  { press = ["b"], frames = 6, why = "II: start the game" },
+  { press = [], frames = 106, why = "the stage comes up" },
+]
+notes = "II shoots; I changes the weapon."
+
+[psychosis-pce]
+title = "Psychosis"
+file = "Psychosis (USA).pce"
+size = 262144
+sha1 = "1cfcfc95bb01b24755e1fc9c3dfea393cb3cc3a9"
+crc32 = "6cc10824"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 110, why = "the stage's name, 1st CAUSE" },
+  { press = ["start"], frames = 6, why = "Run: skip it" },
+  { press = [], frames = 40, why = "the stage comes up" },
+]
+notes = """
+II shoots. What I does is unknown and its slot is a guess: in random play (8 runs of 2400
+frames; whether one picked up a power-up wasn't checked) it only skipped the stage's name after
+a lost ship. The sweep still sees it answer: a line of the picture flickers, or an enemy moves
+differently."""
+
+[r-type-pce]
+title = "R-Type"
+file = "R-Type (USA).pce"
+size = 524288
+sha1 = "7e3d4dc9e8d880ac8d813fa69af0c6804b75cd9a"
+crc32 = "91ce5156"
+buttons = { b = "shot", a = "bomb" }
+reset = [
+  { press = [], frames = 300, why = "the title comes up" },
+  { press = ["start"], frames = 6, why = "Run: start the game" },
+  { press = [], frames = 378, why = "the ship comes in" },
+]
+notes = """
+II shoots, and charges the beam while held. What I does is unknown and its slot is a guess: it
+did nothing in random play (8 runs of 2400 frames; whether one picked up a power-up wasn't
+checked)."""

@@ -1,0 +1,32 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Final Soldier (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
+# runs of 2400 frames; whether one picked up a power-up wasn't checked).
+
+title = "Final Soldier"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Final Soldier (Japan) (En).pce"
+size = 524288
+sha1 = "ce89c6ea5d9eb36a642742ecad9c35c16b761c49"
+crc32 = "af2dd2af"
+
+[buttons]
+b = "shot"                # II
+a = "bomb"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the intro
+  { press = ["start"], frames = 6 },    # Run: skip to the title
+  { press = [], frames = 300 },         # the title comes up on NORMAL GAME
+  { press = ["start"], frames = 6 },    # Run: start the game
+  { press = [], frames = 222 },         # the ship takes off
+]
+
+[episode]
+terminate = "0"           # stub: never ends

@@ -1,0 +1,31 @@
+# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
+# Psycho Chaser (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
+# episodes never end.
+# II shoots; I changes the weapon.
+
+title = "Psycho Chaser"
+core = "mednafen_pce_fast"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Psycho Chaser (Japan) (En).pce"
+size = 262144
+sha1 = "753fc6f1aa16770c87cc12967a43e951a7b1ec83"
+crc32 = "03883ee8"
+
+[buttons]
+b = "shot"                # II
+a = "aux1"                # I
+
+[reset]
+script = [
+  { press = [], frames = 300 },         # the title comes up
+  { press = ["start"], frames = 6 },    # Run: open the status screen
+  { press = [], frames = 250 },         # the status screen comes up; Run does nothing there
+  { press = ["b"], frames = 6 },        # II: start the game
+  { press = [], frames = 106 },         # the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub: never ends
