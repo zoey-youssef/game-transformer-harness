@@ -15,7 +15,8 @@ pub struct Game {
 }
 
 /// Titles that can't be made from the id.
-const TITLES: [(&str, &str); 9] = [
+const TITLES: [(&str, &str); 10] = [
+    ("batsugunsp", "Batsugun Special Version"),
     ("bgaregga", "Battle Garegga"),
     ("ddp3", "DoDonPachi III"),
     ("ddpdojblk", "DoDonPachi DaiOuJou Black Label"),

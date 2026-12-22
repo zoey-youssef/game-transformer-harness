@@ -289,7 +289,7 @@ docs/upload.md "Statuses"); `tests/receive/test_game_config.py` fails until it i
 Some cores keep state they derive while running outside their savestates, so the first frame
 after a load shows what the process ran before it, and a recording doesn't replay in a fresh
 process (its first frame hash differs while RAM matches). FBNeo's Toaplan GP9001 drivers
-(`bgaregga`) draw each frame with the palette computed after the previous one, which is
+(`bgaregga`, `batsugun`, `batsugunsp`) draw each frame with the palette computed after the previous one, which is
 outside the state, and nothing recomputes it on load (docs/performance.md, "FBNeo and
 savestates"). With
 `settle_frames = n`, every load (`Core::unserialize`, `Core::reset`, the replayer's and the
@@ -305,7 +305,7 @@ from).
 
 Set it to the fewest frames that make the first frame after a load the same whatever ran
 before (1 for the FBNeo games above), checked on the game's ROM as `tests/test_bgaregga.py`,
-`tests/test_psikyo.py` and `tests/test_pgm.py` do; 0 loads states as they are, the right value for a core whose
+`tests/test_batsugun.py`, `tests/test_psikyo.py` and `tests/test_pgm.py` do; 0 loads states as they are, the right value for a core whose
 savestates hold everything. A game's value is stored with its recordings (in their
 `game.toml`), and a replay refuses a core loaded with another one. Psikyo games (`gunbird`,
 `s1945`) hold everything in their states on the pinned build (docs/performance.md, "FBNeo and

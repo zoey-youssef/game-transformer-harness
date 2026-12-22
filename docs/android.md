@@ -67,7 +67,7 @@ flowchart TB
 | Rewind length | Asked per game on its first play, then stored | `HomeActivity.askRewindSeconds` |
 | Screen | Portrait. The game is at the top at full width (or a whole-number scale); the bottom is free for the controller | `PlayActivity.layoutSurface`, ["Display"](#display) |
 | Hotkeys | Controller buttons no game here uses: L3 pauses, R3 rewinds; a tap on the screen pauses, and a tap while paused resumes (`Tap`). Both pauses hold the recording open, so the menu's Rewind works | `bindings.rs` |
-| Automatic rewind | On a lost life (docs/human-play.md, "Rewind"), only in games whose `game.toml` names `lives`: zanac, gunhed, gunbird, s1945, truxton-md and the `atari-*` games (atari-pong's `lives` is always 0, so in practice it never does). The others (ket, bgaregga, ddp3, ddpdojblk, donkey-kong-country, f-zero, gley-lancer, gradius-nes, lightening-force, musha, robo-aleste, thunder-force-3, winds-of-thunder, testcore) rewind only on R3 or the menu's Rewind, and say so in a `warning` at open | `runtime.rs`, `Runtime::start` |
+| Automatic rewind | On a lost life (docs/human-play.md, "Rewind"), only in games whose `game.toml` names `lives`: zanac, gunhed, gunbird, s1945, truxton-md and the `atari-*` games (atari-pong's `lives` is always 0, so in practice it never does). The others (ket, batsugun, batsugunsp, bgaregga, ddp3, ddpdojblk, donkey-kong-country, f-zero, gley-lancer, gradius-nes, lightening-force, musha, robo-aleste, thunder-force-3, winds-of-thunder, testcore) rewind only on R3 or the menu's Rewind, and say so in a `warning` at open | `runtime.rs`, `Runtime::start` |
 | Uploads | HTTPS to the paired Mac with a pinned certificate and a token; deleted on the phone only once verified | docs/upload.md |
 
 ## JNI contract

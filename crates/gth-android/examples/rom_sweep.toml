@@ -99,6 +99,20 @@ shown = [160, 210]
 aspect = 1.3333
 auto_rewind = true
 
+[batsugun]
+seed = 1
+deaths = []
+shown = [240, 320]
+aspect = 0.75
+auto_rewind = false
+
+[batsugunsp]
+seed = 1
+deaths = []
+shown = [240, 320]
+aspect = 0.75
+auto_rewind = false
+
 [bgaregga]
 seed = 1
 deaths = []

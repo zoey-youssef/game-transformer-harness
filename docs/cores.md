@@ -21,7 +21,7 @@ history brings in commits whose tree isn't the libretro port (FBNeo's `301a167` 
 | `fceumm` | Zanac | libretro/libretro-fceumm | `e0f3086a8104f8fbbe49a2615b10401504a9533f` | 2026-11-02 | libretro: send path checks through the frontend VFS (#660) |
 | `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `9607ddf1d3802e26d036a5591607016d33cadf19` | 2026-12-15 | state: save the 68000's bus refresh counter, and keep the CD unit bit on a load |
 | `ale` | Atari 2600 games ALE supports | zoey-youssef/Arcade-Learning-Environment (`ale-core`) | `ef6d7ffe2159cd2e3a7d28891961ec17a12730d4` | 2026-11-27 | Build and test the libretro core in CI on Linux, macOS and Windows |
-| `fbneo` | Battle Garegga, Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `432bf59d2172bcc34c871f487d2edd0619061002` | 2026-12-16 | psikyo: keep the owner plane only on request |
+| `fbneo` | Battle Garegga, Batsugun (and its Special Version), Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `432bf59d2172bcc34c871f487d2edd0619061002` | 2026-12-16 | psikyo: keep the owner plane only on request |
 | `snes9x` | Super Nintendo games (Donkey Kong Country, F-Zero) | zoey-youssef/snes9x (`gth`) | `f0e2f0dff67e31df71b06492959bf2d935796b01` | 2026-12-15 | tile: mirror Mode 7's whole line, not each run of columns |
 
 FBNeo's pin is the head of branch `gth` of our fork: libretro/FBNeo's

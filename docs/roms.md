@@ -126,6 +126,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Donkey Kong Country (SNES, USA, Rev 2), F-Zero (SNES, USA), MUSHA (Genesis, USA), Gley Lancer (Mega Drive, Japan) | `donkey-kong-country`, `f-zero`, `musha`, `gley-lancer` | No-Intro, from libretro-database's `metadat/no-intro/` at `ede7f0e`; play-only: `[content]`, the core and `orientation` are final, the rest is a stub. MUSHA is held out of training (Compile) |
 | Alien, Assault, Demon Attack, Gravitar, Ms. Pac-Man, Phoenix, Pong, Robot Tank, Seaquest, Space Invaders, Stargunner, Yars' Revenge | `atari-<rom>` (`atari-ms-pacman`, docs/games.md, "Atari (ALE core)") | the ROMs ale-py 0.12.1 bundles ("Atari ROMs" below); MD5s from ALE's game table |
 | Battle Garegga, Ketsui, DoDonPachi III and DoDonPachi Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | `bgaregga`, `ket`, `ddp3`, `ddpdojblk` (in `ddp3.zip`, `in_parent`), `gunbird`, `s1945` | names, sizes and CRC-32s from the pinned FBNeo's driver tables (`a836e52`, below); SHA-1s from MAME 0.289 (below); `[content]` and `orientation` (270) are final for all six; the rest is final for `gunbird` and `s1945` (`[buttons]`, `[ram]`, `[reset]` and `[episode]`) and a stub for the others until G4-G6 |
+| Batsugun and its Special Version | `batsugun`, `batsugunsp` (in `batsugun.zip`, `in_parent`) | as the row above; `[content]`, `orientation` (270), `[buttons]`, `[reset]` and the region (Japan, a DIP switch set in `[core_options]`) are final; no RAM variables yet, so `[episode]` is a stub |
 
 FBNeo's driver tables list each member's name, size and CRC-32 but no SHA-1, which `members`
 needs, so the arcade tables take each member's name, size and CRC-32 from FBNeo at the
@@ -136,6 +137,7 @@ MAME's CRC-32 and size match FBNeo's:
 | Sets | FBNeo `a836e52` | MAME 0.289 |
 |---|---|---|
 | `bgaregga` | [`toaplan/d_battleg.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_battleg.cpp) | [`toaplan/raizing.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/raizing.cpp) |
+| `batsugun`, `batsugunsp` | [`toaplan/d_batsugun.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_batsugun.cpp) | [`toaplan/batsugun.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/batsugun.cpp) |
 | `ket`, `ddp3`, `ddpdojblk` | [`pgm/d_pgm.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/pgm/d_pgm.cpp) | [`igs/pgm.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/igs/pgm.cpp) |
 | `gunbird`, `s1945` | [`psikyo/d_psikyo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/psikyo/d_psikyo.cpp) | [`psikyo/psikyo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/psikyo/psikyo.cpp) |
 
