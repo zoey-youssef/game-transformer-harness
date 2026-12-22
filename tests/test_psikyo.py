@@ -1338,15 +1338,15 @@ def test_gunbird_s_later_resets_skip_the_script(rom, core):
 
 
 # How often the fork skips passes of Gunbird's loops over WAIT_LOOP_FRAMES of the test's input
-# after the reset, by the loops the build knows on the 68000 and on the Z80 (None: a build from
-# before the Z80's skip). The emulation is deterministic, so the counts are exact: one loop that
-# is no longer recognised changes them, where "more than 0" would pass on the other loops alone.
-# A bump that changes them needs the check in docs/cores.md, "Wait loops", step 5.
+# after the reset, by the loops the build knows on the 68000 and on the Z80. Only the pinned
+# build's loops are listed: a build that has lost some (the 68000's two wait loops alone were
+# `(2, None)`, 43,749 skips) fails rather than passing with part of the speed-up gone. The
+# emulation is deterministic, so the counts are exact: one loop that is no longer recognised
+# changes them, where "more than 0" would pass on the other loops alone. A bump that changes
+# them needs the check in docs/cores.md, "Wait loops", step 5.
 WAIT_LOOP_FRAMES = 4000
 WAIT_LOOP_SKIPS = {
-    # 432bf59: the 68000's two wait loops
-    (2, None): {"wait loop skips": 43_749},
-    # and its sprite-list copy, and the Z80's idle loop
+    # The 68000's two wait loops and its sprite-list copy, and the Z80's idle loop
     (3, 1): {"wait loop skips": 51_747, "z80 wait loop skips": 18_977},
 }
 
@@ -1354,8 +1354,8 @@ WAIT_LOOP_SKIPS = {
 def _play_with_wait_loops(
     rom, core, mode: int
 ) -> tuple[list[bytes], dict[str, int], dict[str, int]]:
-    """Every frame's picture, RAM and (each tenth) savestate of scripted play with the core's
-    control ``wait loops`` at ``mode``, its counters for that play, and the skips this build
+    """Every frame's picture, RAM, sound and (each tenth) savestate of scripted play with the
+    core's control ``wait loops`` at ``mode``, its counters for that play, and the skips this build
     should count."""
     env, _, _ = _gunbird_env(rom, core, credits=1)
     try:
@@ -1374,6 +1374,7 @@ def _play_with_wait_loops(
         env.set_control("wait loops", mode)
         env.reset(seed=0)
         before = [env.control(name) for name in names]
+        env._core.audio_capture = True
         masks = env.config.joypad_table()
         rng = random.Random(0)
         seen = []
@@ -1382,6 +1383,7 @@ def _play_with_wait_loops(
                 mask = rng.choice(masks)
             env._core.run_inputs([(mask, 1)])
             digest = hashlib.sha256(env._core.native_frame().tobytes() + env._core.memory(2))
+            digest.update(env._core.take_audio().tobytes())
             if frame % 10 == 0:
                 digest.update(env._core.serialize())
             seen.append(digest.digest())

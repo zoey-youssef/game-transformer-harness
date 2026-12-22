@@ -21,12 +21,12 @@ history brings in commits whose tree isn't the libretro port (FBNeo's `301a167` 
 | `fceumm` | Zanac | libretro/libretro-fceumm | `e0f3086a8104f8fbbe49a2615b10401504a9533f` | 2026-11-02 | libretro: send path checks through the frontend VFS (#660) |
 | `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `9607ddf1d3802e26d036a5591607016d33cadf19` | 2026-12-15 | state: save the 68000's bus refresh counter, and keep the CD unit bit on a load |
 | `ale` | Atari 2600 games ALE supports | zoey-youssef/Arcade-Learning-Environment (`ale-core`) | `ef6d7ffe2159cd2e3a7d28891961ec17a12730d4` | 2026-11-27 | Build and test the libretro core in CI on Linux, macOS and Windows |
-| `fbneo` | Battle Garegga, Batsugun (and its Special Version), Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `432bf59d2172bcc34c871f487d2edd0619061002` | 2026-12-16 | psikyo: keep the owner plane only on request |
+| `fbneo` | Battle Garegga, Batsugun (and its Special Version), Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `9f89893ef274b0050fe57ed06bf28f7bc60cff53` | 2026-12-21 | wait loops: say that a Z80 loop must not read R, and two small guards |
 | `snes9x` | Super Nintendo games (Donkey Kong Country, F-Zero) | zoey-youssef/snes9x (`gth`) | `f0e2f0dff67e31df71b06492959bf2d935796b01` | 2026-12-15 | tile: mirror Mode 7's whole line, not each run of columns |
 
 FBNeo's pin is the head of branch `gth` of our fork: libretro/FBNeo's
 `a836e52198aa5ce1f54be7b050e44872a1223797` (2026-11-10, "(libretro) update files", picked by
-the rule above) and twenty-seven commits. Twenty add state its savestates left out (Forks, below,
+the rule above) and thirty commits. Twenty add state its savestates left out (Forks, below,
 and docs/performance.md, "FBNeo and savestates"): for Battle Garegga `burn_ym2151`
 (`ddb1e8c`), `toaplan` (`904777f`) and `msm6295` (`9fbf243`), for the Psikyo games `psikyo`
 (`b061823`), `burn_ym2610` (`ad94ca3`), `burn_ymf278b` (`e85680d`) and `fm.c` (`f824e12`,
@@ -39,8 +39,8 @@ Mega Drive driver): the sound chips' wrappers `burn_md2612` (`9064755`), `burn_y
 4-in-1 bootleg's ROM bank (`pgm`, `c5866a1`) and Puzzli 2's simulation (`pgm`, `d09bde2`).
 Two expose the named state areas the sprite labels are read from (`8ece753`,
 `9ee23cb`), one writes the Psikyo owner plane the sprite masks are read from (`59f8620`), and the
-last four make it cheaper to run without changing what it emulates (`d334072`, `6a4a721`,
-`3429822`, `432bf59`: Forks, below).
+last seven make it cheaper to run without changing what it emulates (`d334072`, `6a4a721`,
+`3429822`, `432bf59`, `2de71e8`, `4556781`, `9f89893`: Forks, below).
 
 Genesis Plus GX's and PCE Fast's pins are the heads of branch `gth` of our forks: upstream's
 `b9c2316441978d4015ba30e9a95d9b0e6f8ee981` (2026-11-09, "libretro: define ALIGN_LONG for
@@ -174,8 +174,8 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   (`gth-<upstream short hash>`, as the first branch keeps the plain name), with the changes upstream still lacks cherry-picked onto it,
   so the old branch and the commits pinned before stay as they are.
 - Cores that report `git rev-parse --short HEAD` report the fork commit's hash, and FBNeo
-  dates its version with that commit's author date: the build at `432bf59` reports
-  `v1.0.0.03 261216 GIT432bf59`.
+  dates its version with that commit's author date: the build at `9f89893` reports
+  `v1.0.0.03 261222 GIT9f89893` (the date is UTC's).
 - Some of FBNeo's source files have CRLF line endings (`src/burn/drv/psikyo/d_psikyo.cpp`
   among them). Edit them with an editor or tool that keeps them (`git apply`, `sed`, Python
   with `newline=''`): Python's text mode rewrites every line, and the commit's diff becomes
@@ -238,6 +238,38 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   --lock <that cores.lock> fetch <another data directory>`). That goes for everything that replays
   them, such as `gth export-shards` and the receiver of the phone's uploads (Bumping a pin).
   Savestates of `59f8620` do load.
+- Three more commits skip more of Gunbird's loops, with nothing else changed ("Wait loops",
+  below). A training step of Gunbird takes about 19% fewer host instructions than on
+  `432bf59` (21.9 to 17.7 million on a trained agent's game, 23.0 to 18.8 on a human's), and
+  no other game more:
+  - `2de71e8` does the 68000's copy of the sprite list to the board, 1,920 passes of a
+    two-instruction loop each frame, as one copy;
+  - `4556781` skips the sound Z80's idle loop, 71% of its instructions;
+  - `9f89893` changes comments and two guards that no game here reaches.
+
+  Checked against the build at `432bf59`, the builds of `2de71e8` and of `4556781` each alone
+  (the release recipe, from a fresh clone). `9f89893` was then compared on one agent's game,
+  with the control at 1, 2 and 0:
+
+  | What | How much | Result |
+  |---|---|---|
+  | Every Gunbird recording, each frame's picture, RAM, savestate and sound | 42 recordings (17 of them a trained agent's games), 290,337 frames | identical |
+  | The same in training steps, two of every four frames hidden | the 42 recordings, 72,541 steps | identical |
+  | The checking mode over the same recordings | 4,218,926 skips on the 68000 and 1,567,066 on the Z80 | no mismatch |
+  | Random play of the six games from their resets, two seeds, 20,000 frames each | 240,000 frames, also with the checking mode | identical; only Gunbird skips |
+  | Savestates saved by one build and loaded in another, seven of the nine pairs of the three builds (not `2de71e8` into itself, nor `4556781` into `2de71e8`), then 120 frames each | 2 recordings, 101 and 307 states | pictures, RAM and sound as in the unbroken run, and every byte the same on each build |
+  | Random input from boot on the 34 sets | 6,000 frames each | identical on the 26 sets that repeat on one build; the other eight are those of the table above, which differ the same way between two runs of the build at `432bf59` |
+  | The ROM tests of the FBNeo games (`tests/test_psikyo.py`, `test_pgm.py`, `test_bgaregga.py`) on the build of `4556781`, and `tests/test_batsugun.py` on that of `9f89893` | 47 and 10 tests | pass |
+
+  After any load, the savestate's bytes differ from the unbroken run's for a few frames
+  (about 6 per load here), with the pictures, RAM and sound the same: the build at `432bf59`
+  does that with its own states too, so compare loaded runs with loaded runs.
+
+  The savestate's size and layout are unchanged, and savestates load both ways. As before,
+  recordings replay only on the build they name: the 43 Gunbird recordings so far were made
+  on `59f8620` and already need that build (`gth export-shards` refuses one on the new build,
+  naming both versions); any made on `432bf59` need that one. The emulation is the same,
+  which the comparisons above show by replaying them without that check.
 - Genesis Plus GX's fork (`b2b490f`) and PCE Fast's (`2696b35`) expose a frame's video
   state through `retro_get_memory_data`: VRAM as `RETRO_MEMORY_VIDEO_RAM` and private ids
   `0x4754xxxx` for the rest (Genesis: VDP registers, CRAM, VSRAM and the Mega-CD's word RAM,
@@ -357,47 +389,86 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
 
 ## Wait loops
 
-Many games spend most of the CPU's time in a loop that waits for the next vblank. Our FBNeo fork
-fast-forwards such loops on the 68000 when it knows them (`src/cpu/m68000_waitloops.h`): it
-takes off the cycles of the passes it skips and advances the counter, if the loop keeps one.
+Many games spend most of a CPU's time in a loop that waits (for the next vblank, for a sound
+command) or that copies a block. Our FBNeo fork fast-forwards such loops when it knows them,
+on the 68000 (`src/cpu/m68000_waitloops.h`) and on the Z80 (`src/cpu/z80_waitloops.h`). Each
+has a table with entries per exact program: the driver's name and the CRC-32 of the program as
+the CPU reads it. Any other version of a game simply isn't skipped, and a game without entries
+runs the plain run loop. Only Gunbird (World) has entries: three on the 68000 and one on the
+Z80.
+
 Interrupts are taken only when FBNeo starts a slice of CPU time, and other devices run only
-between slices or from I/O handlers, so once one whole pass has left every register as it was,
-the rest of the slice repeats it. The last whole pass always runs, so the CPU stops on the same
-instruction, with the same cycle count, as without the skip.
+between slices or from I/O handlers. So once a pass of a loop is known to repeat, the rest of
+the slice is that pass again, and the skip takes off the cycles of the passes it leaves out.
+The last whole pass always runs, so the CPU stops on the same instruction, with the same cycle
+count, as without the skip.
 
-The table has an entry per exact program: the driver's name and the CRC-32 of the program as the
-CPU reads it, and before each skip the loop's own code is compared again. Any other version of a
-game simply isn't skipped. Only Gunbird (World) has entries.
+| Kind | What the entry says | What is checked before each skip | What the skip does |
+|---|---|---|---|
+| 68000 wait loop | start, branch, a pass's cycles, the counter if it keeps one, the I/O addresses it reads, its code | the loop's code, and one whole pass that left every register as it was | takes the cycles off and advances the counter |
+| 68000 copy loop (`move.l (a1)+,(a0)+` / `dbf`) | start, branch, a pass's cycles, its code | the code; the last arrival was one pass ago, by the loop's own branch, with the registers one move further; the source is read in place and the destination is plain RAM, with no wrap (an overlap comes out as the loop's own, since the copy keeps its order) | copies the longs in the loop's order, moves the address registers and the count on, takes the cycles off |
+| Z80 wait loop | an instruction every pass starts with, and the ports a pass may read | between two arrivals there in one run of the CPU: the CPU is as it was (all a savestate holds of it but R and the cycles left), every writable page holds what it held, and no handler was called but reads of those ports | takes the cycles off and advances R |
 
-To find the loops of another 68000 game:
+The Z80's passes may take any path and length, since the pass is measured rather than
+described: Gunbird's sound program reads the YM2610's ADPCM status each pass and takes 12
+cycles more for each bit it finds set. Two things can't be seen at run time, and an entry
+promises them:
 
-1. Count the program counter's values over some thousand frames of play, in a throwaway build:
-   a loop that waits shows as a few addresses with most of the instructions.
-2. Disassemble them. A loop fits if it is one straight run of instructions ending in a branch
-   back to its start, reads only memory or I/O registers whose reads have no side effects, writes
-   nothing but one 32-bit counter it adds 1 to, and leaves every register the same after a
-   pass. Read the driver's handlers for each I/O address: one that runs another CPU or
-   acknowledges something can't be skipped.
-3. Measure a pass's cycles in the same build, rather than adding them up from a manual: the
-   cycles left at two arrivals at the loop's start.
-4. Add the entry: start, branch address, cycles, counter, I/O addresses, the loop's words, the
-   program's length and CRC-32. A wrong cycle count or code only means no skips, which the
-   counter `wait loop skips` shows.
-5. Run whole recordings with the control `wait loops` at 2 (docs/libretro.md, "Controls"). It runs every
-   pass and compares the registers, the cycles, all writable memory and the I/O reads with
-   what the skip would have left, logs the first differences and counts them in `wait loop
-   mismatches`. It must stay 0 while `wait loop skips` grows. Then compare the same recordings
-   with the control at 1 and 0, every frame's picture, RAM and savestate.
-6. Add the game to the test below, with its count.
+- Reading a listed port has no side effect and can't change within one run of the CPU. Read
+  the chip's read handler for that, and what changes the value: a status that changes in the
+  chip's update is fine when no update can fall inside a run (FBNeo's sound chips update
+  between runs or from a port write, and a write ends the repeat). The checking mode can't
+  find a port that is listed wrongly: reads of listed ports are what it lets through.
+- No pass reads R (`ld a,r`, the bytes `ED 5F`), the one register that differs between
+  passes: a loop that branched on it could go another way in a skipped pass. Neither
+  Gunbird's sound program nor Strikers 1945's has those bytes anywhere.
 
-`tests/test_psikyo.py` does step 5 in short on Gunbird with the user's ROM: 4,000 frames of scripted
-play with the control at 1, 0 and 2, the same picture, RAM and savestates each time, no mismatch, and
-the exact count of skips, so a bump after which a loop is no longer recognised fails too. It skips
-on a build without the skip.
+To find the loops of another game:
 
-Gunbird's two loops passed over all 34 of its recordings: 2,672,490 skips in 246,141 frames, no
-mismatch. The checking mode does find wrong entries: it reported a counter left out, a wrong counter
-address and an I/O address left out.
+1. Count the program counter's values over some thousand frames of play, in a throwaway build
+   (an array indexed by the address, incremented in the CPU's run loop, written out at exit):
+   a loop shows as a few neighbouring addresses run equally often with most of the
+   instructions.
+2. Disassemble them, and read the driver's handlers for each I/O address or port they touch:
+   one that runs another CPU or acknowledges something can't be skipped.
+   - A 68000 wait loop fits if it is one straight run of instructions ending in a branch back
+     to its start, reads only memory or I/O registers whose reads have no side effects, writes
+     nothing but one 32-bit counter it adds 1 to, and leaves every register the same after a
+     pass.
+   - A 68000 copy loop fits if it is exactly the two instructions above (any two address
+     registers and any data register).
+   - A Z80 loop fits if every pass comes by one instruction, and the passes that find nothing
+     to do leave memory as it was (they may write, as calls do, what was there), read no
+     port, or only ports as described above, and never read R: search the program for the
+     bytes `ED 5F`.
+3. For the 68000, measure a pass's cycles in the same build, rather than adding them up from a
+   manual: the cycles left at two arrivals at the loop's start (Gunbird's CPU is a 68EC020:
+   its `move.l`/`dbf` pass takes 14 cycles, not a 68000's 30).
+4. Add the entry, with the program's length and CRC-32. A wrong cycle count or code, or a port
+   missing from the list, only means no skips, which the counters `wait loop skips` and
+   `z80 wait loop skips` show. A port listed that shouldn't be is skipped wrongly, and only
+   the comparison with the pinned build in step 5 can show it.
+5. Run whole recordings with the control `wait loops` at 2 (docs/libretro.md, "Controls"). It
+   runs every pass and compares the registers, the cycles, all writable memory and the I/O
+   reads with what the skip would have left, logs the first differences and counts them in
+   `wait loop mismatches` and `z80 wait loop mismatches`. They must stay 0 while the skips
+   grow. Then compare the same recordings with the control at 1 on the new build and on the
+   pinned one: every frame's picture, RAM, savestate and sound.
+6. Add the game to the test below, with its counts.
+
+`tests/test_psikyo.py` does step 5 in short on Gunbird with the user's ROM: 4,000 frames of
+scripted play with the control at 1, 0 and 2, the same picture, RAM, sound and savestates each time,
+no mismatch, and the exact counts of skips for the loops the build knows, so a bump after
+which a loop is no longer recognised fails too. It skips on a build without the skip.
+
+Gunbird's four loops passed over all 42 of its recordings (17 of them a trained agent's
+games): 4,218,926 skips on the 68000 and 1,567,066 on the Z80 in 290,337 frames, no mismatch (the table under "Forks" has the rest).
+The checking mode does find wrong entries and wrong skips. Planted in turn: a 68000 counter
+left out, a wrong counter address and an I/O address left out; a copy that leaves a register
+one long short or leaves out every other long; a Z80 skip that forgets R, takes a cycle too
+many per pass, or doesn't compare memory. Each is reported, and the last five also change the
+replay's savestates, pictures or sound. A wrong cycle count for the copy loop, a Z80 port left
+out and a table for another program only stop the skips.
 
 ## Master System
 

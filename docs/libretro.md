@@ -144,8 +144,9 @@ instead.
 |---|---|---|
 | `owner plane` | FBNeo (Psikyo games), test core | 1 keeps the board's owner plane and offers its area, 0 (default) neither. Until a frame is drawn after turning it on, the plane holds `0xFFFF`, a code no board has, so reading it too early fails instead of giving empty masks. `SpriteStream::bind_masks` turns it on, so sprite-mask exports need nothing more; code that reads the area itself (`RetroEnv.area`) turns it on first |
 | `frames drawn` | test core | counter: the frames it drew since the load, to test what the host hid |
-| `wait loops` | FBNeo | 1 (default) skips the 68000's known wait loops, 0 runs them, 2 runs them and compares with what the skip would have done (docs/cores.md, "Wait loops") |
-| `wait loops known`, `wait loop skips`, `wait loop passes`, `wait loop mismatches` | FBNeo | counters since the load: loops known for the loaded program, skips made (or compared), the loop passes they stood for, and the differences found |
+| `wait loops` | FBNeo | 1 (default) skips the known wait and copy loops of the 68000 and the Z80, 0 runs them, 2 runs them and compares with what the skip would have done (docs/cores.md, "Wait loops") |
+| `wait loops known`, `wait loop skips`, `wait loop passes`, `wait loop mismatches` | FBNeo | counters since the load, for the 68000: loops known for the loaded program, skips made (or compared), the loop passes they stood for, and the differences found |
+| `z80 wait loops known`, `z80 wait loop skips`, `z80 wait loop passes`, `z80 wait loop mismatches` | FBNeo, from `4556781` on | the same for the Z80; a build without them answers `None` |
 
 ### Hidden frames
 
