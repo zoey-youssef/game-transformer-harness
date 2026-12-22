@@ -154,8 +154,9 @@ docs/performance.md what remains and why it stays.
 
 A game on a core that is already optimized still needs steps 1 and 2, since the tables are per
 program: the general changes help it from the start, its own loops don't until it has
-entries. Strikers 1945 runs on Gunbird's board and core, and its 68000 spends two thirds of
-its instructions in a wait loop that Gunbird's entries don't cover: it needs its own.
+entries. Strikers 1945 runs on Gunbird's board and core, and its 68000 spent two thirds of
+its instructions in a wait loop that Gunbird's entries didn't cover: with an entry of its own
+in each table a step takes half the host's work (docs/cores.md, "Forks").
 
 ### Example: Gunhed
 

@@ -456,6 +456,19 @@ source (`9f89893`) differ as much on `ket`, 36.59 and 35.20.
 | `ddp3` | 37.32 | 35.70 |
 | `ddpdojblk` | 36.24 | 34.70 |
 
+Strikers 1945 got its own entries next (`ec95617`): its 68000 spent 65% of its instructions
+in the loop that waits for vblank and its Z80 72% in its idle loop (a step's time was 62% the
+68000, 11% the Z80, 8% the sound chip, 11% drawing, 5% the harness). Random play from the
+reset, 1,000 steps (so not comparable with the 1,500 of the table above), 3 rounds, both
+commits built here by the release recipe:
+
+| Game | `9f89893` | `ec95617` |
+|---|---|---|
+| `s1945` | 42.24 | 20.10 (-52%) |
+| `gunbird` | 20.66 | 20.66 |
+| `bgaregga` | 25.17 | 25.17 |
+| `ket` | 35.20 | 35.21 |
+
 For a training run the gain is smaller than the step's: with a rollout of 0.89 s in an
 iteration of 2.14 s, of which about 0.49 s waits for the games, 19% off the emulation is
 about 4 to 5% more steps a second.

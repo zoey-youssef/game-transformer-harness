@@ -32,8 +32,8 @@ game to the ending, with every step's `[reward]`; their searches still narrow to
 addresses. Gunbird's item table, which `[ram]` can't hold, leads the ship to a power-up, and over
 a scripted session the items, the power and the bombs explain each other.
 
-Our fork's skips of Gunbird's wait loops and of its sprite-list copy, on the 68000 and the Z80
-(docs/cores.md, "Wait loops"), are checked against the same play with every pass run.
+Our fork's skips of both games' wait loops and of Gunbird's sprite-list copy, on the 68000 and
+the Z80 (docs/cores.md, "Wait loops"), are checked against the same play with every pass run.
 
 Skips without the ROM or the pinned core, as on CI (docs/testing.md); an FBNeo build without
 the fork's commits isn't the pinned one, so it skips too."""
@@ -1337,32 +1337,35 @@ def test_gunbird_s_later_resets_skip_the_script(rom, core):
         env.close()
 
 
-# How often the fork skips passes of Gunbird's loops over WAIT_LOOP_FRAMES of the test's input
-# after the reset, by the loops the build knows on the 68000 and on the Z80. Only the pinned
-# build's loops are listed: a build that has lost some (the 68000's two wait loops alone were
-# `(2, None)`, 43,749 skips) fails rather than passing with part of the speed-up gone. The
+# How often the fork skips passes of each game's loops over WAIT_LOOP_FRAMES of the test's input
+# after the reset, with the loops the build knows on the 68000 and on the Z80. Only the pinned
+# build's loops are listed: a build that has lost some (Gunbird's two 68000 wait loops alone
+# were `(2, None)`, 43,749 skips) fails rather than passing with part of the speed-up gone. The
 # emulation is deterministic, so the counts are exact: one loop that is no longer recognised
 # changes them, where "more than 0" would pass on the other loops alone. A bump that changes
 # them needs the check in docs/cores.md, "Wait loops", step 5.
 WAIT_LOOP_FRAMES = 4000
 WAIT_LOOP_SKIPS = {
     # The 68000's two wait loops and its sprite-list copy, and the Z80's idle loop
-    (3, 1): {"wait loop skips": 51_747, "z80 wait loop skips": 18_977},
+    "gunbird": ((3, 1), {"wait loop skips": 51_747, "z80 wait loop skips": 18_977}),
+    # The 68000's main loop and the Z80's idle loop
+    "s1945": ((1, 1), {"wait loop skips": 45_029, "z80 wait loop skips": 14_658}),
 }
 
 
 def _play_with_wait_loops(
-    rom, core, mode: int
+    game_id: str, rom, core, mode: int
 ) -> tuple[list[bytes], dict[str, int], dict[str, int]]:
     """Every frame's picture, RAM, sound and (each tenth) savestate of scripted play with the
     core's control ``wait loops`` at ``mode``, its counters for that play, and the skips this build
     should count."""
-    env, _, _ = _gunbird_env(rom, core, credits=1)
+    env, _, _ = _psikyo_env(game_id, rom, core, credits=1)
+    expected_known, expected = WAIT_LOOP_SKIPS[game_id]
     try:
         if env.control("wait loops") is None:
             pytest.skip("this FBNeo build doesn't skip wait loops")
         known = (env.control("wait loops known"), env.control("z80 wait loops known"))
-        assert known in WAIT_LOOP_SKIPS, (
+        assert known == expected_known, (
             "a build that knows other loops: count its skips (docs/cores.md)"
         )
         names = [
@@ -1388,17 +1391,18 @@ def _play_with_wait_loops(
                 digest.update(env._core.serialize())
             seen.append(digest.digest())
         counts = {n: env.control(n) - b for n, b in zip(names, before, strict=True)}
-        return seen, counts, WAIT_LOOP_SKIPS[known]
+        return seen, counts, expected
     finally:
         env.close()
 
 
-def test_skipping_gunbird_s_wait_loops_changes_nothing(rom, core):
+@pytest.mark.parametrize("game_id", GAMES)
+def test_skipping_wait_loops_changes_nothing(game_id, rom, core):
     """With the loops skipped (1), run in full (0), and run in full while the core compares each
     pass it would have skipped with what the skip would have left (2)."""
-    skipped, counts, expected = _play_with_wait_loops(rom, core, 1)
-    full, full_counts, _ = _play_with_wait_loops(rom, core, 0)
-    checked, checked_counts, _ = _play_with_wait_loops(rom, core, 2)
+    skipped, counts, expected = _play_with_wait_loops(game_id, rom, core, 1)
+    full, full_counts, _ = _play_with_wait_loops(game_id, rom, core, 0)
+    checked, checked_counts, _ = _play_with_wait_loops(game_id, rom, core, 2)
     assert full_counts == dict.fromkeys(counts, 0)
     assert checked_counts == dict.fromkeys(counts, 0) | expected
     assert counts == checked_counts

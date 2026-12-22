@@ -21,7 +21,7 @@ history brings in commits whose tree isn't the libretro port (FBNeo's `301a167` 
 | `fceumm` | Zanac | libretro/libretro-fceumm | `e0f3086a8104f8fbbe49a2615b10401504a9533f` | 2026-11-02 | libretro: send path checks through the frontend VFS (#660) |
 | `genesis_plus_gx` | Lightening Force | zoey-youssef/Genesis-Plus-GX (`gth`) | `9607ddf1d3802e26d036a5591607016d33cadf19` | 2026-12-15 | state: save the 68000's bus refresh counter, and keep the CD unit bit on a load |
 | `ale` | Atari 2600 games ALE supports | zoey-youssef/Arcade-Learning-Environment (`ale-core`) | `ef6d7ffe2159cd2e3a7d28891961ec17a12730d4` | 2026-11-27 | Build and test the libretro core in CI on Linux, macOS and Windows |
-| `fbneo` | Battle Garegga, Batsugun (and its Special Version), Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `9f89893ef274b0050fe57ed06bf28f7bc60cff53` | 2026-12-21 | wait loops: say that a Z80 loop must not read R, and two small guards |
+| `fbneo` | Battle Garegga, Batsugun (and its Special Version), Ketsui, DoDonPachi III / Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | zoey-youssef/FBNeo (`gth`) | `ec9561726e924186be4c9fed5c8209f5ddb598bb` | 2026-12-21 | wait loops: Strikers 1945's main loop and its sound program's idle loop |
 | `snes9x` | Super Nintendo games (Donkey Kong Country, F-Zero) | zoey-youssef/snes9x (`gth`) | `f0e2f0dff67e31df71b06492959bf2d935796b01` | 2026-12-15 | tile: mirror Mode 7's whole line, not each run of columns |
 
 FBNeo's pin is the head of branch `gth` of our fork: libretro/FBNeo's
@@ -39,8 +39,8 @@ Mega Drive driver): the sound chips' wrappers `burn_md2612` (`9064755`), `burn_y
 4-in-1 bootleg's ROM bank (`pgm`, `c5866a1`) and Puzzli 2's simulation (`pgm`, `d09bde2`).
 Two expose the named state areas the sprite labels are read from (`8ece753`,
 `9ee23cb`), one writes the Psikyo owner plane the sprite masks are read from (`59f8620`), and the
-last seven make it cheaper to run without changing what it emulates (`d334072`, `6a4a721`,
-`3429822`, `432bf59`, `2de71e8`, `4556781`, `9f89893`: Forks, below).
+last eight make it cheaper to run without changing what it emulates (`d334072`, `6a4a721`,
+`3429822`, `432bf59`, `2de71e8`, `4556781`, `9f89893`, `ec95617`: Forks, below).
 
 Genesis Plus GX's and PCE Fast's pins are the heads of branch `gth` of our forks: upstream's
 `b9c2316441978d4015ba30e9a95d9b0e6f8ee981` (2026-11-09, "libretro: define ALIGN_LONG for
@@ -174,8 +174,8 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   (`gth-<upstream short hash>`, as the first branch keeps the plain name), with the changes upstream still lacks cherry-picked onto it,
   so the old branch and the commits pinned before stay as they are.
 - Cores that report `git rev-parse --short HEAD` report the fork commit's hash, and FBNeo
-  dates its version with that commit's author date: the build at `9f89893` reports
-  `v1.0.0.03 261222 GIT9f89893` (the date is UTC's).
+  dates its version with that commit's author date: the build at `ec95617` reports
+  `v1.0.0.03 261222 GITec95617` (the date is UTC's).
 - Some of FBNeo's source files have CRLF line endings (`src/burn/drv/psikyo/d_psikyo.cpp`
   among them). Edit them with an editor or tool that keeps them (`git apply`, `sed`, Python
   with `newline=''`): Python's text mode rewrites every line, and the commit's diff becomes
@@ -270,6 +270,36 @@ upstream. Anything else (a build flag, a Makefile quirk) is a `case` in the buil
   on `59f8620` and already need that build (`gth export-shards` refuses one on the new build,
   naming both versions); any made on `432bf59` need that one. The emulation is the same,
   which the comparisons above show by replaying them without that check.
+- `ec95617` adds Strikers 1945's entries to both tables: the 68000's main loop, which
+  waits for vblank as Gunbird's does (65% of its instructions), and the sound Z80's idle loop
+  (72%). A training step of random play takes 52% fewer host instructions than on `9f89893`
+  (42.2 to 20.1 million), and the other games' steps as many as before, to 0.01 million
+  (docs/performance.md). The game had no recordings, so the proof is on random play from its reset, the
+  release-recipe build of that commit against the build at `432bf59`:
+
+  | What | How much | Result |
+  |---|---|---|
+  | Random play on pad 1 from the reset, every frame's picture, RAM, savestate and sound | 4 seeds, 20,000 frames each | identical |
+  | The checking mode over the same play | about 218,000 skips on the 68000 and 72,500 on the Z80 checked per seed (the reset's own 13,776 and 4,036 come before the mode is set) | no mismatch |
+  | Savestates saved by one build and loaded in the other, both ways and each in itself, then 120 frames each | 200 states | identical, the savestates too |
+  | Two players from boot, coins and starts on both pads all the time, so every game over continues | 2 seeds, 20,000 frames each: 6 and 7 continues, into the fourth stage | identical, also in the checking mode: about 205,000 and 67,400 skips, no mismatch |
+  | The same with the ships kept at three by a write to RAM (the same write on both builds) | 40,000 frames, into the eighth stage | identical, also in the checking mode: 419,390 and 135,632 skips, no mismatch |
+  | Gunbird on the same build | 20,000 frames | identical |
+  | Planted faults in the 68000 entry (builds of the same source with `-g`): the counter left out, a wrong counter address | 6,000 frames each | the replay differs and the checking mode counts mismatches |
+  | A wrong pass length in the entry | 6,000 frames | never skipped, identical |
+  | The ROM tests of the FBNeo games (`tests/test_psikyo.py`, `test_pgm.py`, `test_bgaregga.py`, `test_batsugun.py`) | 58 tests | pass |
+
+  The random play on pad 1 never puts a coin in: it loses its last ship within some 2,600
+  frames (seen in the 6,000 frames of the savestate run; the 20,000-frame seeds are the same
+  kind of play), and the rest is game over, title and attract demo. The two-pad runs are the
+  ones that play: stages one to eight of the first loop, continues and two players, from a
+  frontend of its own that presses both pads. Not reached by any run: the second loop, the
+  ending and the high-score entry. A skip there is checked like any other, each time: the
+  68000's by the loop's code, the registers and the counter, the Z80's by the CPU and all
+  writable memory.
+
+  Neither sound program has the bytes `ED 5F` (a read of R) anywhere. Its first recordings
+  should be replayed on both builds when they exist.
 - Genesis Plus GX's fork (`b2b490f`) and PCE Fast's (`2696b35`) expose a frame's video
   state through `retro_get_memory_data`: VRAM as `RETRO_MEMORY_VIDEO_RAM` and private ids
   `0x4754xxxx` for the rest (Genesis: VDP registers, CRAM, VSRAM and the Mega-CD's word RAM,
@@ -394,8 +424,8 @@ command) or that copies a block. Our FBNeo fork fast-forwards such loops when it
 on the 68000 (`src/cpu/m68000_waitloops.h`) and on the Z80 (`src/cpu/z80_waitloops.h`). Each
 has a table with entries per exact program: the driver's name and the CRC-32 of the program as
 the CPU reads it. Any other version of a game simply isn't skipped, and a game without entries
-runs the plain run loop. Only Gunbird (World) has entries: three on the 68000 and one on the
-Z80.
+runs the plain run loop. Gunbird (World) has three entries on the 68000 and one on the Z80,
+Strikers 1945 (World, `s1945`) one on each.
 
 Interrupts are taken only when FBNeo starts a slice of CPU time, and other devices run only
 between slices or from I/O handlers. So once a pass of a loop is known to repeat, the rest of
@@ -456,13 +486,15 @@ To find the loops of another game:
    pinned one: every frame's picture, RAM, savestate and sound.
 6. Add the game to the test below, with its counts.
 
-`tests/test_psikyo.py` does step 5 in short on Gunbird with the user's ROM: 4,000 frames of
+`tests/test_psikyo.py` does step 5 in short on Gunbird and Strikers 1945 with the user's ROM: 4,000 frames of
 scripted play with the control at 1, 0 and 2, the same picture, RAM, sound and savestates each time,
 no mismatch, and the exact counts of skips for the loops the build knows, so a bump after
 which a loop is no longer recognised fails too. It skips on a build without the skip.
 
 Gunbird's four loops passed over all 42 of its recordings (17 of them a trained agent's
 games): 4,218,926 skips on the 68000 and 1,567,066 on the Z80 in 290,337 frames, no mismatch (the table under "Forks" has the rest).
+Strikers 1945 had no recordings when its entries were made, so it was proven on random play
+(docs/games.md, "Before a game joins training").
 The checking mode does find wrong entries and wrong skips. Planted in turn: a 68000 counter
 left out, a wrong counter address and an I/O address left out; a copy that leaves a register
 one long short or leaves out every other long; a Z80 skip that forgets R, takes a cycle too
