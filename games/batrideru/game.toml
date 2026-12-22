@@ -1,0 +1,55 @@
+# Armed Police Batrider (USA) (Fri Feb 13 1998), Raizing / Eighting. A clone of batrider (Europe)
+# in FBNeo; its own zip holds every ROM it needs.
+# The DIP switches are the set's defaults: start rank Normal, 3 lives, a life every 1500000.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_batrider.cpp,
+# batriduRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/raizing_batrider.cpp), whose CRC-32
+# matches for every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Armed Police Batrider"
+core = "fbneo"
+settle_frames = 1         # Toaplan GP9001 driver, as Battle Garegga's (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "batrideru.zip"
+members = [
+  { name = "prg0_usa.u22", size = 524288, crc32 = "2049d007", sha1 = "f2a43547a6fc5083b03c1d59a85abbf6e1ce4cd9" },
+  { name = "prg2.u21", size = 524288, crc32 = "bdaa5fbf", sha1 = "abd72ac633c0c8e7b4b1d7902c0d6e014ba995fe" },
+  { name = "prg1b.u23", size = 524288, crc32 = "8e70b492", sha1 = "f84f2039826ae815afb058d71c1dbd190f9d524d" },
+  { name = "prg3.u24", size = 524288, crc32 = "7aa9f941", sha1 = "99bdbad7a96d461073b06a53c50fc57c2fd6fc6d" },
+  { name = "rom-1.bin", size = 4194304, crc32 = "0df69ca2", sha1 = "49670347ebd7e1067ff988cf842b275b7ee7b5f7" },
+  { name = "rom-3.bin", size = 4194304, crc32 = "60167d38", sha1 = "fd2429808c59ef51fd5f5db84ea89a8dc504186e" },
+  { name = "rom-2.bin", size = 4194304, crc32 = "1bfea593", sha1 = "ce06dc3097ae56b0df56d104bbf7efc9b5d968d4" },
+  { name = "rom-4.bin", size = 4194304, crc32 = "bee03c94", sha1 = "5bc1e6769c42857c03456426b502fcb86a114f19" },
+  { name = "snd.u77", size = 262144, crc32 = "56682696", sha1 = "a372450d9a6d535123dfc31d8116074b168ab646" },
+  { name = "rom-5.bin", size = 1048576, crc32 = "4274daf6", sha1 = "85557b4707d529e5914f03c7a856864f5c24950e" },
+  { name = "rom-6.bin", size = 1048576, crc32 = "2a1c2426", sha1 = "8abc3688ffc5ebb94b8d5118d4fa0908f07fe791" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires while held
+a = "bomb"                # FBNeo's button 2: bombs
+y = "aux1"                # FBNeo's button 3: changes the options' formation, but only with the
+                          # guest planes from Battle Garegga (SELECT PLAYER, second row)
+
+[reset]
+# One player, NORMAL course, SELECT TEAM and the first team (POLICE TEAM): the choices the menus
+# start on. The end is where the d-pad, the shot and the bomb first answer.
+script = [
+  { press = [], frames = 1300 },         # the ROM check, the notices
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 150 },          # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the course menu comes up on NORMAL
+  { press = ["b"], frames = 8 },         # shot: take that
+  { press = [], frames = 120 },          # the type menu comes up on SELECT TEAM
+  { press = ["b"], frames = 8 },         # shot: take that
+  { press = [], frames = 120 },          # the team select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first team
+  { press = [], frames = 265 },          # the stage fades in
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

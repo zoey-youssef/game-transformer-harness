@@ -1,0 +1,56 @@
+# Battle Bakraid, Unlimited Version (USA) (Tue Jun 8 1999), Eighting.
+# The DIP switches are the set's defaults: start rank Normal, 3 lives, a life every 2000000.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_bbakraid.cpp,
+# bkraiduRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/raizing_batrider.cpp), whose CRC-32
+# matches for every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Battle Bakraid Unlimited"
+core = "fbneo"
+settle_frames = 1         # Toaplan GP9001 driver, as Battle Garegga's (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "bbakraid.zip"
+members = [
+  { name = "prg0u022_usa.bin", size = 524288, crc32 = "95fb2ffd", sha1 = "c7f502f3945249573b66226e8bacc6a9bc230693" },
+  { name = "prg2u021.bin", size = 524288, crc32 = "ffba8656", sha1 = "6526bb65fad3384de3f301a7d1095cbf03757433" },
+  { name = "prg1u023.new", size = 524288, crc32 = "4ae9aa64", sha1 = "45fdf72141c4c9f24a38d4218c65874799b9c868" },
+  { name = "prg3u024.bin", size = 524288, crc32 = "834b8ad6", sha1 = "0dd6223bb0749819ad29811eeb04fd08d937abb0" },
+  { name = "gfxu0510.bin", size = 4194304, crc32 = "9cca3446", sha1 = "1123f8b8bfbe59a2c572cdf61f1ad27ff37f0f0d" },
+  { name = "gfxu0512.bin", size = 4194304, crc32 = "a2a281d5", sha1 = "d9a6623f9433ad682223f9780c26cd1523ebc5c5" },
+  { name = "gfxu0511.bin", size = 4194304, crc32 = "e16472c0", sha1 = "6068d679a8b3b65e05acd58a7ce9ead90177049f" },
+  { name = "gfxu0513.bin", size = 4194304, crc32 = "8bb635a0", sha1 = "9064f1a2d8bb88ddbca702fb8556d0dfe6a5cadc" },
+  { name = "sndu0720.bin", size = 131072, crc32 = "e62ab246", sha1 = "00d23689dd423ecd4024c58b5903d16e890f1dff" },
+  { name = "rom6.829", size = 4194304, crc32 = "8848b4a0", sha1 = "e0dce136c5d5a4c1a92b863e57848cd5927d06f1" },
+  { name = "rom7.830", size = 4194304, crc32 = "d6224267", sha1 = "5c9b7b13effbef9f707811f84bfe50ca85e605e3" },
+  { name = "rom8.831", size = 4194304, crc32 = "a101dfb0", sha1 = "4b729b0d562e09df35438e9e6b457b8de2690a6e" },
+  { name = "eeprom-bbakraid-new.bin", size = 512, crc32 = "35c9275a", sha1 = "1282034adf3c7a24545fd273729867058dc93027" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires while held
+a = "bomb"                # FBNeo's button 2: bombs
+y = "aux1"                # FBNeo's button 3: a tap changes the options' formation (none at first)
+
+[reset]
+# One player, NORMAL course, PLAYER SELECT and the first plane (SKY DRAGON): the choices the
+# menus start on. The end is where the d-pad and both buttons first answer, before the stage
+# has faded in.
+script = [
+  { press = [], frames = 1300 },         # the ROM check, the notices
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 90 },           # the course menu comes up on NORMAL
+  { press = ["b"], frames = 8 },         # shot: take that
+  { press = [], frames = 120 },          # the mode menu comes up on PLAYER SELECT
+  { press = ["b"], frames = 8 },         # shot: take that
+  { press = [], frames = 120 },          # the plane select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first plane
+  { press = [], frames = 200 },          # the launch
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

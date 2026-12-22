@@ -1,0 +1,64 @@
+# Aero Fighters 2 / Sonic Wings 2 (1994), Video System, on the Neo Geo.
+# The set holds the Neo Geo's BIOS ROMs too, so there is no [[bios]]: the last five members, of
+# which japan-j3.bin is the one it runs on ([core_options]) and sp-s3.sp1 (Asia/Europe) the one
+# FBNeo requires. The BIOS makes the region: on a Japanese one this is Sonic Wings 2, with its
+# text in Japanese and more faces for the pilots (Shmups Wiki,
+# https://shmups.wiki/library/Sonic_Wings_2).
+# FBNeo's Neo Geo clock chip reads the host's time, so savestates and RAM differ between dates
+# (docs/cores.md); recordings replay.
+# The level is the set's default, LEVEL-4 (shown at the bottom of the screen).
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/neogeo/d_neogeo.cpp,
+# sonicwi2RomDesc and, for the BIOS, neogeoRomDesc), SHA-1s from MAME 0.289 (hash/neogeo.xml
+# and src/mame/snk/neogeo.cpp), whose CRC-32 matches for every member (it gives 075-p1.p1 half
+# its size, as it loads it in two parts) (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Aero Fighters 2"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 0           # a horizontal screen (the game scrolls vertically)
+
+[content]
+file = "sonicwi2.zip"
+members = [
+  { name = "075-p1.p1", size = 2097152, crc32 = "92871738", sha1 = "fed040a7c1ff9e495109813a702d09fb1d2ecf3a" },
+  { name = "075-s1.s1", size = 131072, crc32 = "c9eec367", sha1 = "574e1afe7e0d54610c145131106e59ba2894eeb7" },
+  { name = "075-c1.c1", size = 2097152, crc32 = "3278e73e", sha1 = "d9e6c8a3a5213690a1b8747d27806d8ac5aac405" },
+  { name = "075-c2.c2", size = 2097152, crc32 = "fe6355d6", sha1 = "ca72fff7a908b6d9325761079ff2a0e28f34cf89" },
+  { name = "075-c3.c3", size = 2097152, crc32 = "c1b438f1", sha1 = "b3751c5b426bca0fcc3a58bdb86712c22ef908ab" },
+  { name = "075-c4.c4", size = 2097152, crc32 = "1f777206", sha1 = "e29c5ae65ebdcc1167a894306d2446ce909639da" },
+  { name = "075-m1.m1", size = 131072, crc32 = "bb828df1", sha1 = "eab8e2868173bdaac7c7ed97305a9aa1033fd303" },
+  { name = "075-v1.v1", size = 2097152, crc32 = "7577e949", sha1 = "3ba9f11094dd0cf519f33a16016cfae0d2c6629c" },
+  { name = "075-v2.v2", size = 1048576, crc32 = "021760cd", sha1 = "8a24e38f1d4982c4dcd82718995571ac94cbb390" },
+  { name = "sp-s3.sp1", size = 131072, crc32 = "91b64be3", sha1 = "720a3e20d26818632aedf2c2fd16c54f213543e1" },
+  { name = "japan-j3.bin", size = 131072, crc32 = "dff6d41f", sha1 = "e92910e20092577a4523a6b39d578a71d4de7085" },
+  { name = "sm1.sm1", size = 131072, crc32 = "94416d67", sha1 = "42f9d7ddd6c0931fd64226a60dc73602b2819dcf" },
+  { name = "sfix.sfix", size = 131072, crc32 = "c2ea0cfd", sha1 = "fd4a618cdcdbf849374f0a50dd8efe9dbab706c3" },
+  { name = "000-lo.lo", size = 131072, crc32 = "5a86cff2", sha1 = "5992277debadeb64d1c1c64b0a92d9293eaf7e4a" },
+]
+
+[core_options]
+fbneo-dipswitch-sonicwi2-BIOS = "MVS Japan (J3)"   # FBNeo's default is Asia/Europe
+
+[buttons]
+b = "shot"                # the Neo Geo's A: fires once a press, so tap it
+a = "bomb"                # the Neo Geo's B: the plane's special weapon
+# The Neo Geo's C and D do nothing in this game (its how-to-play screen says so).
+
+[reset]
+# One player, the first plane on the select screen (the F-117). The end is where the d-pad and
+# both buttons first answer, as the first stage comes up.
+script = [
+  { press = [], frames = 700 },          # boot: the Neo Geo's logo
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 40 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the how-to-play screen comes up
+  { press = ["b"], frames = 8 },         # shot: skip it
+  { press = [], frames = 100 },          # the plane select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first plane
+  { press = [], frames = 466 },          # the briefing, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

@@ -1,0 +1,47 @@
+# Sorcer Striker (1993), Raizing; Mahou Daisakusen in Japan.
+# The DIP switches are the set's defaults: region Europe, difficulty B (normal), 3 lives, a life
+# every 300000. The Japanese version is much harder (Shmups Wiki,
+# https://shmups.wiki/library/Mahou_Daisakusen); it's another set (mahoudai), and FBNeo doesn't
+# offer Japan among this one's regions.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_mahoudai.cpp,
+# sstrikerRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/raizing.cpp), whose CRC-32 matches
+# for every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Sorcer Striker"
+core = "fbneo"
+settle_frames = 1         # Toaplan GP9001 driver, as Battle Garegga's (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "sstriker.zip"
+members = [
+  { name = "ra-ma_01_01.u65", size = 524288, crc32 = "708fd51d", sha1 = "167186d4cf13af37ec0fa6a59c738c54dbbf3c7c" },
+  { name = "ra-ma01-rom2.u2", size = 1048576, crc32 = "54e2bd95", sha1 = "341359dd46152615675bb90e8a184216c8feebff" },
+  { name = "ra-ma01-rom3.u1", size = 1048576, crc32 = "21cd378f", sha1 = "e1695bccec949d18b1c03e9c42dca384554b0d7c" },
+  { name = "ra-ma-01_05.u81", size = 32768, crc32 = "88b58841", sha1 = "1d16b538c11a291bd1f46a510bfbd6259b45a0b5" },
+  { name = "ra-ma-01_02.u66", size = 65536, crc32 = "eabfa46d", sha1 = "402c99ebf88f9025f74f0a28ced22b7882a65eb3" },
+  { name = "ra-ma01-rom1.u57", size = 262144, crc32 = "6edb2ab8", sha1 = "e3032e8eda2686f30df4b7a088c5a4d4d45782ed" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: a press fires a burst, so tap it
+a = "bomb"                # FBNeo's button 2: bombs
+# FBNeo's button 3 (RetroPad Y) is left out: it did nothing in random play.
+
+[reset]
+# One player, the first character on the select screen (GAIN). The end is where the d-pad and
+# both buttons first answer.
+script = [
+  { press = [], frames = 600 },          # boot, the notice, the story
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 60 },           # the character select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first one
+  { press = [], frames = 898 },          # the launch, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

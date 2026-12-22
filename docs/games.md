@@ -340,7 +340,7 @@ change (docs/recording-format.md, "Versioning").
 
 | Field | Required | Meaning |
 |---|---|---|
-| `title` | no | The name the TV player and the phone app show, as the game's own title screen or box has it, without platform or region. Omitted: they show the id. Every game in `games/` has one, no two the same on one core (`tests/test_games.py`). It isn't kept in recordings. |
+| `title` | no | The name the TV player and the phone app show, as the game's own title screen or box has it, without platform or region; an arcade game that runs as its Japanese version (docs/roms.md) keeps its export name. Omitted: they show the id. Every game in `games/` has one, no two the same on one core (`tests/test_games.py`). It isn't kept in recordings. |
 | `core` | yes | The core's name in `cores.lock` (below). |
 | `settle_frames` | yes | Frames the core runs after each savestate load before loading it again (below, "Settle frames"): 0 for most cores. |
 | `orientation` | yes | Clockwise degrees to turn the frame: 0, or 90 / 270 for vertical (tate) games. Decide by rendering a frame with text (attract mode) at 90 and 270 and keeping the one that reads upright; FBNeo draws its vertical games on their side, the upright screen's left at the top, which is 270 for every vertical game here (Psikyo, Toaplan GP9001, PGM). |
@@ -365,7 +365,8 @@ docs/upload.md "Statuses"); `tests/receive/test_game_config.py` fails until it i
 Some cores keep state they derive while running outside their savestates, so the first frame
 after a load shows what the process ran before it, and a recording doesn't replay in a fresh
 process (its first frame hash differs while RAM matches). FBNeo's Toaplan GP9001 drivers
-(`bgaregga`, `batsugun`, `batsugunsp`) draw each frame with the palette computed after the previous one, which is
+(`bgaregga`, `batsugun`, `batsugunsp`, `batrideru`, `bbakraid`, `dogyuun`, `sstriker`,
+`truxton2`, `vfive`) draw each frame with the palette computed after the previous one, which is
 outside the state, and nothing recomputes it on load (docs/performance.md, "FBNeo and
 savestates"). With
 `settle_frames = n`, every load (`Core::unserialize`, `Core::reset`, the replayer's and the
@@ -381,7 +382,8 @@ from).
 
 Set it to the fewest frames that make the first frame after a load the same whatever ran
 before (1 for the FBNeo games above), checked on the game's ROM as `tests/test_bgaregga.py`,
-`tests/test_batsugun.py`, `tests/test_psikyo.py` and `tests/test_pgm.py` do; 0 loads states as they are, the right value for a core whose
+`tests/test_batsugun.py`, `tests/test_psikyo.py`, `tests/test_pgm.py` and
+`tests/test_arcade.py` do; 0 loads states as they are, the right value for a core whose
 savestates hold everything. A game's value is stored with its recordings (in their
 `game.toml`), and a replay refuses a core loaded with another one. Psikyo games (`gunbird`,
 `s1945`) hold everything in their states on the pinned build (docs/performance.md, "FBNeo and
@@ -389,7 +391,7 @@ savestates"), but keep `settle_frames = 1` too: FBNeo's libretro port dupes the 
 process runs, so an unsettled load in a fresh process shows a cleared frame first. The IGS PGM
 games (`ket`, `ddp3`, `ddpdojblk`) likewise hold everything in their states on the pinned
 build (the PGM driver rebuilds its palette from the loaded palette RAM) and keep 1 for the
-same dupe (`tests/test_pgm.py`).
+same dupe (`tests/test_pgm.py`), as do the other FBNeo games (`tests/test_arcade.py`).
 The PGM boards' v3021 calendar chip reads the host's clock in FBNeo's libretro build and is left as it
 is; docs/performance.md has the risk and what a game that kept the time in RAM would need.
 

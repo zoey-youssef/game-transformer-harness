@@ -1,0 +1,74 @@
+# Same! Same! Same! (Japan, the one-player set) (1989), Toaplan: Fire Shark outside Japan; a
+# clone of fireshrk, inside the merged fireshrk.zip (in_parent). Only the 68000's program ROMs
+# differ. This is the original: a death goes back to a checkpoint and the screen scrolls
+# sideways, where the two-player sets and Fire Shark respawn on the spot and are much easier
+# (Shmups Wiki, https://shmups.wiki/library/Same!_Same!_Same!).
+# The DIP switches are the set's defaults: difficulty Medium, 3 lives, an extra life at 70000
+# and every 200000. The region is Japan (the notice at boot).
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_toaplan1.cpp,
+# samesameRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/fireshrk.cpp), whose CRC-32 matches
+# for every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Fire Shark"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "samesame.zip"
+in_parent = true
+members = [
+  { name = "o17_09.8j", size = 32768, crc32 = "3f69e437", sha1 = "f2a40fd42cb5ecb2e514b72e7550aa479a9f9ad6" },
+  { name = "o17_10.8l", size = 32768, crc32 = "4e723e0a", sha1 = "e06394d50addeda1045c02c646964afbc6005a82" },
+  { name = "o17_11.7j", size = 131072, crc32 = "be07d101", sha1 = "1eda14ba24532b565d6ad57490b73ff312f98b53" },
+  { name = "o17_12.7l", size = 131072, crc32 = "ef698811", sha1 = "4c729704eba0bf469599c79009327e4fa5dc540b" },
+  { name = "hd647180_tp-017.8m", size = 32768, crc32 = "43523032", sha1 = "1b94003a00e7bf6bdf1b1b946f42ff5d04629949" },
+  { name = "o17_05.12j", size = 131072, crc32 = "565315f8", sha1 = "6b1c5ef52359483228b329c89c2e1174e3fbf017" },
+  { name = "o17_06.13j", size = 131072, crc32 = "95262d4c", sha1 = "16f3aabecb1c87ce7eadf4f0ff61b29a4c017614" },
+  { name = "o17_07.12l", size = 131072, crc32 = "4c4b735c", sha1 = "812c3bf46bd7764b2bb812bd2b9eb0331ed257ae" },
+  { name = "o17_08.13l", size = 131072, crc32 = "95c6586c", sha1 = "ff87901f79d80f73ad09664b0c0d892898570616" },
+  { name = "o17_01.1d", size = 131072, crc32 = "ea12e491", sha1 = "02190722b7c5383471e0af9596be7039a5367240" },
+  { name = "o17_02.3d", size = 131072, crc32 = "32a13a9f", sha1 = "1446acdfd21cd41f3d97aaf30f498c0c5d890605" },
+  { name = "o17_03.5d", size = 131072, crc32 = "68723dc9", sha1 = "4f1b7aa2469c955e03737b611a7d2524f1e4f61e" },
+  { name = "o17_04.7d", size = 131072, crc32 = "fe0ecb13", sha1 = "634a49262b9c092c25f11b14c6757fe94ea9eddc" },
+  { name = "prom14.25b", size = 32, crc32 = "bc88cced", sha1 = "5055362710c0f58823c05fb4c0e0eec638b91e3d" },
+  { name = "prom15.20c", size = 32, crc32 = "a1e17492", sha1 = "9ddec4c97f2d541f69f3c32c47aaa21fd9699ae2" },
+]
+parents = [{ file = "fireshrk.zip", members = [
+    { name = "09.8j", size = 32768, crc32 = "f0c70e6f", sha1 = "037690448786d61aa116b24b638430c577ea78e2" },
+    { name = "10.8l", size = 32768, crc32 = "9d253d77", sha1 = "0414d1f475abb9ccfd7daa11c2f400a14f25db09" },
+    { name = "o17_11ii.7j", size = 131072, crc32 = "6beac378", sha1 = "041ba98a89a4bac32575858db8a061bdf7804594" },
+    { name = "o17_12ii.7l", size = 131072, crc32 = "6adb6eb5", sha1 = "9b6e63aa50d271c2bb0b4cf822fc6f3684f10230" },
+    { name = "hd647180_tp-017.8m", size = 32768, crc32 = "43523032", sha1 = "1b94003a00e7bf6bdf1b1b946f42ff5d04629949" },
+    { name = "o17_05.12j", size = 131072, crc32 = "565315f8", sha1 = "6b1c5ef52359483228b329c89c2e1174e3fbf017" },
+    { name = "o17_06.13j", size = 131072, crc32 = "95262d4c", sha1 = "16f3aabecb1c87ce7eadf4f0ff61b29a4c017614" },
+    { name = "o17_07.12l", size = 131072, crc32 = "4c4b735c", sha1 = "812c3bf46bd7764b2bb812bd2b9eb0331ed257ae" },
+    { name = "o17_08.13l", size = 131072, crc32 = "95c6586c", sha1 = "ff87901f79d80f73ad09664b0c0d892898570616" },
+    { name = "o17_01.1d", size = 131072, crc32 = "ea12e491", sha1 = "02190722b7c5383471e0af9596be7039a5367240" },
+    { name = "o17_02.3d", size = 131072, crc32 = "32a13a9f", sha1 = "1446acdfd21cd41f3d97aaf30f498c0c5d890605" },
+    { name = "o17_03.5d", size = 131072, crc32 = "68723dc9", sha1 = "4f1b7aa2469c955e03737b611a7d2524f1e4f61e" },
+    { name = "o17_04.7d", size = 131072, crc32 = "fe0ecb13", sha1 = "634a49262b9c092c25f11b14c6757fe94ea9eddc" },
+    { name = "prom14.25b", size = 32, crc32 = "bc88cced", sha1 = "5055362710c0f58823c05fb4c0e0eec638b91e3d" },
+    { name = "prom15.20c", size = 32, crc32 = "a1e17492", sha1 = "9ddec4c97f2d541f69f3c32c47aaa21fd9699ae2" },
+]}]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires while held
+a = "bomb"                # FBNeo's button 2: a bomb that flies up while held and explodes on
+                          # release; tapped, it explodes on the plane
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and both buttons first
+# answer.
+script = [
+  { press = [], frames = 600 },          # boot, the notice, the title
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title asks for Start
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 680 },          # the take-off
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

@@ -1,0 +1,53 @@
+# DoDonPachi (World, 1997 2/5 Master Ver.), Cave / Atlus.
+# The board has no DIP switches: its settings are the ones in the set's EEPROM, rank NORMAL.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/cave/d_dodonpachi.cpp,
+# ddonpachRomDesc), SHA-1s from MAME 0.289 (src/mame/atlus/cave.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "DoDonPachi"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "ddonpach.zip"
+members = [
+  { name = "b1.u27", size = 524288, crc32 = "b5cdc8d3", sha1 = "58757b50e21a27e500a82c03f62cf02a85389926" },
+  { name = "b2.u26", size = 524288, crc32 = "6bbb063a", sha1 = "e5de64b9c3efc0a38a2e0e16b78ee393bff63558" },
+  { name = "u50.bin", size = 2097152, crc32 = "14b260ec", sha1 = "33bda210302428d5500115d0c7a839cdfcb67d17" },
+  { name = "u51.bin", size = 2097152, crc32 = "e7ba8cce", sha1 = "ad74a6b7d53760b19587c4a6dbea937daa7e87ce" },
+  { name = "u52.bin", size = 2097152, crc32 = "02492ee0", sha1 = "64d9cc64a4ad189a8b03cf6a749ddb732b4a0014" },
+  { name = "u53.bin", size = 2097152, crc32 = "cb4c10f0", sha1 = "a622e8bd0c938b5d38b392b247400b744d8be288" },
+  { name = "u60.bin", size = 2097152, crc32 = "903096a7", sha1 = "a243e903fef7c4a7b71383263e82e42acd869261" },
+  { name = "u61.bin", size = 2097152, crc32 = "d89b7631", sha1 = "a66bb4955ca58fab8973ca37a0f971e9a67ce017" },
+  { name = "u62.bin", size = 2097152, crc32 = "292bfb6b", sha1 = "11b385991ee990eb5ef36e136b988802b5f90fa4" },
+  { name = "u6.bin", size = 2097152, crc32 = "9dfdafaf", sha1 = "f5cb450cdc78a20c3a74c6dac05c9ac3cba08327" },
+  { name = "u7.bin", size = 2097152, crc32 = "795b17d5", sha1 = "cbfc29f1df9600c82e0fdae00edd00da5b73e14c" },
+  { name = "eeprom-ddonpach.bin", size = 128, crc32 = "315fb546", sha1 = "7f597107d1610fc286413e0e93c794c80c0c554f" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: tapped, the shot; held, the laser
+a = "bomb"                # FBNeo's button 2: bombs
+# FBNeo's button 3 (RetroPad Y) is left out: it is autofire, which the board's service menu has
+# switched off by default (Shmups Wiki, https://shmups.wiki/library/DoDonPachi).
+
+[reset]
+# One player, the first ship (type A, red) and the first style (SHOT TYPE). The end is where
+# the d-pad and both buttons first answer.
+script = [
+  { press = [], frames = 1850 },         # the notice, typed out; no coin counts until it is over
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 60 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the ship select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first ship
+  { press = [], frames = 120 },          # the style select comes up
+  { press = ["b"], frames = 8 },         # shot: take SHOT TYPE
+  { press = [], frames = 476 },          # the launch
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

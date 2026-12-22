@@ -1,0 +1,50 @@
+# Dogyuun (1992), Toaplan.
+# The DIP switches are the set's defaults, but for the region (below): difficulty B (normal), 3
+# lives, one extra life at 200000. Rank climbs higher here than in the European version, which is
+# much easier (Shmups Wiki, https://shmups.wiki/library/Dogyuun).
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_dogyuun.cpp,
+# dogyuunRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/dogyuun.cpp), whose CRC-32 matches
+# for every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Dogyuun"
+core = "fbneo"
+settle_frames = 1         # Toaplan GP9001 driver, as Battle Garegga's (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "dogyuun.zip"
+members = [
+  { name = "tp022_01.r16", size = 524288, crc32 = "79eb2429", sha1 = "088c5ed0ed77557ab71f52cafe35028e3648ae1e" },
+  { name = "tp022_3.w92", size = 1048576, crc32 = "191b595f", sha1 = "89344946daa18087cc83f92027cf5da659b1c7a5" },
+  { name = "tp022_4.w93", size = 1048576, crc32 = "d58d29ca", sha1 = "90d142fef37764ef817347a2bed77892a288a077" },
+  { name = "tp022_5.w16", size = 2097152, crc32 = "d4c1db45", sha1 = "f5655467149ba737128c2f54c9c6cdaca6e4c35c" },
+  { name = "tp022_6.w17", size = 2097152, crc32 = "d48dc74f", sha1 = "081b5a00a2ff2bd82b98b30aab3cb5b6ae1014d5" },
+  { name = "tp022_2.w30", size = 262144, crc32 = "043271b3", sha1 = "c7eaa929e55dd956579b824ea9d20a1d0129a925" },
+]
+
+[core_options]
+fbneo-dipswitch-dogyuun-Region = "Japan"   # the region jumper; FBNeo's default is Europe
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires while held
+a = "bomb"                # FBNeo's button 2: uses the module the ship carries, once it has
+                          # one: a bomb, or a thruster (a burst of speed)
+y = "aux1"                # FBNeo's button 3: a tractor beam. Held, it grabs small enemies and
+                          # item containers; pressed again, drops them and the module (from
+                          # the Shmups Wiki; seen here: held, a field grows behind the ship)
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad, the shot and button 3
+# first answer, while the stage fades in.
+script = [
+  { press = [], frames = 600 },          # boot, the notice
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 317 },          # the launch scene, then the stage
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

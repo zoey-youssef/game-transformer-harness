@@ -1,0 +1,49 @@
+# Espgaluda (2003/10/15 Master Ver), Cave, on the IGS PGM. The settings are the set's
+# defaults; the region is Japan (the notice at boot).
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/pgm/d_pgm.cpp,
+# espgalRomDesc and the BIOS table it adds), SHA-1s from MAME 0.289 (src/mame/igs/pgm.cpp),
+# whose CRC-32 matches for every member (docs/roms.md, "Content tables").
+# Not listed: espgal_igs027a.bin, never dumped (NODUMP in both drivers).
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Espgaluda"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "espgal.zip"
+members = [
+  { name = "espgaluda_v100.u38", size = 2097152, crc32 = "08ecec34", sha1 = "bce2e7fb9105ed51603d09cbd3a9eeb5b8f47ee2" },
+  { name = "cave_t04801w064.u19", size = 8388608, crc32 = "6021c79e", sha1 = "fbc340dafb18aa3094de29b881318a5a9794e4bc" },
+  { name = "cave_a04801w064.u7", size = 8388608, crc32 = "26dd4932", sha1 = "9bbabb5a53cb5ba88397cc2c258980f3b70314ce" },
+  { name = "cave_a04802w064.u8", size = 8388608, crc32 = "0e6bf7a9", sha1 = "a7541e2b5a0df2bc62a5b347e54dbc2ed1922db2" },
+  { name = "cave_b04801w064.u1", size = 8388608, crc32 = "98dce13a", sha1 = "61d48b7117459f7babc022b68231f6928177a71d" },
+  { name = "cave_w04801b032.u17", size = 4194304, crc32 = "60298536", sha1 = "6b7333f16cce778c5725dbdf75a5446f0906397a" },
+  { name = "t01s.u18", size = 2097152, crc32 = "1a7123a0", sha1 = "cc567f577bfbf45427b54d6695b11b74f2578af3" },
+]
+
+[buttons]
+b = "shot"                # button A: tapped, the shot; held, the laser
+a = "aux1"                # button B: awakening on and off
+y = "bomb"                # button C: held, a barrier; released, a beam
+x = "aux2"                # button D: held, keeps firing the shot
+
+[reset]
+# One player, the first character (AGEHA). The end is where the d-pad and every button first
+# answer.
+script = [
+  { press = [], frames = 600 },          # the notice, the ranking
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the character select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first one
+  { press = [], frames = 240 },          # the how-to-play screen comes up
+  { press = ["b"], frames = 8 },         # shot: skip it
+  { press = [], frames = 347 },          # the opening scene, then the stage comes up
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

@@ -1,0 +1,53 @@
+# ESP Ra.De. (World, 1998 4/22 International Ver.), Cave / Atlus.
+# The board has no DIP switches: its settings are the ones in the set's EEPROM, rank NORMAL.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/cave/d_esprade.cpp,
+# espradeRomDesc), SHA-1s from MAME 0.289 (src/mame/atlus/cave.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "ESP Ra.De."
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "esprade.zip"
+members = [
+  { name = "u42.int", size = 524288, crc32 = "3b510a73", sha1 = "ab1666eb826cb4a71588d86831dd18a2ef1c2a33" },
+  { name = "u41.int", size = 524288, crc32 = "97c1b649", sha1 = "37a56b7b9662219a356aee3f4b5cbb774ac4950e" },
+  { name = "esp_u63.u63", size = 4194304, crc32 = "2f2fe92c", sha1 = "9519e365248bcec8419786eabb16fe4aae299af5" },
+  { name = "esp_u64.u64", size = 4194304, crc32 = "491a3da4", sha1 = "53549a2bd3edc7b5e73fb46e1421b156bb0c190f" },
+  { name = "esp_u65.u65", size = 4194304, crc32 = "06563efe", sha1 = "94e72da1f542b4e0525b4b43994242816b43dbdc" },
+  { name = "esp_u66.u66", size = 4194304, crc32 = "7bbe4cfc", sha1 = "e77d0ed7a11b5abca1df8a0eb20ac9360cf79e76" },
+  { name = "esp_u54.u54", size = 4194304, crc32 = "e7ca6936", sha1 = "b7f5ab67071a1d9dd3d2c1cd2304d9cdad68850c" },
+  { name = "esp_u55.u55", size = 4194304, crc32 = "f53bd94f", sha1 = "d0a74fb3d36fe522ef075e5ae44a9980da8abe2f" },
+  { name = "esp_u52.u52", size = 4194304, crc32 = "e7abe7b4", sha1 = "e98da45497e1aaf0d6ab352ec3e43c7438ed792a" },
+  { name = "esp_u53.u53", size = 4194304, crc32 = "51a0f391", sha1 = "8b7355cbad119f4e1add14e5cd5e343ec6706104" },
+  { name = "esp_u51.u51", size = 4194304, crc32 = "0b9b875c", sha1 = "ef05447cd8565ae24bb71db42342724622ad1e3e" },
+  { name = "esp_u19.u19", size = 4194304, crc32 = "f54b1cab", sha1 = "34d70bb5798de85d892c062001d9ac1d6604fd9f" },
+  { name = "eeprom-esprade.bin", size = 128, crc32 = "315fb546", sha1 = "7f597107d1610fc286413e0e93c794c80c0c554f" },
+]
+
+[buttons]
+b = "shot"                # button A: the main weapon
+a = "aux1"                # button B: the special weapon, one shot at a time
+y = "bomb"                # button C: held, a barrier; released, a blast. It spends the gauge
+
+[reset]
+# One player, the first character (YUSUKE SAGAMI). The end is where the d-pad and every button
+# first answer.
+script = [
+  { press = [], frames = 600 },          # the notice, the ranking
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the character select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first one
+  { press = [], frames = 140 },          # the how-to-play screen comes up
+  { press = ["b"], frames = 8 },         # shot: skip it
+  { press = [], frames = 516 },          # the opening scene, then the stage starts
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

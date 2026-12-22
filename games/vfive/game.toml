@@ -1,0 +1,48 @@
+# V-V (V-Five) (1993), Toaplan: the Japanese version of Grind Stormer; a clone of grindstm,
+# inside the merged grindstm.zip (in_parent). Only the program ROM differs. Where Grind Stormer
+# has bombs, this has a bar of upgrades to choose from, as in Gradius (Shmups Wiki,
+# https://shmups.wiki/library/V-V). The Genesis version is games/grind-stormer-md.
+# The DIP switches are the set's defaults: difficulty B (normal), 3 lives, extra lives at 300000
+# and 800000. The region is always Japan.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_vfive.cpp,
+# vfiveRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/vfive.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "V-V (Grind Stormer)"
+core = "fbneo"
+settle_frames = 1         # Toaplan GP9001 driver, as Battle Garegga's (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "vfive.zip"
+in_parent = true
+members = [
+  { name = "tp027_01.bin", size = 524288, crc32 = "731d50f4", sha1 = "794255d0a809cda9170f5bac473df9d7f0efdac8" },
+  { name = "tp027_02.bin", size = 1048576, crc32 = "877b45e8", sha1 = "b3ed8d8dbbe51a1919afc55d619d2b6771971493" },
+  { name = "tp027_03.bin", size = 1048576, crc32 = "b1fc6362", sha1 = "5e97e3cce31be57689d394a50178cda4d80cce5f" },
+]
+parents = [{ file = "grindstm.zip", members = [
+    { name = "01.bin", size = 524288, crc32 = "4923f790", sha1 = "1c2d66b432d190d0fb6ac7ca0ec0687aea3ccbf4" },
+    { name = "tp027_02.bin", size = 1048576, crc32 = "877b45e8", sha1 = "b3ed8d8dbbe51a1919afc55d619d2b6771971493" },
+    { name = "tp027_03.bin", size = 1048576, crc32 = "b1fc6362", sha1 = "5e97e3cce31be57689d394a50178cda4d80cce5f" },
+]}]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires while held
+a = "aux1"                # FBNeo's button 2: takes the upgrade lit on the bar, once an item lit one
+# FBNeo's button 3 (RetroPad Y) is left out: it did nothing in random play.
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and the shot first answer.
+script = [
+  { press = [], frames = 600 },          # boot, the notice
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 290 },          # the launch
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

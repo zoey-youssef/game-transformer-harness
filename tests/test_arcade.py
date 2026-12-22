@@ -1,0 +1,127 @@
+"""The play-only arcade games on FBNeo (their configs have no RAM variables yet) on the real core
+and the user's ROMs: their recordings replay in a fresh process, a savestate loads alike whatever
+the process ran before (docs/performance.md, "FBNeo and savestates"), and at the reset's end the
+d-pad and every mapped button answer. The regions game.toml sets take effect.
+
+Skips without the ROM or the pinned core, as on CI (docs/testing.md)."""
+
+import tomllib
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from gtharness import _native
+from gtharness.env import GAMES_DIR
+
+# The upright picture's own size (height, width) per game, so frames compare unresized.
+GAMES = {
+    "batrideru": (320, 240),
+    "bbakraid": (320, 240),
+    "ddonpach": (320, 240),
+    "dogyuun": (320, 240),
+    "espgal": (448, 224),
+    "esprade": (320, 240),
+    "samesame": (320, 240),
+    "sonicwi2": (224, 320),
+    "sstriker": (320, 240),
+    "truxton2": (320, 240),
+    "vfive": (320, 240),
+}
+# Mapped buttons that do nothing at the reset's end, each explained in its game.toml.
+NOT_YET = {("batrideru", "y"), ("bbakraid", "y"), ("dogyuun", "a"), ("vfive", "a")}
+# The option that makes a game run as Japanese, and a frame from power-on, nothing pressed, whose
+# picture tells the region: the boot notice, or for Aero Fighters 2 the title (Sonic Wings 2).
+REGIONS = {
+    "dogyuun": ("Region", "Japan", 300),
+    "sonicwi2": ("BIOS", "MVS Japan (J3)", 760),
+    "truxton2": ("For", "Japan", 720),
+}
+# RetroPad bits (RETRO_DEVICE_ID_JOYPAD_*).
+DPAD = {"up": 1 << 4, "down": 1 << 5, "left": 1 << 6, "right": 1 << 7}
+FACE = {"b": 1 << 0, "y": 1 << 1, "a": 1 << 8, "x": 1 << 9}
+# How long an input is held, and how long after that it may take to show.
+HELD, AFTER = 6, 40
+
+
+@pytest.mark.parametrize("game_id", GAMES)
+def test_recordings_replay_and_states_load_alike_in_a_fresh_process(game_id, replay_and_cold_load):
+    load = replay_and_cold_load(game_id, obs=GAMES[game_id], settle_frames=1, settled_steps=None)
+    # Why settling stays on: unsettled, a fresh process shows another first frame (FBNeo dupes
+    # it: docs/games.md, "Settle frames").
+    assert not np.array_equal(load.fresh_first_unsettled, load.warm_first)
+
+
+@pytest.mark.parametrize("game_id", GAMES)
+def test_a_recording_of_play_replays_in_a_fresh_process(
+    game_id, play_replays: Callable[[str], None]
+):
+    play_replays(game_id)
+
+
+def load(game_id: str, rom: Path, library: Path, options: dict[str, str]) -> _native.Core:
+    """The game's core with these core options, showing the upright picture unresized."""
+    config = _native.GameConfig.load(GAMES_DIR / game_id / "game.toml")
+    return _native.Core(
+        library,
+        rom,
+        library.parent.parent / "system",
+        options,
+        config.settle_frames,
+        *GAMES[game_id],
+        config.crop,
+        config.orientation,
+        "area",
+        False,
+        False,
+    )
+
+
+@pytest.mark.parametrize("game_id", REGIONS)
+def test_the_region_is_not_the_cores_default(game_id, rom, core):
+    # Without the option, or if the core stopped acting on it, the two pictures would be the same.
+    name, value, frame = REGIONS[game_id]
+    config = _native.GameConfig.load(GAMES_DIR / game_id / "game.toml")
+    assert config.core_options == {f"fbneo-dipswitch-{game_id}-{name}": value}
+    pictures = []
+    for options in (config.core_options, {}):
+        loaded = load(game_id, rom(game_id), core(game_id), options)
+        try:
+            pictures.append(loaded.step(frame, 0, 0.0).copy())
+        finally:
+            loaded.close()
+    assert pictures[1].any(), "the notice or title is up"
+    assert not np.array_equal(*pictures)
+
+
+@pytest.fixture(params=GAMES)
+def game(request, rom, core) -> Iterator[tuple[str, _native.Core]]:
+    """The game's id and its core, at the reset script's end."""
+    game_id = request.param
+    config = _native.GameConfig.load(GAMES_DIR / game_id / "game.toml")
+    loaded = load(game_id, rom(game_id), core(game_id), config.core_options)
+    try:
+        loaded.run_inputs(config.reset_inputs)
+        yield game_id, loaded
+    finally:
+        loaded.close()
+
+
+def test_every_input_answers_at_the_resets_end(game):
+    game_id, core = game
+    state = core.serialize()
+
+    def frames(buttons: int) -> list[bytes]:
+        core.unserialize(state)
+        return [
+            core.step(1, buttons if frame < HELD else 0, 0.0).tobytes()
+            for frame in range(HELD + AFTER)
+        ]
+
+    idle = frames(0)
+    assert frames(0) == idle, "the state resumes alike"
+    buttons = tomllib.loads((GAMES_DIR / game_id / "game.toml").read_text())["buttons"]
+    mapped = {name: FACE[name] for name in buttons}
+    silent = {name for name, bit in (DPAD | mapped).items() if frames(bit) == idle}
+    assert silent == {button for id_, button in NOT_YET if id_ == game_id}

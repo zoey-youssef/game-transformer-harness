@@ -128,6 +128,8 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Alien, Assault, Demon Attack, Gravitar, Ms. Pac-Man, Phoenix, Pong, Robot Tank, Seaquest, Space Invaders, Stargunner, Yars' Revenge | `atari-<rom>` (`atari-ms-pacman`, docs/games.md, "Atari (ALE core)") | the ROMs ale-py 0.12.1 bundles ("Atari ROMs" below); MD5s from ALE's game table |
 | Battle Garegga, Ketsui, DoDonPachi III and DoDonPachi Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | `bgaregga`, `ket`, `ddp3`, `ddpdojblk` (in `ddp3.zip`, `in_parent`), `gunbird`, `s1945` | names, sizes and CRC-32s from the pinned FBNeo's driver tables (`a836e52`, below); SHA-1s from MAME 0.289 (below); `[content]` and `orientation` (270) are final for all six; the rest is final for `gunbird` and `s1945` (`[buttons]`, `[ram]`, `[reset]` and `[episode]`) and a stub for the others until G4-G6 |
 | Batsugun and its Special Version | `batsugun`, `batsugunsp` (in `batsugun.zip`, `in_parent`) | as the row above; `[content]`, `orientation` (270), `[buttons]`, `[reset]` and the region (Japan, a DIP switch set in `[core_options]`) are final; no RAM variables yet, so `[episode]` is a stub |
+| Aero Fighters 2, Armed Police Batrider, Battle Bakraid Unlimited, DoDonPachi, Dogyuun, ESP Ra.De., Espgaluda, Fire Shark (as Same! Same! Same!), Grind Stormer (as V-V), Sorcer Striker, Truxton II | `sonicwi2`, `batrideru`, `bbakraid`, `ddonpach`, `dogyuun`, `esprade`, `espgal`, `samesame` (in `fireshrk.zip`, `in_parent`), `vfive` (in `grindstm.zip`, `in_parent`), `sstriker`, `truxton2` | as the rows above; play-only: no RAM variables, so `[episode]` is a stub, and the rest is final. All keep their set's default settings but for the region (below), which each `game.toml` names |
+| Grind Stormer (Genesis, USA) | `grind-stormer-md` | No-Intro, from libretro-database's `metadat/no-intro/` at `ede7f0e`; play-only, as the row above |
 
 FBNeo's driver tables list each member's name, size and CRC-32 but no SHA-1, which `members`
 needs, so the arcade tables take each member's name, size and CRC-32 from FBNeo at the
@@ -139,14 +141,27 @@ MAME's CRC-32 and size match FBNeo's:
 |---|---|---|
 | `bgaregga` | [`toaplan/d_battleg.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_battleg.cpp) | [`toaplan/raizing.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/raizing.cpp) |
 | `batsugun`, `batsugunsp` | [`toaplan/d_batsugun.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_batsugun.cpp) | [`toaplan/batsugun.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/batsugun.cpp) |
-| `ket`, `ddp3`, `ddpdojblk` | [`pgm/d_pgm.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/pgm/d_pgm.cpp) | [`igs/pgm.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/igs/pgm.cpp) |
+| `ket`, `ddp3`, `ddpdojblk`, `espgal` | [`pgm/d_pgm.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/pgm/d_pgm.cpp) | [`igs/pgm.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/igs/pgm.cpp) |
 | `gunbird`, `s1945` | [`psikyo/d_psikyo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/psikyo/d_psikyo.cpp) | [`psikyo/psikyo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/psikyo/psikyo.cpp) |
+| `batrideru` | [`toaplan/d_batrider.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_batrider.cpp) | [`toaplan/raizing_batrider.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/raizing_batrider.cpp) |
+| `bbakraid` | [`toaplan/d_bbakraid.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_bbakraid.cpp) | [`toaplan/raizing_batrider.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/raizing_batrider.cpp) |
+| `sstriker` | [`toaplan/d_mahoudai.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_mahoudai.cpp) | [`toaplan/raizing.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/raizing.cpp) |
+| `dogyuun` | [`toaplan/d_dogyuun.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_dogyuun.cpp) | [`toaplan/dogyuun.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/dogyuun.cpp) |
+| `truxton2` | [`toaplan/d_truxton2.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_truxton2.cpp) | [`toaplan/truxton2.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/truxton2.cpp) |
+| `vfive` | [`toaplan/d_vfive.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_vfive.cpp) | [`toaplan/vfive.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/vfive.cpp) |
+| `samesame` | [`toaplan/d_toaplan1.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_toaplan1.cpp) | [`toaplan/fireshrk.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/fireshrk.cpp) |
+| `ddonpach` | [`cave/d_dodonpachi.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/cave/d_dodonpachi.cpp) | [`atlus/cave.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/atlus/cave.cpp) |
+| `esprade` | [`cave/d_esprade.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/cave/d_esprade.cpp) | [`atlus/cave.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/atlus/cave.cpp) |
+| `sonicwi2` | [`neogeo/d_neogeo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/neogeo/d_neogeo.cpp) | [`hash/neogeo.xml`](https://github.com/mamedev/mame/blob/mame0289/hash/neogeo.xml), [`snk/neogeo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/snk/neogeo.cpp) |
 
 MAME 0.289 is the latest MAME release before the FBNeo pin (2026-07-30; the pin is from
 2026-11-10), so its tables are the closest to what FBNeo follows, and the user's sets are MAME
-merged sets. Every member's CRC-32 and size agree between the two, so no member lacks a SHA-1.
+merged sets. Every member's CRC-32 and size agree between the two (MAME loads Aero Fighters 2's
+`075-p1.p1` in two parts and gives the size of one), so no member lacks a SHA-1.
 A set's table is FBNeo's driver table plus the BIOS table it adds (`STDROMPICKEXT`): the
-PGM sets carry their BIOS ROMs inside their own zip, so they have no `[[bios]]`. Members
+PGM sets carry their BIOS ROMs inside their own zip, so they have no `[[bios]]`. Neither has
+`sonicwi2`, whose zip holds the Neo Geo's BIOS: of FBNeo's many versions, all optional but one,
+it lists that one, and the Japanese one the config runs on. Members
 that were never dumped (`NODUMP` in both drivers: the PGM sets' `*_igs027a.bin`, Gunbird's
 `3020.u19` and `3021.u69`, Strikers 1945's `4-u59.bin`) are left out, as no set holds them.
 When the FBNeo pin moves, compare its tables again (docs/cores.md, "Bumping a pin").
@@ -181,6 +196,19 @@ and Soldier Blade, made for score contests, are games of their own, not releases
 | Super Star Soldier (USA) | Super Star Soldier (Japan) |
 | Veigues (USA) | Veigues - Tactical Gladiator (Japan) (En) |
 | Sinistron (USA) | Violent Soldier (Japan) (En) |
+
+An arcade game that would run as its European or Korean version runs as the Japanese one
+instead, unless the [Shmups Wiki](https://shmups.wiki) says players treat another as the
+reference; an American set stays American, and a World set changes only for a difference in
+play. The other releases in a merged set get no config of their own. Of the sets here:
+
+- `dogyuun` and `truxton2` switch by a core option, and `sonicwi2` by the BIOS it runs on;
+- Fire Shark and Grind Stormer can't switch, but their zips hold the Japanese sets, `samesame`
+  (the one-player original) and `vfive`, which play by other rules (their `game.toml`s say how);
+- `sstriker` stays European: FBNeo offers no Japan for it, and the Japanese set, `mahoudai`, isn't
+  in its zip;
+- `ddonpach` and `esprade` stay World: the wiki names no difference in play;
+- `batrideru` and `bbakraid` are American, and `espgal` is Japanese already.
 
 Four arcade sets on Cave's CV1000 board are left out as well: Mushihimesama (`mushisam`),
 Mushihimesama Futari Black Label (`futaribl`), Espgaluda II (`espgal2`) and DoDonPachi

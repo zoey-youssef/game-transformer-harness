@@ -1,0 +1,45 @@
+# Truxton II (1992), Toaplan; Tatsujin Oh in Japan, as this runs.
+# The DIP switches are the set's defaults, but for the region (below): difficulty B, 3 lives, extra
+# lives at 70000 and 200000. In the American and European versions shots do more damage and enemies
+# fire less often (Shmups Wiki, https://shmups.wiki/library/Tatsujin_Ou).
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_truxton2.cpp,
+# truxton2RomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/truxton2.cpp), whose CRC-32 matches
+# for every member (docs/roms.md, "Content tables").
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Truxton II"
+core = "fbneo"
+settle_frames = 1         # Toaplan GP9001 driver, as Battle Garegga's (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "truxton2.zip"
+members = [
+  { name = "tp024_1.bin", size = 524288, crc32 = "f5cfe6ee", sha1 = "30979888a4cd6500244117748f28386a7e20a169" },
+  { name = "tp024_4.bin", size = 1048576, crc32 = "805c449e", sha1 = "fdf985344145bd320b88b9b0c25e73066c9b2ada" },
+  { name = "tp024_3.bin", size = 1048576, crc32 = "47587164", sha1 = "bac493e2d5507286b984957b289c929335d27eaa" },
+  { name = "tp024_2.bin", size = 524288, crc32 = "f2f6cae4", sha1 = "bb4e8c36531bed97ced4696ca12fd40ede2531aa" },
+]
+
+[core_options]
+fbneo-dipswitch-truxton2-For = "Japan"   # the region jumper; FBNeo's default is Europe
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires while held
+a = "bomb"                # FBNeo's button 2: the skull bomb
+# FBNeo's button 3 (RetroPad Y) is left out: it did nothing in random play.
+
+[reset]
+# One player; there is nothing to choose. The end is where the d-pad and both buttons first
+# answer.
+script = [
+  { press = [], frames = 800 },          # boot, the notice, the intro starts
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the intro goes on
+  { press = ["start"], frames = 8 },     # one player; it works during the intro too
+  { press = [], frames = 403 },          # the launch
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends

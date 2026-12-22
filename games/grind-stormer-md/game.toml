@@ -1,0 +1,33 @@
+# Grind Stormer (Genesis, USA) (1994), Tengen / Toaplan. The arcade version is games/vfive.
+# Hashes from No-Intro (libretro-database's metadat/no-intro/ at ede7f0e), whose name for it is
+# "Grind Stormer (USA)". The picture's size changes from screen to screen.
+# The settings are the ones its options screen starts on: GAME TYPE GRIND STORMER (the other
+# is V-FIVE), difficulty MODERATE, 3 lives.
+# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+
+title = "Grind Stormer"
+core = "genesis_plus_gx"
+settle_frames = 0
+orientation = 0           # the Genesis picture is horizontal (the game scrolls vertically)
+
+[content]
+file = "Grind_Stormer_USA.md"
+size = 1048576
+sha1 = "8f93445e2d0b1798f680dda26a3d31f8aee88f01"
+crc32 = "7e6bef15"
+
+[buttons]
+a = "shot"                # the Genesis C button: fires while held
+b = "bomb"                # the Genesis B button: bombs, for the power gauge
+# RetroPad Y, the Genesis A button, is left out: it fires as C does.
+
+[reset]
+# The end is where the d-pad and both buttons first answer.
+script = [
+  { press = [], frames = 600 },          # the logos, then the title comes up
+  { press = ["start"], frames = 8 },     # start a one-player game
+  { press = [], frames = 290 },          # the stage name, then the launch
+]
+
+[episode]
+terminate = "0"           # stub until the RAM variables are mapped: never ends
