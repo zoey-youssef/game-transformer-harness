@@ -161,6 +161,28 @@ entries. Strikers 1945 runs on Gunbird's board and core, and its 68000 spent two
 its instructions in a wait loop that Gunbird's entries didn't cover: with an entry of its own
 in each table a step takes half the host's work (docs/cores.md, "Forks").
 
+### PC Engine HuCards from a table
+
+Play-only PC Engine games differ only in their file, their two buttons and their reset, so
+`scripts/pce_configs.py` writes their configs from one table, `scripts/pce_games.toml` (its
+header explains an entry):
+
+1. `uv run python scripts/pce_configs.py entry <rom>` prints an entry with the name, size and
+   hashes filled in; compare those with No-Intro's. The id ends in `-pce`, since many of these
+   games share their name with an arcade set, and is short: it can't change later.
+2. Fill in the buttons and the reset, found as for Gunhed (below), and add it to the table. The script
+   refuses a reset that presses nothing and a missing button, unless the entry gives the
+   reason (`stub`, `unused`), which goes into the config.
+3. `uv run python scripts/pce_configs.py write --rom-dir <dir>` writes `games/<id>/game.toml`
+   for every entry whose config differs from it, once it has found the ROM and checked its
+   hashes.
+4. The audit, the content table and the sweep, as for any game (steps 3 and 10 above).
+
+`tests/test_pce_configs.py` compares the table with the configs, so CI, which has no ROMs,
+notices when only one of the two changed. A written config says so in its first line, and the
+script never overwrites one without that line. When a game gets RAM variables, delete the line
+and the game's entry: from then on its config is edited by hand, as Gunhed's is.
+
 ### Example: Gunhed
 
 `games/gunhed` is the worked example; copy its layout for a new game.

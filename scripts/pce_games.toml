@@ -1,0 +1,20 @@
+# PC Engine HuCard games whose configs scripts/pce_configs.py writes (docs/games.md, "PC
+# Engine HuCards from a table"). One table per game, named by its id:
+#
+#   [some-game-pce]                         # ends in -pce: many share a name with an arcade set
+#   title = "Some Game"                     # the name on its title screen
+#   file = "Some Game (Japan).pce"          # its No-Intro name
+#   size = 262144                           # size and hashes, No-Intro's
+#   sha1 = "..."
+#   crc32 = "..."
+#   buttons = { b = "shot", a = "bomb" }    # what II (b) and I (a) do, as action slots
+#   reset = [                               # from power-on to the first frame the ship answers
+#     { press = [], frames = 300, why = "the title fades in" },
+#     { press = ["start"], frames = 4, why = "Run: start the game" },
+#   ]
+#   unused = "..."                          # only without b or a: why it isn't there
+#   stub = "..."                            # only while the reset presses nothing: why
+#   notes = "..."                           # optional: comment lines for the config
+#
+# `pce_configs.py entry <file>` prints one with the file's part filled in. Games with RAM
+# variables aren't here: their configs are edited by hand.

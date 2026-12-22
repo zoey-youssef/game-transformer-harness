@@ -150,6 +150,43 @@ that were never dumped (`NODUMP` in both drivers: the PGM sets' `*_igs027a.bin`,
 `3020.u19` and `3021.u69`, Strikers 1945's `4-u59.bin`) are left out, as no set holds them.
 When the FBNeo pin moves, compare its tables again (docs/cores.md, "Bumping a pin").
 
+### Releases left out
+
+Some PC Engine games came out in several regions, or under another name, on nearly the same
+card. Each gets one config: for the American release where there is one, as its text is in
+English, and for Gunhed the Japanese one, which had a config already. The others (No-Intro's
+names) are known and left out on purpose. Configs for the games on the left are added through
+the table (docs/games.md, "PC Engine HuCards from a table"), Gunhed's aside; a left-out release
+can be added there as a game of its own. The "Special Version" cards of Gunhed, Final Soldier
+and Soldier Blade, made for score contests, are games of their own, not releases.
+
+| Game | Left out |
+|---|---|
+| Aero Blasters (USA) | Aero Blasters (Japan) (En) |
+| Gunhed (Japan) (`gunhed`) | Blazing Lazers (USA) |
+| Cyber-Core (USA) | Cyber Core (Japan) (En) |
+| Dead Moon (USA) | Dead Moon - Getsu Sekai no Akumu (Japan) (En) |
+| Deep Blue (USA) | Deep Blue - Kaitei Shinwa (Japan) (En) |
+| Dragon Spirit (USA) | Dragon Spirit (Japan) (En) |
+| Fantasy Zone (USA) | Fantasy Zone (Japan) (En) |
+| Galaga '90 (USA) | Galaga '88 (Japan) (En); Galaga '90 (Hong Kong) (En) (Unl) |
+| SideArms (USA) | Hyper Dyne - SideArms (Hong Kong) (En) (Unl); Hyper Dyne - SideArms (Japan) (En) |
+| Magical Chase (USA) | Magical Chase (Japan) |
+| Ordyne (USA) | Ordyne (Japan) |
+| Psychosis (USA) | Paranoia (Japan) (En) |
+| R-Type (USA) | R-Type I (Hong Kong) (En) (Unl); R-Type I (Japan) (En); R-Type II (Hong Kong) (En) (Unl); R-Type II (Japan) (En) (V1.1); R-Type II (Japan) (En) |
+| Raiden (USA) | Raiden (Japan) (En) |
+| Soldier Blade (USA) | Soldier Blade (Japan) (En) |
+| Super Star Soldier (USA) | Super Star Soldier (Japan) |
+| Veigues (USA) | Veigues - Tactical Gladiator (Japan) (En) |
+| Sinistron (USA) | Violent Soldier (Japan) (En) |
+
+Four arcade sets on Cave's CV1000 board are left out as well: Mushihimesama (`mushisam`),
+Mushihimesama Futari Black Label (`futaribl`), Espgaluda II (`espgal2`) and DoDonPachi
+DaiFukkatsu (`ddpdfk`). The pinned FBNeo runs them, but they can't be recorded: their savestates
+are about 143 to 152 MB, and a recording's start state may be at most 64 MiB
+(docs/recording-format.md).
+
 ### Atari ROMs
 
 The Atari games' ROMs are the ones the ale-py wheel bundles (ale-py 0.12.1, the release our
