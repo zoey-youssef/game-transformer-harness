@@ -31,7 +31,7 @@ def testcore_path() -> Path:
     return build_testcore()
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def rom() -> Callable[[str], Path]:
     """``rom(game_id)``: the game's content file in the ROM directory (GTH_ROM_DIR or the user
     config's rom_dir), found by SHA-1. Skips the test when the directory is unset or the file
@@ -50,7 +50,7 @@ def rom() -> Callable[[str], Path]:
     return find
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def core() -> Callable[..., Path]:
     """``core(game_id, data_dir=DATA_DIR)``: the game's core in ``data_dir/cores/``. Skips the
     test when it is missing or isn't the build `cores.lock` pins for this platform (a ROM test

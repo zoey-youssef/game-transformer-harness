@@ -1,0 +1,51 @@
+# The purple gems toward the weapon's next level.
+# The savestates are moments of one invincible run, which tests/test_gunhed.py makes (README.md,
+# "Savestates").
+# gth ram-search gunhed data games/gunhed/searches/gems.toml
+space = "system_ram"
+views = ["le1"]
+
+[[step]]                  # none
+state = "states/run-480.state"
+expect = "equals"
+value = 0
+
+[[step]]                  # one
+state = "states/run-900.state"
+expect = "equals"
+value = 1
+
+[[step]]                  # two
+state = "states/run-1225.state"
+expect = "equals"
+value = 2
+
+[[step]]                  # three
+state = "states/run-1300.state"
+expect = "equals"
+value = 3
+
+[[step]]                  # a new level
+state = "states/run-3400.state"
+expect = "equals"
+value = 0
+
+[[step]]                  # one
+state = "states/run-4000.state"
+expect = "equals"
+value = 1
+
+[[step]]                  # kept over a level from an item
+state = "states/run-4500.state"
+expect = "equals"
+value = 1
+
+[[step]]                  # two
+state = "states/run-5500.state"
+expect = "equals"
+value = 2
+
+[[step]]                  # in Area 2
+state = "states/run-7900.state"
+expect = "equals"
+value = 2

@@ -1,0 +1,56 @@
+# The phase of a fight that stops the stage, at Area 1's mini-boss and boss.
+# The savestates are moments of one invincible run, which tests/test_gunhed.py makes (README.md,
+# "Savestates").
+# gth ram-search gunhed data games/gunhed/searches/fight.toml
+space = "system_ram"
+views = ["le1"]
+
+[[step]]                  # none
+state = "states/run-480.state"
+expect = "equals"
+value = 0
+
+[[step]]                  # the mini-boss comes
+state = "states/run-1950.state"
+expect = "equals"
+value = 3
+
+[[step]]                  # its fight
+state = "states/run-2500.state"
+expect = "equals"
+value = 5
+
+[[step]]                  # it explodes
+state = "states/run-2930.state"
+expect = "equals"
+value = 6
+
+[[step]]                  # its points
+state = "states/run-3000.state"
+expect = "equals"
+value = 7
+
+[[step]]                  # none
+state = "states/run-3500.state"
+expect = "equals"
+value = 0
+
+[[step]]                  # the boss comes
+state = "states/run-5010.state"
+expect = "equals"
+value = 3
+
+[[step]]                  # its fight
+state = "states/run-5500.state"
+expect = "equals"
+value = 5
+
+[[step]]                  # its points
+state = "states/run-6450.state"
+expect = "equals"
+value = 7
+
+[[step]]                  # Area 2
+state = "states/run-7000.state"
+expect = "equals"
+value = 0

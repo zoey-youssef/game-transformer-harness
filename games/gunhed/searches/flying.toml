@@ -1,0 +1,43 @@
+# The ship's state: 3 in play. Sit still from the reset, as in lives.toml, and lose two ships.
+# gth ram-search gunhed data games/gunhed/searches/flying.toml
+space = "system_ram"
+views = ["le1"]
+
+[[step]]                  # the first ship
+expect = "equals"
+value = 3
+
+[[step]]                  # still flies
+frames = 200
+expect = "equals"
+value = 3
+
+[[step]]                  # shot down (frame 356)
+frames = 200
+expect = "equals"
+value = 0
+
+[[step]]                  # the next hasn't come
+frames = 180
+expect = "equals"
+value = 0
+
+[[step]]                  # it flies (from 627)
+frames = 100
+expect = "equals"
+value = 3
+
+[[step]]                  # still
+frames = 300
+expect = "equals"
+value = 3
+
+[[step]]                  # shot down (1070)
+frames = 200
+expect = "equals"
+value = 0
+
+[[step]]                  # the last one flies
+frames = 250
+expect = "equals"
+value = 3

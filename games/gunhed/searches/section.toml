@@ -1,0 +1,46 @@
+# The area's section, from 0: up once the first rows of the next one have scrolled in.
+# The savestates are moments of one invincible run, which tests/test_gunhed.py makes (README.md,
+# "Savestates").
+# gth ram-search gunhed data games/gunhed/searches/section.toml
+space = "system_ram"
+views = ["le1"]
+
+[[step]]                  # Area 1's first section
+state = "states/run-480.state"
+expect = "equals"
+value = 0
+
+[[step]]                  # its second
+state = "states/run-900.state"
+expect = "equals"
+value = 1
+
+[[step]]                  # at its mini-boss
+state = "states/run-2500.state"
+expect = "equals"
+value = 1
+
+[[step]]                  # near its end
+state = "states/run-3500.state"
+expect = "equals"
+value = 1
+
+[[step]]                  # its last
+state = "states/run-3600.state"
+expect = "equals"
+value = 2
+
+[[step]]                  # at the boss
+state = "states/run-5500.state"
+expect = "equals"
+value = 2
+
+[[step]]                  # Area 2's first
+state = "states/run-7000.state"
+expect = "equals"
+value = 0
+
+[[step]]                  # and second
+state = "states/run-7900.state"
+expect = "equals"
+value = 1

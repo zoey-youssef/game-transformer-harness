@@ -1,0 +1,64 @@
+# The pixels of the next row, 0 to 7, every 6 frames as the stage scrolls (its speed changes), and
+# 0 in the fights, where the stage has stopped at a whole row.
+# The savestates are moments of one invincible run, which tests/test_gunhed.py makes (README.md,
+# "Savestates").
+# gth ram-search gunhed data games/gunhed/searches/scroll_pixel.toml
+space = "system_ram"
+views = ["le1"]
+
+[[step]]                  # the first ship flies: the stage scrolls
+frames = 250
+expect = "equals"
+value = 6
+
+[[step]]
+frames = 6
+expect = "equals"
+value = 3
+
+[[step]]
+frames = 6
+expect = "equals"
+value = 7
+
+[[step]]
+frames = 6
+expect = "equals"
+value = 2
+
+[[step]]
+frames = 6
+expect = "equals"
+value = 4
+
+[[step]]
+frames = 6
+expect = "equals"
+value = 4
+
+[[step]]
+frames = 6
+expect = "equals"
+value = 4
+
+[[step]]
+frames = 6
+expect = "equals"
+value = 2
+
+[[step]]
+frames = 6
+expect = "equals"
+value = 0
+
+[[step]]                  # the mini-boss's fight
+state = "states/run-2500.state"
+frames = 60
+expect = "equals"
+value = 0
+
+[[step]]                  # the boss's fight
+state = "states/run-5500.state"
+frames = 60
+expect = "equals"
+value = 0

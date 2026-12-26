@@ -6,7 +6,9 @@ the ROM or the pinned core, as on CI (docs/testing.md)."""
 
 import itertools
 import random
+import shutil
 import tomllib
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -63,6 +65,17 @@ def test_a_scripted_session_scores_dies_ends_and_replays(rom, core, tmp_path: Pa
             "game_over": 0,
             "playing": 1,
             "cleared": 0,
+            "section": 0,
+            "scroll_row": 59,
+            "scroll_pixel": 0,
+            "fight": 0,
+            "flying": 1,
+            "position": 1000472,
+            "weapon": 0,
+            "power": 0,
+            "gems": 0,
+            "option": 0,
+            "respawns": 0,
         }
 
         # Shoot the first wave from where the ship starts.
@@ -161,15 +174,49 @@ def test_an_area_clear_does_not_end_the_episode(rom, core):
     assert changes == [(159, 0x80, 1), (272, 0x80, 2), (295, 0, 2)]
 
 
-@pytest.mark.parametrize("name", ["score", "lives", "bombs", "mode", "stage"])
-def test_search_script_finds_the_configs_address(rom, core, name: str):
+RUN_STEPS = (480, 900, 1100, 1210, 1225, 1300, 1500, 1950, 2500, 2930, 3000, 3400, 3500, 3600)
+RUN_STEPS += (3700, 4000, 4300, 4500, 4900, 5010, 5500, 6450, 7000, 7400, 7900)
+
+
+@pytest.fixture(scope="module")
+def run_searches(rom, core, tmp_path_factory):
+    """A copy of games/gunhed/searches/ with the `states/run-<step>.state` its scripts load: the
+    savestates after `RUN_STEPS` of an invincible run from the reset, the shot held and a
+    seeded random direction every 20 steps, through Area 1 into Area 2."""
+    directory = tmp_path_factory.mktemp("gunhed") / "searches"
+    shutil.copytree(SEARCHES, directory)
+    (directory / "states").mkdir(exist_ok=True)
+    env, _, _ = _env(rom, core, credits=1)
+    rng = random.Random(1)
+    try:
+        env.reset()
+        for step in range(1, max(RUN_STEPS) + 1):
+            if env._core.memory(2)[INVINCIBLE] != 0xFF:
+                poke_work_ram(env, INVINCIBLE, 0xFF)
+            if step % 20 == 1:
+                direction = rng.randrange(9)
+            env.step(direction * 16 + SHOT)
+            if step in RUN_STEPS:
+                state = directory / "states" / f"run-{step}.state"
+                state.write_bytes(env._core.serialize())
+    finally:
+        env.close()
+    return directory
+
+
+SCRIPTS = ["score", "lives", "bombs", "mode", "stage", "section", "scroll_row", "scroll_pixel"]
+SCRIPTS += ["fight", "flying", "weapon", "power", "gems", "option"]
+
+
+@pytest.mark.parametrize("name", SCRIPTS)
+def test_search_script_finds_the_configs_address(rom, core, run_searches, name: str):
     """Each script in games/gunhed/searches/ narrows to its game.toml variable alone: the
     evidence for the addresses, rerun so a core bump that moves them is caught."""
     rom("gunhed")
     core_path = core("gunhed")
-    script = SEARCHES / f"{name}.toml"
+    script = run_searches / f"{name}.toml"
     states = [
-        SEARCHES / step["state"]
+        run_searches / step["state"]
         for step in tomllib.loads(script.read_text())["step"]
         if "state" in step
     ]
@@ -356,7 +403,120 @@ GUNHED_GAME = {
         *((24760, 100000), (30765, 200000), (36382, 120000), (44607, 300000), (51844, 500000)),
         (81677, 10000000),  # Area 9's last boss
     ],
+    # {position: steps} of every fight that holds the stage in Areas 1 to 8.
+    "held": {
+        1102408: 1112,
+        1203120: 1475,
+        2105880: 1311,
+        2203360: 903,
+        3202704: 1623,
+        4114632: 781,
+        4214600: 1612,
+        5204480: 2491,
+        6306800: 2422,
+        7000888: 446,
+        7200800: 578,
+        7202880: 3321,
+        8204640: 1531,
+    },
+    # Where each of credit 1's spare ships was lost, and where the next one started.
+    "back": [
+        (2002863, 2000248),
+        (2001724, 2000248),
+        (2002561, 2000248),
+        (2002308, 2000248),
+    ],
+    # Weapon changes, and the steps of those with no item seen at the ship the step before: shot
+    # free of its carrier and picked up within the step.
+    "weapons": (21, [1329, 1339, 4799, 14629, 16516, 32023, 38040]),
+    # Changes of the other things the ship has, while it flies.
+    "changes": {
+        "power up": 7,
+        "power down": 1,
+        "gems up": 29,
+        "gems down": 6,
+        "option up": 15,
+        "option down": 10,
+        "respawns up": 3,
+    },
 }
+
+
+class Course:
+    """Checks `position` and what the ship has, one step after another (README.md, "The stage's
+    position" and "What the ship has"). Holds what the whole-game test pins of them."""
+
+    def __init__(self, ram, memory):
+        self.before, self.best, self.dips = ram, ram["position"], 0
+        self.held = {}  # {position: steps the stage stood still there in a fight}
+        self.back = []  # where each lost ship was, and where the next one starts
+        self.lost = None  # while no ship flies: where the last one was, and its `respawns`
+        self.memory = memory
+        self.changes = Counter()  # {"<variable> up" or "down": times}, of a ship in play
+        self.picked, self.loose = 0, []
+
+    def step(self, step, ram, memory, continued):
+        was, self.before = self.before, ram
+        memory_before, self.memory = self.memory, memory
+        now, area = ram["position"], ram["stage"]
+        if continued:  # the continue script has played on into the section
+            lost, _ = self.lost
+            assert now // 100_000 == lost // 100_000 and now < lost, (step, ram)
+            self.lost, self.best = None, now
+            return
+        assert (now > 0) == (ram["mode"] == 0 and ram["playing"] == 1), (step, ram)
+        assert ram["weapon"] <= 3 and ram["power"] <= 6 and ram["option"] <= 4, (step, ram)
+        if was["flying"] and not ram["flying"] and was["mode"] == ram["mode"] == 0:
+            self.lost = was["position"], was["respawns"]
+        if not now or not was["position"]:
+            return
+        if self.lost is not None:
+            # The next ship appears in place if one of `respawns` is left, and uses it up. Else it
+            # starts in the first 32 rows of the section the last one was lost in.
+            if ram["flying"] and not was["flying"]:
+                assert (ram["weapon"], ram["power"], ram["option"]) == (0, 0, 0), (step, ram)
+                lost, respawns = self.lost
+                self.back.append((lost, now))
+                assert ram["respawns"] == max(0, respawns - 1), (step, was, ram)
+                if respawns:
+                    assert 0 <= now - lost <= 256, (step, lost, ram)
+                else:
+                    assert now // 100_000 == lost // 100_000 and now % 100_000 <= 256, (step, ram)
+                self.lost, self.best = None, now
+            return
+        if ram["fight"] >= 5 and was["fight"] >= 5 and area < 9:
+            assert now == was["position"], (step, was, ram)
+            self.held[now] = self.held.get(now, 0) + 1
+        if area < 9:
+            # Only up, but for the steps on which `section` hasn't caught up.
+            self.dips = self.dips + 1 if now < self.best else 0
+            assert self.dips <= 9 and now > self.best - 100_000, (step, self.best, was, ram)
+        self.best = max(self.best, now)
+        if ram["flying"] and was["flying"]:
+            for name in ("power", "gems", "option", "respawns"):
+                if ram[name] != was[name]:
+                    up = ram[name] > was[name]
+                    self.changes[f"{name} {'up' if up else 'down'}"] += 1
+                    if name in ("gems", "respawns"):  # one by one; the gems back to 0 at a level
+                        assert ram[name] == (was[name] + 1 if up else 0), (step, was, ram)
+            if ram["weapon"] != was["weapon"]:
+                self.picked += 1
+                if not items_near_ship(memory_before):
+                    self.loose.append(step)
+
+
+def items_near_ship(memory):
+    """The kinds of the letters, gems and numbers (README.md, "Items") within 40 pixels of the
+    ship."""
+    x, y, kind, what = 0x11F0, 0x1160, 0x1100, 0x1250
+    return [
+        memory[kind + slot]
+        for slot in range(1, 48)
+        if memory[what + slot] == 0x2B
+        and memory[kind + slot] in (0x08, 0x19, 0x1A, 0x1B)
+        and abs(memory[x + slot] - memory[x]) <= 40
+        and abs(memory[y + slot] - memory[y]) <= 40
+    ]
 
 
 def test_gunhed_s_ram_through_a_whole_game(rom, core):
@@ -376,6 +536,7 @@ def test_gunhed_s_ram_through_a_whole_game(rom, core):
         _, info = env.reset()
         deaths, stages, credit_2, most_points, bonuses, ending = [], [], None, 0, [], None
         before = dict(info["ram"])
+        course = Course(before, env.memory(2))
         for step in itertools.count(1):
             invincible = before["stage"] == 1 or credit_2 is not None
             if invincible != (env._core.memory(2)[INVINCIBLE] == 0xFF):
@@ -391,6 +552,7 @@ def test_gunhed_s_ram_through_a_whole_game(rom, core):
             else:
                 most_points = max(most_points, terms["score"])
             assert not truncated
+            course.step(step, dict(ram), env.memory(2), info["credit"] == 2 and credit_2 is None)
             assert ram["playing"] == 1 - ram["cleared"], (step, ram)
             if ram["lives"] < before["lives"]:
                 assert terms["life_loss"] == 1, (step, before, ram)
@@ -426,8 +588,36 @@ def test_gunhed_s_ram_through_a_whole_game(rom, core):
         "cleared": step,
         "most_points": most_points,
         "bonuses": bonuses,
+        "held": course.held,
+        "back": course.back,
+        "weapons": (course.picked, course.loose),
+        "changes": dict(course.changes),
     }
     assert observed == GUNHED_GAME, str(observed)
+
+
+def test_a_lost_ship_comes_back_in_place_while_respawns_are_left(rom, core):
+    """At Area 1's boss with 2 `respawns` (written), two ships come back in the fight and use
+    them up; the third lost ship starts the section again (README.md, "The stage's position")."""
+    env, _, _ = _env(rom, core, credits=1)
+    rng = random.Random(4)
+    try:
+        _, info = env.reset()
+        course = Course(info["ram"], env.memory(2))
+        for step in range(5700):
+            if step % 20 == 0:
+                direction = rng.randrange(9)
+            if step < 5200:
+                poke_work_ram(env, INVINCIBLE, 0xFF)
+            if step == 5200:
+                poke_work_ram(env, 0x389, 2)
+                course.before["respawns"] = 2
+            _, _, terminated, _, info = env.step(direction * 16 + SHOT)
+            assert not terminated, (step, info["ram"])
+            course.step(step, dict(info["ram"]), env.memory(2), False)
+    finally:
+        env.close()
+    assert course.back == [(1203120, 1203120), (1203120, 1203120), (1203120, 1200248)]
 
 
 def test_the_attract_demo_is_not_play(rom, core):

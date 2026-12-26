@@ -1,0 +1,41 @@
+# The weapon's level.
+# The savestates are moments of one invincible run, which tests/test_gunhed.py makes (README.md,
+# "Savestates").
+# gth ram-search gunhed data games/gunhed/searches/power.toml
+space = "system_ram"
+views = ["le1"]
+
+[[step]]                  # a new ship
+state = "states/run-480.state"
+expect = "equals"
+value = 0
+
+[[step]]                  # the first item
+state = "states/run-900.state"
+expect = "equals"
+value = 2
+
+[[step]]                  # still
+state = "states/run-3000.state"
+expect = "equals"
+value = 2
+
+[[step]]                  # enough gems
+state = "states/run-3400.state"
+expect = "equals"
+value = 3
+
+[[step]]                  # still
+state = "states/run-4000.state"
+expect = "equals"
+value = 3
+
+[[step]]                  # the next level
+state = "states/run-4500.state"
+expect = "equals"
+value = 4
+
+[[step]]                  # in Area 2
+state = "states/run-7900.state"
+expect = "equals"
+value = 4

@@ -86,6 +86,88 @@ size = 1                  # 3: the game is cleared, from 4 frames after Area 9's
 encoding = "le"           # puts `stage` back to 1, through THE END and the credits
 equals = 3
 
+# Where the stage is, and what the ship has: for rewards, scoring and evaluation readouts ONLY,
+# never an observation, as all RAM (docs/games.md, "RAM variables"). README.md, "The stage's
+# position" and "What the ship has", say how each was found and checked.
+[ram.section]
+memory = "system_ram"
+offset = 0x91
+size = 1                  # the area's section, from 0: a lost ship goes back to its start
+encoding = "le"           # when `respawns` is 0
+
+[ram.scroll_row]
+memory = "system_ram"
+offset = 0xa4
+size = 2                  # rows of 8 pixels the section has scrolled; back to 0 about 30 rows
+encoding = "le"           # before `section` goes up
+
+[ram.scroll_pixel]
+memory = "system_ram"
+offset = 0x98
+size = 1                  # and the pixels of the next row, 0 to 7
+encoding = "le"
+
+[ram.fight]
+memory = "system_ram"
+offset = 0xb6
+size = 1                  # a boss's or mini-boss's fight: 0 none, 2 and 3 its approach, 5 the
+encoding = "le"           # fight, 6 to 8 its end. The stage stands still from 5 on, but for some
+                          # of Area 9's, whose background scrolls in a loop
+
+[ram.flying]
+memory = "system_ram"
+offset = 0x1400
+size = 1                  # 1 while the ship is in play, 0 from a hit until the next ship
+encoding = "le"
+equals = 3
+
+# One number for the place in the game, in pixels: 1000000 an area, 100000 a section, and the
+# pixels scrolled in it. It is 0 in an area clear, at GAME OVER and in the ending. Otherwise it
+# only goes up, except:
+# - when a ship is lost with `respawns` at 0, and at a continue: back to the section's start;
+# - for a few steps as a section starts, since `section` goes up a little late;
+# - in Area 9, whose stage loops.
+# The term without a `var` is the start of the next section, which scrolls in before `section`
+# says so (at row 30 in two sections, 32 in the others).
+[ram.position]
+sum = [
+  { var = "stage", times = 1000000, when = "playing == 1 && mode == 0" },
+  { var = "section", times = 100000, when = "playing == 1 && mode == 0" },
+  { times = 100000, when = "playing == 1 && mode == 0 && flying == 1 && stage < 9 && scroll_row < 30" },
+  { var = "scroll_row", times = 8, when = "playing == 1 && mode == 0" },
+  { var = "scroll_pixel", when = "playing == 1 && mode == 0" },
+]
+
+[ram.weapon]
+memory = "system_ram"
+offset = 0x37e
+size = 1                  # the weapon, 0 to 3 for the items' I to IV
+encoding = "le"
+
+[ram.power]
+memory = "system_ram"
+offset = 0x37f
+size = 1                  # its level, 0 to 6: 0 for a new ship, and a hit at a high level can take
+encoding = "le"           # it back to 0 instead of the ship
+
+[ram.gems]
+memory = "system_ram"
+offset = 0x384
+size = 1                  # purple gems picked up toward the next level (back to 0 there)
+encoding = "le"
+
+[ram.option]
+memory = "system_ram"
+offset = 0x380
+size = 1                  # the item with a letter in use, 1 to 4; 0 for none
+encoding = "le"
+
+[ram.respawns]
+memory = "system_ram"
+offset = 0x389
+size = 1                  # lost ships the next one appears in place of, one used up by each; at
+encoding = "le"           # 0 it starts the section again
+
 [episode]
 # GAME OVER (`mode` 0x40), or the game cleared; not `mode != 0`, which an area clear also is.
 terminate = "game_over || cleared"

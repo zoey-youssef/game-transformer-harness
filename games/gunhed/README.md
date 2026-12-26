@@ -51,6 +51,14 @@ variable's bytes alone, and `tests/test_gunhed.py` reruns them.
 | `game_over` | 0x375, `equals = 64` | `le`, 1 byte | `mode` at GAME OVER | none (`mode.toml`) |
 | `playing` | 0xc7, `equals = 2` | `le`, 1 byte | the game's state byte, found by comparing work-RAM dumps of the attract demo with a player's game, then traced frame by frame from power-on to the ending | none: `tests/test_gunhed.py` (below, "A whole game, checked") |
 | `cleared` | 0xc7, `equals = 3` | `le`, 1 byte | the same byte at THE END | none: the same test |
+| `section` | 0x91 | `le`, 1 byte | the bytes that change as the picture scrolls ("The stage's position" below) | `searches/section.toml`: savestates of one run through Areas 1 and 2 (below) |
+| `scroll_row` | 0xa4 | `le`, 2 bytes | the same | `searches/scroll_row.toml`: up from the reset, still in two fights |
+| `scroll_pixel` | 0x98 | `le`, 1 byte | the same | `searches/scroll_pixel.toml`: every 6 frames from the reset, and in two fights |
+| `fight` | 0xb6 | `le`, 1 byte | work-RAM dumps around the bosses | `searches/fight.toml`: the run's savestates |
+| `flying` | 0x1400, `equals = 3` | `le`, 1 byte | the ship's slot in the table of objects ("Items" below) | `searches/flying.toml`: no input from the reset, through two lost ships |
+| `position` | the sum of `stage`, `section`, `scroll_row` and `scroll_pixel` | | | none: `test_gunhed_s_ram_through_a_whole_game` follows it through the game |
+| `weapon`, `power`, `option`, `gems` | 0x37e, 0x37f, 0x380, 0x384 | `le`, 1 byte | the bytes beside `lives` and `bombs` that change as an item is picked up ("What the ship has" below) | `searches/weapon.toml`, `power.toml`, `option.toml`, `gems.toml`: the run's savestates |
+| `respawns` | 0x389 | `le`, 1 byte | of the bytes that differ between ships that come back in place and ones that don't, the one that changes it when written | none: `test_a_lost_ship_comes_back_in_place_while_respawns_are_left` |
 
 What the values mean:
 
@@ -98,6 +106,85 @@ What the values mean:
 The cheat files also give an invincibility byte: 0x1310 = 0xff works (the Blazing Lazers
 file's address); 0x310, the Gunhed files' address, does nothing. The savestates below and the
 whole-game test use it; it isn't a config variable.
+
+## The stage's position
+
+For rewards and readouts only, as all RAM. The stage scrolls by itself at speeds that change (0.5
+to 16 pixels a frame), and stands still in fights. An area is cut into 2 to 4 sections.
+
+- `scroll_row` and `scroll_pixel` are how far the section has scrolled: rows of 8 pixels, and the
+  pixels of the next row. **The stage moved on a step if `position` differs from the step
+  before's.** The word at 0x94 is the speed, in 1/256 pixels a frame, but it keeps its value while
+  the game is paused, so the position says more.
+- `section` counts from 0. The next section's first rows scroll in before it goes up: `scroll_row`
+  goes back to 0, and `section` follows at row 32 (row 30 in Area 5's second section and Area
+  6's last).
+- `fight` is the phase of a fight that stops the stage: 0 none, 2 and 3 as the boss comes, 5 the
+  fight, 6 and 7 its explosion and points, 8 its last frame. **From 5 on the stage stands
+  still**, in the mini-bosses of Areas 1, 2, 4 and 7 (two there) as at every area's boss, for as
+  long as they last. Areas 3, 5, 6 and 8 have no mini-boss that stops it. In Area 9 the stage
+  scrolls on, in a loop, in some of its fights: leave out the steps with `fight >= 5` rather than
+  rely on the position there.
+- **`fight` doesn't mark every stop**, `position` does: the stage also stands still for 38 to 53
+  steps (at frameskip 4) at `fight` 3 before most bosses, for 18 to 27 as an area or a section
+  begins again, for about 5 as an item of kind 0x1c is picked up (below), and while the game is
+  paused.
+- `respawns` decides where the next ship starts once one is lost:
+  - above 0, it appears where the last one was lost, about 77 frames after the hit, in fights too,
+    `position` goes on, and `respawns` goes down by one (as Gunbird's ships do, always);
+  - at 0, as in every new game, it **starts the section again**, about 270 frames after the hit,
+    from fights too.
+
+  Only the item of kind 0x1c was seen to raise it, by one: once each in two of the user's
+  recordings, late in Area 1 and in Area 2. The whole-game test picks up three.
+- `position` is all of it in one number, in pixels: `stage` times 1000000, `section` times 100000,
+  and the pixels. It is 0 in an area clear, at GAME OVER and from the ending on, where the parts
+  don't belong together (`stage` goes up before `section` goes back to 0). In Areas 1 to 8 it only
+  goes up, except:
+  - **a ship lost with `respawns` at 0 goes back to the start of its section**, so the same stretch
+    is played again. So does a continue. A reward for distance that counts every step the stage
+    moves pays such a stretch again; one that pays only where `position` passes the highest so
+    far doesn't, for either kind of lost ship. A ship lost in a section's first 30 rows goes back
+    to the section before;
+  - it falls back by up to 100000 for at most 9 steps (at frameskip 4) as a section starts, while
+    `scroll_row` is 30 or 31 and `section` hasn't gone up. It never reads a place that isn't
+    reached yet;
+  - in Area 9 it also goes back in the loops, and once within the last section.
+
+Found by comparing each step's shift of the picture with every byte's changes, on an invincible
+game through all nine areas and on four of the user's recordings: outside fights the two shifts are
+the same number of pixels on 99% of the 16009 steps of that game where the picture's could be told
+(and on 96 to 100% of each recording's). In fights the picture can move though the stage doesn't:
+Area 1's boss and Area 2's mini-boss are drawn on the background, which moves with them.
+
+## What the ship has
+
+For readouts only: no reward reads these, and no observation ever includes them.
+
+- `weapon` is the number of the weapon: 0 to 3 for the items marked I to IV, 0 for a new ship.
+- `power` is its level, 0 to 6; 0 for a new ship. It goes up with an item of the weapon in use, and
+  with enough purple gems, which `gems` counts (back to 0 at the level).
+- `option` is the item with a letter that is in use, 1 to 4, or 0. Picking one up while another
+  is in use also gave a bomb each time it was seen.
+- Writing `weapon` or `power` into RAM doesn't change the shot by itself: the game works the shot
+  out as an item is picked up, into 0x368 and 0x385.
+
+### Items
+
+The objects on screen are a table in the work RAM, for readouts only, that `[ram]` can't hold:
+48 slots, each field an array of 48 bytes. Slot 0 is the ship.
+
+| Array | Holds |
+|---|---|
+| 0x1100 | the picture's kind; for a free item: 0x08 a letter, 0x19 a purple gem, 0x1a and 0x1b a weapon's number, 0x1c one more of `respawns` |
+| 0x1160 | y, in pixels from the top |
+| 0x11f0 | x |
+| 0x1250 | what it is: 0x2b a free item (its other bytes can be stale: also check the kind) |
+| 0x1400 | for slot 0, `flying` |
+
+Items come inside carriers (kind 0x80, what 0x2d or 0x2f) and are free once these are shot. One that
+is freed at the ship is picked up within a step and may never show: in the whole-game test 14 of 21
+changes of `weapon` have the item at the ship on the step before.
 
 ## Credits
 
@@ -164,6 +251,10 @@ pins every event's step and checks every step's reward against the table:
 
 Savestates come from the user's ROM, so they are never committed (`*.state` is git-ignored),
 and the tests that need them skip until they are made locally, in `searches/states/`.
+
+The scripts that load `states/run-<step>.state` need nothing made by hand for their test: it makes
+them first, from an invincible run (`run_searches` in `tests/test_gunhed.py`). To run one with
+`gth ram-search`, write that fixture's savestates to `searches/states/`.
 
 `stage.toml` (and its test) needs
 `area1.state` to `area4.state`, each taken a few seconds into the area, after its "AREA-n"
