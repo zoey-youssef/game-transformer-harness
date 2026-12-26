@@ -163,7 +163,8 @@ For readouts only: no reward reads these, and no observation ever includes them.
 
 - `weapon` is the number of the weapon: 0 to 3 for the items marked I to IV, 0 for a new ship.
 - `power` is its level, 0 to 6; 0 for a new ship. It goes up with an item of the weapon in use, and
-  with enough purple gems, which `gems` counts (back to 0 at the level).
+  with enough purple gems, which `gems` counts (back to 0 at the level). A hit can take it back to 0
+  instead of the ship: 18 times in the 100 games of "Random play".
 - `option` is the item with a letter that is in use, 1 to 4, or 0. Picking one up while another
   is in use also gave a bomb each time it was seen.
 - Writing `weapon` or `power` into RAM doesn't change the shot by itself: the game works the shot
@@ -185,6 +186,25 @@ The objects on screen are a table in the work RAM, for readouts only, that `[ram
 Items come inside carriers (kind 0x80, what 0x2d or 0x2f) and are free once these are shot. One that
 is freed at the ship is picked up within a step and may never show: in the whole-game test 14 of 21
 changes of `weapon` have the item at the ship on the step before.
+
+### The weapon and the enemies
+
+Without firing, no enemy bullet was seen to get faster or more with the weapon, but in one fight.
+From the same savestate, with the same moves and neither button pressed, 14 moments of Areas 1
+and 2 were played for 1500 frames with level 0, 3 and 6 of weapon I and level 6 of weapon III
+(levels written to RAM, 0x368 and 0x385 with them), comparing every object in the table above.
+
+- In 12 moments they were the same on every frame.
+- The other two are in Area 2's mini-boss. Its shots (0x1250 = 0x17) kept their speed, 4.00 pixels
+  a frame, and came a little more often: 19.7 in 1500 frames at levels 3 and 6 against 18.5 at
+  levels 0 and 1, over 48 pairs from 4 moments, in only 2 of which it differed at all. That can
+  be a small effect of the level or the timing of a few moments.
+- One longer run, 7500 frames up to Area 1's boss, differed from the boss's arrival on. 36 pairs of
+  1500 frames inside that fight had the same numbers of objects at the same speeds.
+
+**What it can't show:** which objects are bullets isn't known but for that one kind, and
+that kind is in only 3 of the 14 moments (17 to 20 shots each), two of them the ones that
+differ. Nor was anything tested while firing, or in Areas 3 to 9.
 
 ## Credits
 
@@ -246,6 +266,23 @@ pins every event's step and checks every step's reward against the table:
 | Areas 2 to 8 cleared | 14854, 19466, 24973, 30978, 36595, 44820, 52057 | `stage` 3 to 9, +1.0 each |
 | Area 9's boss | 81677 | 10000000 points |
 | the ending | 81928 | `cleared` 1, `playing` 0, `stage` 1, ships left: the episode ends |
+
+## Random play
+
+100 games (seeds 0 to 99) on one credit, at 4 frames a decision, with sticky actions at 0.25 per
+2 frames and up to 30 no-ops, every decision drawn evenly from the 36 distinct actions
+(2026-12-26):
+
+- 2.35 ships lost per minute of play; a game lasts 66 s (median) and 3 to 5 ships.
+- The furthest point is in Area 1's first section in 77 games and in its second in 23. Five reach
+  the mini-boss of Area 1, none passes it, and none reaches the area's boss.
+- 84 steps of 4 frames a game score; the median is 100 points a step, the 90th percentile 1000.
+- The stage moves for 4200 frames a game, but only 2460 of them (59%) are on ground not covered
+  before: none of these games got one of `respawns`, so every lost ship started its section again.
+  The same share of the scoring steps, 58%, is on new ground.
+
+For scale: Area 1 is 15600 scrolling frames long up to its boss (3520, 6360 and 5730 by section),
+Area 2 17000 and Area 3 11200.
 
 ## Savestates
 

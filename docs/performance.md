@@ -486,6 +486,20 @@ steps a second. So little of that wait is the emulation's CPU time. What the res
 measured; the vector env section above has candidates (every step waits for the slowest
 environment, and a process woken after a pause runs slower at first).
 
+### Color pictures every 2 frames: Gunhed and Gunbird, Apple M4 Mac, 2026-12-26
+
+`gth bench --split --frameskip 2 --obs-size 160 112` (RGB, no max-pool), 1000 steps, 5 rounds, the
+second of two runs, spread 5 to 7%, on a busy machine (load 8). CPU µs per step of 2 frames.
+
+| Game | Core | Step | Emulate | Resize | Reads | Hiding unseen frames saves |
+|---|---|---|---|---|---|---|
+| `gunhed` | `mednafen_pce_fast` | 682 | 432 | 252 | -2 | n/a |
+| `gunbird` | `fbneo` | 769 | 576 | 160 | 33 | 73 |
+
+Whole games of random play through `RetroEnv.step`, two steps a decision, frames hidden for
+`gunbird` only: 659 decisions per second of processor time for `gunhed` and 678 for `gunbird`
+(medians of three runs each, by turns), so a run on `gunhed` steps its games 3% slower. The core wasn't profiled or changed for that.
+
 ### TheaterPC
 
 Pending: TheaterPC wasn't reachable when this was written. Run the benchmark there as
