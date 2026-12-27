@@ -341,24 +341,6 @@ reset = [
 ]
 notes = "II shoots; I sets off a collected pod as a flash, and does nothing without one."
 
-[final-soldier-pce]
-title = "Final Soldier"
-file = "Final Soldier (Japan) (En).pce"
-size = 524288
-sha1 = "ce89c6ea5d9eb36a642742ecad9c35c16b761c49"
-crc32 = "af2dd2af"
-buttons = { b = "shot", a = "bomb" }
-reset = [
-  { press = [], frames = 300, why = "the intro" },
-  { press = ["start"], frames = 6, why = "Run: skip to the title" },
-  { press = [], frames = 300, why = "the title comes up on NORMAL GAME" },
-  { press = ["start"], frames = 6, why = "Run: start the game" },
-  { press = [], frames = 222, why = "the ship takes off" },
-]
-notes = """
-II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
-runs of 2400 frames; whether one picked up a power-up wasn't checked)."""
-
 [final-soldier-special-version-pce]
 title = "Final Soldier Special Version"
 file = "Final Soldier - Special Version (Japan) (En).pce"

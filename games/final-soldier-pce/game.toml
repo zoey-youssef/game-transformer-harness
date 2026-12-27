@@ -1,8 +1,5 @@
-# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
-# Final Soldier (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
-# episodes never end.
-# II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
-# runs of 2400 frames; whether one picked up a power-up wasn't checked).
+# Final Soldier (PC Engine, Japan). README.md here says where the buttons,
+# reset, RAM variables and continue come from. No [reward] yet.
 
 title = "Final Soldier"
 core = "mednafen_pce_fast"
@@ -28,5 +25,68 @@ script = [
   { press = [], frames = 222 },         # the ship takes off
 ]
 
+# Offsets in the 8 KB work RAM (CPU $2000-$3FFF); searches/ holds the scripts that find them.
+# The score is BCD in hundreds, high byte first, in three bytes, which no search view reads whole.
+[ram.score_hundreds]
+memory = "system_ram"
+offset = 0xfe
+size = 2
+encoding = "bcd"
+
+[ram.score_millions]
+memory = "system_ram"
+offset = 0xfd
+size = 1
+encoding = "bcd"
+
+[ram.score]               # the HUD's number; its last two digits are always 0
+sum = [
+  { var = "score_hundreds", times = 100 },
+  { var = "score_millions", times = 1000000 },
+]
+
+[ram.lives]
+memory = "system_ram"
+offset = 0xfc
+size = 1                  # ships in reserve: 2 at the start, 0 while the last ship plays
+encoding = "le"
+
+[ram.scene]
+memory = "system_ram"
+offset = 0x1e
+size = 1                  # 3 in a stage, 2 while one is set up, 4 on the menu after GAME OVER, 5 in
+encoding = "le"           # the ending; 0 and 1 in the intro and on the title
+
+[ram.game_over]           # from about 65 frames after the last ship's loss, which `lives` doesn't
+memory = "system_ram"     # count, until a continue
+offset = 0x1e
+size = 1
+encoding = "le"
+equals = 4
+
+[ram.playing]
+memory = "system_ram"
+offset = 0xc5
+size = 1                  # 1 from Run on the title until the game is left; 0 in the demos
+encoding = "le"
+equals = 1                # 255 as a demo ends
+
+[ram.stage]
+memory = "system_ram"
+offset = 0xd0
+size = 1                  # the stage, 1 to 7; stays 7 in the ending
+encoding = "le"
+
+[ram.cleared]
+sum = [{ when = "scene == 5 && playing == 1" }]
+
 [episode]
-terminate = "0"           # stub: never ends
+terminate = "game_over || cleared"
+# The menu with the score and CONTINUE / SET-UP / GAME OVER takes Run from 65 frames after
+# `game_over` turns 1 (100 here, for margin), with the cursor on CONTINUE; the next ship answers
+# the d-pad 60 frames after Run (100 here), but in stage 1 only after its take-off, 223 frames.
+continue = [
+  { press = [], frames = 100 },
+  { press = ["start"], frames = 8 },     # Run: CONTINUE
+  { press = [], frames = 100 },
+]
