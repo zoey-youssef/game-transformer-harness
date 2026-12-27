@@ -1,0 +1,16 @@
+# Finds `score_millions` (0x1f03) again, by its value in savestates of the
+# runs tests/test_pce_ram.py makes (`play-`: random play, `held-`: the ship kept
+# alive, `demo-`: power-on without input; the number is the frame). Written by
+# scripts/pce_ram.py searches.
+space = "system_ram"
+views = ["bcd1"]
+
+[[step]]
+state = "states/held-201846.state"
+expect = "equals"
+value = 4
+
+[[step]]
+state = "states/held-106466.state"
+expect = "equals"
+value = 1

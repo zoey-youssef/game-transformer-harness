@@ -16,3 +16,16 @@
 #              says a ship is lost in each
 #
 # `unsearched`, by hand, names variables no search script can find, with the reason.
+
+[super-star-soldier-pce]
+games = [
+  { seed = 1, losses = [[448, 1, 0], [1210, 0, 0], [2388, 0, 1]], score = 9000, stage = 0 },
+  { seed = 2, losses = [[174, 1, 0], [1347, 0, 0], [2076, 0, 1]], score = 10200, stage = 0 },
+  { seed = 3, losses = [[1815, 1, 0], [2284, 0, 0], [3756, 0, 1]], score = 20200, stage = 0 },
+  { seed = 4, losses = [[384, 1, 0], [939, 0, 0], [1541, 0, 1]], score = 2200, stage = 0 },
+  { seed = 5, losses = [[510, 1, 0], [1060, 0, 0], [2039, 0, 1]], score = 7000, stage = 0 },
+]
+continued = [{ lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage = 1 }]
+held = { seed = 1, hold = [[106, 3, 20]], stages = [18180, 39502, 56214, 72256, 91734, 109746, 139483], cleared = 201846, score = 4089300, lives = 9, lost = 0 }
+near = [[296, 966, 849, 1001, 537, 669, 214, 285], [126, 1250, 498, 819, 982, 134, 363, 250], [207, 795, 1006, 860, 733, 180, 102, 120], [269, 1295, 1145, 1270, 1012, 574, 348, 86], [82, 831, 639, 648, 342, 371, 68, 742], [75, 1227, 648, 724, 434, 289, 267, 147], [185, 1062, 802, 822, 742, 291, 81, 105], [70, 0, 0]]
+demo = { frames = 20000, down = 1, falls = [8, 8] }

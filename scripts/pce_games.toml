@@ -827,22 +827,6 @@ notes = """
 II and I both shoot. The ship only moves left and right.
 The mode is the original game, the first choice on the title; the other is a remake."""
 
-[super-star-soldier-pce]
-title = "Super Star Soldier"
-file = "Super Star Soldier (USA).pce"
-size = 524288
-sha1 = "e0c487782e155b1cf50f5fb4c8d6a24be0301a6e"
-crc32 = "db29486f"
-buttons = { b = "shot", a = "bomb" }
-reset = [
-  { press = [], frames = 300, why = "the title comes up on NORMAL GAME" },
-  { press = ["start"], frames = 6, why = "Run: start the game" },
-  { press = [], frames = 248, why = "the stage comes up" },
-]
-notes = """
-II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
-runs of 2400 frames; whether one picked up a power-up wasn't checked)."""
-
 [tatsujin-pce]
 title = "Tatsujin"
 file = "Tatsujin (Japan) (En).pce"

@@ -1,8 +1,5 @@
-# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
-# Super Star Soldier (USA), a PC Engine HuCard. Play-only: no RAM variables, and
-# episodes never end.
-# II shoots. What I does is unknown and its slot is a guess: it did nothing in random play (8
-# runs of 2400 frames; whether one picked up a power-up wasn't checked).
+# Super Star Soldier (PC Engine HuCard, USA), Kaneko/Hudson. README.md here says where the
+# buttons, reset, RAM variables and continue come from. No [reward] yet.
 
 title = "Super Star Soldier"
 core = "mednafen_pce_fast"
@@ -16,8 +13,8 @@ sha1 = "e0c487782e155b1cf50f5fb4c8d6a24be0301a6e"
 crc32 = "db29486f"
 
 [buttons]
-b = "shot"                # II
-a = "bomb"                # I
+b = "shot"                # II: fire (held: the game's own autofire)
+a = "aux1"                # I: turns the options, from the sides to front and back
 
 [reset]
 script = [
@@ -26,5 +23,73 @@ script = [
   { press = [], frames = 248 },         # the stage comes up
 ]
 
+# Offsets in the 8 KB work RAM (CPU $2000-$3FFF); searches/ holds the scripts that find them.
+# The score is BCD in hundreds, least significant byte first, which no encoding reads whole.
+[ram.score_hundreds]
+memory = "system_ram"
+offset = 0x1f01
+size = 1
+encoding = "bcd"
+
+[ram.score_ten_thousands]
+memory = "system_ram"
+offset = 0x1f02
+size = 1
+encoding = "bcd"
+
+[ram.score_millions]
+memory = "system_ram"
+offset = 0x1f03
+size = 1
+encoding = "bcd"
+
+[ram.score]
+sum = [
+  { var = "score_hundreds", times = 100 },
+  { var = "score_ten_thousands", times = 10000 },
+  { var = "score_millions", times = 1000000 },
+]
+
+[ram.lives]
+memory = "system_ram"
+offset = 0x6f
+size = 1                  # ships in reserve: 2 at the start, 0 while the last ship plays
+encoding = "le"
+
+[ram.game_over]
+memory = "system_ram"
+offset = 0x1f1b
+size = 1                  # 1 from the last ship's loss, which `lives` doesn't count, until a
+encoding = "le"           # continue
+
+[ram.playing]
+memory = "system_ram"
+offset = 0xf0b
+size = 1                  # 1 from Run on the title on, 0 in the attract demo, whose ships are
+encoding = "le"           # lost and replaced
+
+[ram.stage]
+memory = "system_ram"
+offset = 0x1f13
+size = 1                  # stages cleared: 0 in STAGE 1, 7 in STAGE 8, 8 once that is cleared
+encoding = "le"
+
+[ram.cleared]             # the demo also shows stage 8, without `playing`
+sum = [{ when = "stage == 8 && playing == 1" }]
+
+[ram.shield]
+memory = "system_ram"
+offset = 0x6a
+size = 1                  # hits the shield still takes, 3 from a new one; 0 without
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub: never ends
+terminate = "game_over || cleared"
+# The screen with the score and CONTINUE / GAME OVER takes Run from 923 frames after
+# `game_over` turns 1 (950 here, for margin), with the cursor on CONTINUE; the next ship answers
+# the d-pad 228 to 248 frames after Run, by stage (250 here).
+continue = [
+  { press = [], frames = 950 },
+  { press = ["start"], frames = 8 },     # Run: CONTINUE
+  { press = [], frames = 250 },
+]
