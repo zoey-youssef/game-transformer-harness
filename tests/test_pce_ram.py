@@ -1,0 +1,259 @@
+"""The PC Engine games with RAM variables, on the pinned core and the user's ROMs, one table for
+all of them (tests/pce_ram.toml; docs/games.md, "RAM variables of a PC Engine game"): whole random
+games through GAME OVER, a whole game to the ending, continues, the attract demo, and the search
+scripts. scripts/pce_ram.py has the runs and the rules they check on every frame, and measures
+the table. Skips without the ROMs or the core, as on CI (docs/testing.md)."""
+
+import importlib.util
+import itertools
+import shutil
+import tomllib
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from gtharness import _native
+from gtharness.env import GAMES_DIR, RetroEnv
+from gtharness.errors import HarnessError
+from gtharness.rewards import score_delta
+
+ROOT = Path(__file__).parent.parent
+spec = importlib.util.spec_from_file_location("pce_ram", ROOT / "scripts" / "pce_ram.py")
+pce_ram = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pce_ram)
+
+GAMES = pce_ram.table()
+every_game = pytest.mark.parametrize("game", GAMES)
+
+
+@pytest.fixture
+def machine(rom, core):
+    """``machine(game)``: the game on its core, closed after the test."""
+    machines = []
+
+    def load(game: str):
+        machines.append(pce_ram.Machine(game, rom(game), core(game)))
+        return machines[-1]
+
+    yield load
+    for loaded in machines:
+        loaded.core.close()
+
+
+def scripts(game: str) -> list[Path]:
+    return sorted((GAMES_DIR / game / "searches").glob("*.toml"))
+
+
+@every_game
+def test_the_config_has_what_training_needs(game: str):
+    """Needs no ROM: the variables, an episode that ends, a script per variable, a README."""
+    config = _native.GameConfig.load(GAMES_DIR / game / "game.toml")
+    needed = {"score", "lives", "game_over", "playing", "stage", "cleared"}
+    assert needed <= set(config.ram_names)
+    over = dict.fromkeys(config.ram_names, 0)
+    assert not config.terminated(over | {"playing": 1, "lives": 1})
+    assert config.terminated(over | {"playing": 1, "game_over": 1})
+    assert config.terminated(over | {"cleared": 1})
+    assert {path.stem for path in scripts(game)} == set(pce_ram.raw_variables(game))
+    assert (GAMES_DIR / game / "README.md").is_file()
+
+
+def test_every_hucard_with_ram_variables_is_in_the_table():
+    """Needs no ROM. Gunhed came first and has a test file of its own."""
+    found = set()
+    for path in GAMES_DIR.glob("*-pce/game.toml"):
+        if _native.GameConfig.load(path).ram_names:
+            found.add(path.parent.name)
+    assert found == set(GAMES)
+
+
+@every_game
+def test_random_games_to_game_over(machine, game: str):
+    """Every frame keeps the rules (`pce_ram.Game`), every ship lost is counted once, and the
+    episode ends at GAME OVER."""
+    loaded = machine(game)
+    for pinned in GAMES[game]["games"]:
+        assert pce_ram.random_game(loaded, pinned["seed"]) == pinned
+
+
+@every_game
+def test_continues_get_back_to_the_same_stage(machine, game: str):
+    entry = GAMES[game]
+    loaded = machine(game)
+    if "continued" not in entry:
+        assert loaded.config.continue_inputs == []
+        return
+    assert pce_ram.continued(loaded, entry) == entry["continued"]
+
+
+@every_game
+def test_the_attract_demo_is_not_play(machine, game: str):
+    """Without input from power-on, and again after a game, past its menu, through demos that lose
+    ships (the table says how often): `playing` is 0 on every frame, and 1 again once Run starts
+    a game. It turns 1 in the reset script and stays 1."""
+    loaded, pinned = machine(game), GAMES[game]["demo"]
+    assert pce_ram.demo(loaded, pinned) == pinned["falls"]
+    loaded.power_on()
+    playing = []
+    for buttons, frames in loaded.config.reset_inputs:
+        for _ in range(frames):
+            loaded.run(buttons)
+            playing.append(loaded.ram["playing"])
+    assert playing == sorted(playing) and playing[-1] == 1
+
+
+@every_game
+def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path):
+    """The ship kept alive through every stage to the ending; two ships lost from places before
+    and after the end of each stage, with `stage` never going back; then each search script on the
+    savestates of that run and of the others: it leaves its variable's bytes alone. About a
+    minute a game."""
+    loaded, entry = machine(game), GAMES[game]
+    wanted: dict[str, list[int]] = {"play": [], "held": [], "demo": []}
+    for path in scripts(game):
+        for step in tomllib.loads(path.read_text(encoding="utf-8"))["step"]:
+            run, frame = Path(step["state"]).stem.split("-")
+            wanted[run].append(int(frame))
+    held = dict.fromkeys(itertools.chain(wanted.pop("held"), *pce_ram.boundary_frames(entry)))
+    settings = {key: entry["held"][key] for key in ("seed", "hold", "tap") if key in entry["held"]}
+    assert settings | pce_ram.held_game(loaded, settings, held) == entry["held"]
+    assert pce_ram.lose_near(loaded, entry, held) == entry["near"]
+
+    states = pce_ram.save_moments(loaded, entry, wanted)
+    states |= {f"held-{frame}": state for frame, state in held.items()}
+    searches = tmp_path / "searches"
+    shutil.copytree(GAMES_DIR / game / "searches", searches)
+    (searches / "states").mkdir(exist_ok=True)
+    for name, state in states.items():
+        (searches / "states" / f"{name}.state").write_bytes(state)
+    for name, variable in pce_ram.raw_variables(game).items():
+        search, _ = _native.RamSearch.run_script(loaded.core, searches / f"{name}.toml")
+        found = [(c["offset"], f"{c['encoding']}{c['size']}") for c in search.candidates(10)]
+        assert found == [(variable["offset"], pce_ram.view(variable))], name
+
+
+@every_game
+def test_an_episode_of_the_env_ends_at_game_over(rom, core, game: str):
+    """Through `RetroEnv`, idle: one credit ends at GAME OVER with the last ship counted, and
+    with a second the episode goes on, if the game has a continue."""
+    rom(game)
+    core_path = core(game)
+    credits = 2 if "continued" in GAMES[game] else 1
+    env = RetroEnv.from_game(
+        game,
+        core_path.parent.parent,
+        frameskip=4,
+        obs_size=(16, 16),
+        action_format="flat",
+        reward=score_delta,
+        sticky_prob=0.0,
+        max_episode_frames=None,
+        noop_max=0,
+        credits=credits,
+        later_episodes="reload",
+        maxpool=False,
+        grayscale=False,
+        core_path=core_path,
+    )
+    try:
+        _, info = env.reset()
+        first, resumed = info["ram"], []
+        assert first["playing"] == 1 and first["score"] == 0 and first["stage"] in (0, 1)
+        for _ in range(20000):
+            credit = info["credit"]
+            _, _, terminated, truncated, info = env.step(0)
+            if info["credit"] > credit:
+                resumed.append(info["ram"])
+            if terminated or truncated:
+                break
+        assert terminated and info["ram"]["game_over"] == 1 and info["credit"] == credits
+        assert [ram["lives"] for ram in resumed] == [first["lives"]] * (credits - 1)
+        assert all(ram["game_over"] == 0 and ram["playing"] == 1 for ram in resumed)
+    finally:
+        env.close()
+
+
+# The tool itself, without a ROM.
+
+
+def test_match_reads_scores_every_way_they_are_kept():
+    dump = np.zeros((3, 32), np.uint8)
+    dump[:, 4:7] = [[0x00, 0x00, 0x00], [0x00, 0x12, 0x00], [0x34, 0x12, 0x00]]  # BCD, low first
+    dump[:, 10:13] = [[0, 0, 0], [0, 0x12, 0x00], [0, 0x12, 0x34]]  # BCD, high first
+    dump[:, 20:24] = [[0, 0, 0, 0], [1, 2, 0, 0], [1, 2, 3, 4]]  # a digit a byte
+    dump[:, 28:30] = [[0, 0], [0xB0, 0x04], [0xD2, 0x04]]  # low first
+    found = pce_ram.match(dump, {0: 0, 1: 1200, 2: 1234})
+    assert (4, "bcd 2 bytes low first", 1) in found
+    assert (11, "bcd 2 bytes high first", 1) in found
+    assert (20, "digits 4 bytes high first", 1) in found
+    assert (28, "2 bytes low first", 1) in found
+    assert (5, "bcd 1 bytes low first", 100) in pce_ram.match(dump, {0: 0, 1: 1200})
+
+
+def test_changes_lists_what_a_byte_held():
+    column = np.array([5, 5, 7, 7, 0], np.uint8)
+    assert pce_ram.changes(column, 10) == [(0, 5), (2, 7), (4, 0)]
+    assert pce_ram.changes(column, 1) == [(0, 5), (2, 7)]
+
+
+START = {"score": 0, "lives": 2, "game_over": 0, "playing": 1, "stage": 0, "cleared": 0}
+
+
+def test_the_rules_count_ships_extends_and_stages():
+    game = pce_ram.Game(START)
+    for frame, new in enumerate(
+        [{"lives": 1}, {"score": 500, "lives": 2}, {"stage": 1}, {"lives": 1}, {"lives": 0}], 1
+    ):
+        game.step(frame, game.before | new)
+    game.step(9, game.before | {"game_over": 1})
+    assert game.losses == [[1, 1, 0], [4, 1, 0], [5, 0, 0], [9, 0, 1]]
+    assert (game.extends, game.stages) == ([2], [3])
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        {"lives": 0},
+        {"lives": 4},
+        {"score": -1},
+        {"stage": -1},
+        {"stage": 2},
+        {"playing": 0},
+        {"game_over": 2},
+    ],
+)
+def test_the_rules_refuse_what_no_game_does(new: dict[str, int]):
+    with pytest.raises(HarnessError, match="frame 1"):
+        pce_ram.Game(START).step(1, START | new)
+
+
+def test_ships_are_lost_around_the_end_of_every_stage():
+    frames = pce_ram.boundary_frames({"held": {"stages": [5000], "cleared": 9000}})
+    assert frames == [[3500, 4600, 4900, 5020, 5100, 5300, 5700, 6500], [7500, 8600, 8900]]
+
+
+def test_pin_replaces_only_what_it_measures():
+    text = """# top
+[a-pce]
+games = [
+  { seed = 1 },
+]
+held = { seed = 1 }
+demo = { frames = 5 }
+
+[b-pce]
+# why
+unsearched = ["x"]
+held = { seed = 2 }
+demo = { frames = 6 }
+"""
+    new = ["games = [", "  { seed = 9 },", "]", "held = { seed = 3 }", "demo = { frames = 7 }"]
+    changed = pce_ram.replaced(text, "a-pce", new)
+    assert changed.partition("[b-pce]")[2] == text.partition("[b-pce]")[2]
+    assert tomllib.loads(changed)["a-pce"] == tomllib.loads("\n".join(new))
+    changed = pce_ram.replaced(text, "b-pce", new)
+    assert changed.partition("[b-pce]")[0] == text.partition("[b-pce]")[0]
+    assert "# why\n" in changed
+    assert tomllib.loads(changed)["b-pce"] == {"unsearched": ["x"]} | tomllib.loads("\n".join(new))
+    assert pce_ram.replaced(changed, "b-pce", new) == changed

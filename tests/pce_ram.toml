@@ -1,0 +1,18 @@
+# What tests/test_pce_ram.py checks of each PC Engine game with RAM variables (docs/games.md, "RAM
+# variables of a PC Engine game"). `held` starts with settings written by hand: the random run's
+# seed, and the bytes that keep its ship alive ([offset, value, every how many frames it is
+# written]; `tap`, the share of the time with button I). `demo.frames` is by hand too, long
+# enough for the attract demo to lose a ship, and `demo.down`, where the menu after GAME OVER
+# waits for good: how many times down is pressed to leave it. The rest is measured on the pinned core:
+# `uv run python scripts/pce_ram.py pin GAME` writes it.
+#
+#   games      random play on one credit: each ship lost as [frame, lives, game_over]
+#   continued  the variables after three continues in a row, the first in the second stage
+#   held       a whole game: the frames `stage` goes up at and `cleared` turns 1 at
+#   near       the ships lost from places around the end of each stage, 1500 frames before to 1500
+#              after, and of the last one: after how many frames each first one goes (0: the ending
+#              comes before)
+#   demo       without input, from power-on and after a game: how often `lives` or `game_over`
+#              says a ship is lost in each
+#
+# `unsearched`, by hand, names variables no search script can find, with the reason.

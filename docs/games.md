@@ -183,6 +183,67 @@ notices when only one of the two changed. A written config says so in its first 
 script never overwrites one without that line. When a game gets RAM variables, delete the line
 and the game's entry: from then on its config is edited by hand, as Gunhed's is.
 
+### RAM variables of a PC Engine game
+
+What is the same in every HuCard game is in `scripts/pce_ram.py` (its `--help` lists the commands)
+and `tests/test_pce_ram.py`, which checks every game in `tests/pce_ram.toml`. The work RAM is the
+8 KB `system_ram`, one frame takes a third of a millisecond, and a savestate holds the work RAM
+once, so a byte can be written. The steps, for a play-only game whose reset already starts a
+game:
+
+1. **Look**: `pce_ram.py look GAME OUT` (random play; `OUT.png` and `OUT.npz`), then the same with
+   `--demo` (power-on, no input). Read the score and the lives off the pictures.
+2. **Score and lives**: `match OUT FRAME=VALUE ...`, over six or more pictures. A score is often BCD,
+   in tens or hundreds, with either byte first, or a digit a byte; what no encoding reads whole
+   needs a `sum` of its bytes (`games/super-star-soldier-pce`, `games/soldier-blade-pce`). `lives`
+   may count the ship in play: match the HUD's number plus one too.
+3. **Keep the ship alive**: a byte that counts down after a new ship appears is often its protection;
+   try it first. Else `armour GAME --lives OFFSET --lost FRAME` tries every byte just before the
+   first ship is lost and prints the ones that save it. Look at when the ship is hit: where
+   `lives` falls much later (Tatsujin: 195 frames), give a byte the hit changes and its frame
+   instead, with a `--lead` of 10, which is faster too (`flags` finds one). Then
+   `look GAME OUT --hold OFFSET=VALUE:EVERY --frames 300000 --keep 8` plays to the ending. Check in
+   the pictures that the ship still flies: a game that hangs loses no ships either.
+4. **Stage and ending**: `steps OUT --keep 8 --rising` on that run lists the bytes that count up. The
+   last clear should set one too (`cleared`). After the ending some games start over. Look at the
+   pictures around each rise: `stage` counts the stages passed, and each rise is paid, so it may
+   rise only when a lost ship no longer goes back before it. Note in the README whether the
+   boss has to be beaten: Tatsujin's stages follow the scroll, which goes on without that. Its
+   byte rises with the stage 2 boss still there, and goes back with a ship lost to it. The test
+   loses ships from eight places around the end of every stage (`near` in the table), from 1500
+   frames before to 1500 after, and fails if `stage` falls.
+5. **`playing` and `game_over`**: `flags --on STRETCH ... --off STRETCH ...` lists the bytes that never
+   have a value in common in the two: play against the title and the demo, GAME OVER against
+   play. `playing` has to be 1 through all of play and GAME OVER, and 0 at power-on, on the first
+   title and in the demos, **those after a game too** (`look --stop FRAME`, or `timing --down N`):
+   Soldier Blade's flag for the demo from power-on isn't set in the first one after a game. Watch
+   `lives` through the reset and continue scripts too: Tatsujin sets it to 3 and takes one off as
+   the first ship is launched, so `playing` has to turn 1 only then.
+   `game_over` turns on as the last ship is lost, whatever the number of ships won before, and
+   never in the whole game of step 3.
+6. **Button I**: `button GAME OUT --hold ...` compares pictures with and without a press at 100
+   moments of play. Give it the slot of what it does (docs/actions.md): `bomb` only for a bomb.
+7. **Write** the config by hand from here on: delete the first line and the entry in
+   `scripts/pce_games.toml`, add `[ram]` and `[episode]`, and to `tests/pce_ram.toml` the game's
+   `held` (the settings of step 3) and `demo.frames`, with `demo.down` if the menu after GAME OVER
+   waits for good (`timing --down`). `timing GAME` measures the reset, the
+   continue in the first stage and, once the game is pinned (step 9), in every other, since the wait
+   for the ship may differ, and what the variables do after the game. Try a continue with no
+   credits left, where the game counts them.
+8. **Compare with the screen**: `losses GAME OUT` makes a picture after each lost ship, with the
+   variables beside it. Look at ten or more. It takes them where the variables change, so it can't
+   show a ship lost on the screen that they miss: read the lives and the score off pictures at
+   regular intervals of a few more games too (`look GAME OUT --seed N --every 100`), and compare
+   them with `steps` and `match`.
+9. **Pin**: `pin GAME` measures the rest of the game's entry in `tests/pce_ram.toml`, and
+   `searches GAME` writes the search scripts. A script that leaves more than one offset means a
+   copy: find which one the game reads by writing both. A byte the runs never move (the top
+   digit of the score) goes in the entry's `unsearched`.
+10. **README**, the row in docs/roms.md, the test and the ROM sweep ("Adding a game", steps 7 to
+    10). The `[reward]` table can wait until the game joins training.
+
+Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
+
 ### Example: Gunhed
 
 `games/gunhed` is the worked example; copy its layout for a new game.
