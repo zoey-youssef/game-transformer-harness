@@ -57,3 +57,18 @@ continued = [{ lives = 2, score = 0, stage = 2 }, { lives = 2, score = 0, stage 
 held = { seed = 1, hold = [[220, 100, 20]], stages = [18487, 34433, 60899, 78284, 100185, 120176], cleared = 140509, score = 2964200, lives = 6, lost = 0 }
 near = [[3104, 1123, 1130, 620, 351, 386, 602, 1121], [426, 1813, 1238, 1773, 807, 1184, 1077, 914], [4020, 1672, 1746, 1375, 776, 1397, 1318, 303], [339, 1157, 1461, 2040, 1223, 862, 710, 945], [243, 1070, 1217, 732, 1866, 1214, 534, 320], [593, 2074, 1598, 1337, 1762, 1326, 989, 255], [406, 0, 0]]
 demo = { frames = 15000, down = 2, falls = [3, 3] }
+
+[tatsujin-pce]
+# The first pass ends below a million, so `score_millions` stays 0 (its README).
+unsearched = ["score_millions"]
+games = [
+  { seed = 1, losses = [[581, 1, 0], [1019, 0, 0], [1171, 0, 1]], score = 3540, stage = 0 },
+  { seed = 2, losses = [[643, 1, 0], [1136, 0, 0], [1648, 0, 1]], score = 5380, stage = 0 },
+  { seed = 3, losses = [[892, 1, 0], [1424, 0, 0], [2428, 0, 1]], score = 7100, stage = 0 },
+  { seed = 4, losses = [[446, 1, 0], [1546, 0, 0], [2103, 0, 1]], score = 4400, stage = 0 },
+  { seed = 5, losses = [[490, 1, 0], [956, 0, 0], [1268, 0, 1]], score = 3120, stage = 0 },
+]
+continued = [{ lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage = 1 }]
+held = { seed = 1, hold = [[87, 100, 20]], stages = [19665, 42200, 60636, 81356], cleared = 109587, score = 846280, lives = 6, lost = 0 }
+near = [[275, 254, 248, 203, 711, 523, 203, 399], [555, 483, 288, 454, 313, 297, 701, 267], [404, 590, 305, 2150, 388, 307, 338, 1074], [808, 1309, 944, 963, 763, 1800, 222, 717], [323, 0, 0]]
+demo = { frames = 15000, falls = [7, 6] }

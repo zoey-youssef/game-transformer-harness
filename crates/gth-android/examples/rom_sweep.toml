@@ -805,10 +805,12 @@ answers = ["up", "down", "left", "right", "b"]
 
 [tatsujin-pce]
 seed = 1
-deaths = []
+deaths = [1304, 2190, 2523]
+game_over = 2523
+first_playing = 486
 shown = [256, 240]
 aspect = 1.2
-auto_rewind = false
+auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
 [tenseiryuu-saint-dragon-pce]

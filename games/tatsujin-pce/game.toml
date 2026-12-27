@@ -1,7 +1,5 @@
-# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
-# Tatsujin (Japan) (En), a PC Engine HuCard. Play-only: no RAM variables, and
-# episodes never end.
-# II shoots; I bombs.
+# Tatsujin (PC Engine, Japan). README.md here says where the buttons, reset,
+# RAM variables and continue come from. No [reward] yet.
 
 title = "Tatsujin"
 core = "mednafen_pce_fast"
@@ -25,5 +23,108 @@ script = [
   { press = [], frames = 481 },         # the ship takes off
 ]
 
+# Offsets in the 8 KB work RAM (CPU $2000-$3FFF); searches/ holds the scripts that find them.
+# The score is BCD, least significant byte first, which no encoding reads whole.
+[ram.score_units]
+memory = "system_ram"
+offset = 0x3b
+size = 1
+encoding = "bcd"
+
+[ram.score_hundreds]
+memory = "system_ram"
+offset = 0x3c
+size = 1
+encoding = "bcd"
+
+[ram.score_ten_thousands]
+memory = "system_ram"
+offset = 0x3d
+size = 1
+encoding = "bcd"
+
+[ram.score_millions]
+memory = "system_ram"
+offset = 0x3e
+size = 1
+encoding = "bcd"
+
+[ram.score]
+sum = [
+  { var = "score_units" },
+  { var = "score_hundreds", times = 100 },
+  { var = "score_ten_thousands", times = 10000 },
+  { var = "score_millions", times = 1000000 },
+]
+
+[ram.lives]
+memory = "system_ram"
+offset = 0x54
+size = 1                  # ships in reserve: 2 at the start, 0 while the last ship plays
+encoding = "le"
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x56
+size = 1                  # 3 with each new ship
+encoding = "le"
+
+[ram.credits]
+memory = "system_ram"
+offset = 0x50
+size = 1                  # credits left: 4 in the first game, 5 on the title and in the demos
+encoding = "le"
+
+[ram.playing]             # 1 from the first ship's launch to GAME OVER's end. A credit starts with
+sum = [                   # `lives` at 3, and that ship's launch, which is no loss, takes it to 2
+  { when = "credits < 5 && tune == 1" },
+  { when = "credits < 5 && tune == 2 && lives == 0" },
+]
+
+[ram.place]
+memory = "system_ram"
+offset = 0x52
+size = 1                  # the stage the scroll has reached: 0 to 4; 0 again after the ending. It
+encoding = "le"           # turns 2 before the stage 2 boss is beaten, and back with a lost ship
+
+[ram.area]
+memory = "system_ram"
+offset = 0x92
+size = 1                  # the part of the stage: 18 from before the stage 2 boss until the scroll
+encoding = "le"           # has passed it, then 30
+
+# Stages passed: 0 in the first, 4 in the last. It is progress through the scroll, which goes on
+# whether or not the boss is beaten. It is right for one credit (`credits=1`): a continue near the end
+# of stage 2 or 3 can take it back by one, and it then rises again.
+[ram.stage]
+sum = [{ var = "place" }, { when = "place == 2 && area == 18", times = -1 }]
+
+[ram.ending]
+memory = "system_ram"
+offset = 0xa4
+size = 1                  # 73 to 76 from the staff roll on, also in the pass that follows it
+encoding = "le"
+
+[ram.cleared]
+sum = [{ when = "ending > 0 && credits < 5" }]
+
+[ram.tune]
+memory = "system_ram"
+offset = 0x16b4
+size = 1                  # the sound driver's: 1 in a game, 2 from GAME OVER to the next launch
+encoding = "le"           # and in the ending, 0 before the first game
+
+[ram.game_over]           # from about 50 frames after the last ship is hit, until a continue
+sum = [{ when = "tune == 2 && lives == 0 && ending == 0 && credits < 5" }]
+
 [episode]
-terminate = "0"           # stub: never ends
+terminate = "game_over || cleared"
+# After GAME OVER the title asks CONTINUE PLAY, with a countdown and the cursor on YES. It takes Run
+# from 181 frames after `game_over` turns 1 (210 here, for margin); the next ship answers the d-pad
+# 184 to 226 frames after Run, by stage (250 here). There are four continues: after them the same
+# presses start a new game, so `credits` has to be 5 or less.
+continue = [
+  { press = [], frames = 210 },
+  { press = ["start"], frames = 8 },     # Run: YES
+  { press = [], frames = 250 },
+]

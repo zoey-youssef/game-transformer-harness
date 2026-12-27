@@ -791,20 +791,6 @@ notes = """
 II and I both shoot. The ship only moves left and right.
 The mode is the original game, the first choice on the title; the other is a remake."""
 
-[tatsujin-pce]
-title = "Tatsujin"
-file = "Tatsujin (Japan) (En).pce"
-size = 524288
-sha1 = "dda768075fbf8c0624e2c1f217b1092513b1c942"
-crc32 = "a6088275"
-buttons = { b = "shot", a = "bomb" }
-reset = [
-  { press = [], frames = 300, why = "the title comes up" },
-  { press = ["start"], frames = 6, why = "Run: start the game" },
-  { press = [], frames = 481, why = "the ship takes off" },
-]
-notes = "II shoots; I bombs."
-
 [tenseiryuu-saint-dragon-pce]
 title = "Tenseiryuu: Saint Dragon"
 file = "Tenseiryuu - Saint Dragon (Japan) (En).pce"
