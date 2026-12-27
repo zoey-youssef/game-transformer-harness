@@ -1,8 +1,5 @@
-# Written by scripts/pce_configs.py from scripts/pce_games.toml: change it there.
-# Soldier Blade (USA), a PC Engine HuCard. Play-only: no RAM variables, and
-# episodes never end.
-# II shoots; I spends a collected power-up on a special attack, and does nothing without
-# one.
+# Soldier Blade (PC Engine HuCard, USA), Hudson. README.md here says where the
+# buttons, reset, RAM variables and continue come from. No [reward] yet.
 
 title = "Soldier Blade"
 core = "mednafen_pce_fast"
@@ -28,5 +25,113 @@ script = [
   { press = [], frames = 847 },         # the launch scene, then the operation comes up
 ]
 
+# Offsets in the 8 KB work RAM (CPU $2000-$3FFF); searches/ holds the scripts that find them.
+# The score is a digit a byte, the hundreds first and the ten millions last, which no encoding
+# reads whole. `score_e2` is the digit of 10^2.
+[ram.score_e2]
+memory = "system_ram"
+offset = 0x15dc
+size = 1
+encoding = "digits"
+
+[ram.score_e3]
+memory = "system_ram"
+offset = 0x15dd
+size = 1
+encoding = "digits"
+
+[ram.score_e4]
+memory = "system_ram"
+offset = 0x15de
+size = 1
+encoding = "digits"
+
+[ram.score_e5]
+memory = "system_ram"
+offset = 0x15df
+size = 1
+encoding = "digits"
+
+[ram.score_e6]
+memory = "system_ram"
+offset = 0x15e0
+size = 1
+encoding = "digits"
+
+[ram.score_e7]
+memory = "system_ram"
+offset = 0x15e1
+size = 1
+encoding = "digits"
+
+[ram.score]
+sum = [
+  { var = "score_e2", times = 100 },
+  { var = "score_e3", times = 1000 },
+  { var = "score_e4", times = 10000 },
+  { var = "score_e5", times = 100000 },
+  { var = "score_e6", times = 1000000 },
+  { var = "score_e7", times = 10000000 },
+]
+
+[ram.lives]
+memory = "system_ram"
+offset = 0x16aa
+size = 1                  # ships with the one in play, one more than the HUD shows: 3 at the
+encoding = "le"           # start, 0 from the hit that ends the game
+
+[ram.game_over]
+memory = "system_ram"
+offset = 0x16aa
+size = 1                  # `lives` at 0
+encoding = "le"
+equals = 0
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x1750
+size = 1                  # power-ups in stock, 0 to 3: button I spends one on a special attack
+encoding = "le"
+
+[ram.stage]
+memory = "system_ram"
+offset = 0x456
+size = 1                  # the operation, 1 to 7, still 7 in the ending; 0 at power-on
+encoding = "le"
+
+[ram.scene]
+memory = "system_ram"
+offset = 0x455
+size = 1                  # 0 while an operation plays (and in the first 6 frames from
+encoding = "le"           # power-on), 1 on the title, 7 in the intro, 8 then 4 in the ending
+
+[ram.demo]
+memory = "system_ram"
+offset = 0x1f
+size = 1                  # 1 from the start of an attract demo until Run is pressed, else 0
+encoding = "le"
+
+[ram.story]
+memory = "system_ram"
+offset = 0x15eb
+size = 1                  # 0 in a game, 1 in the ending, 2 after the intro without input
+encoding = "le"
+
+[ram.playing]
+sum = [{ when = "scene == 0 && demo == 0 && stage > 0" }]
+
+[ram.cleared]             # `scene` turns 8 about 150 frames before `story` turns 1
+sum = [{ when = "scene == 8 || story == 1" }]
+
 [episode]
-terminate = "0"           # stub: never ends
+terminate = "game_over || cleared"
+# After GAME OVER the title comes back with the cursor on CONTINUE. It mostly takes Run
+# from 318 to 320 frames after `game_over` turns 1, but in 5 of 98 GAME OVERs only from 354 to 400,
+# and a press before that is lost and leaves the episode on the title: hence 450 here. The next ship answers the d-pad 209 to
+# 225 frames after Run in operations 2 to 5 (250 here), but 827 in operation 1, 731 in 6 and 499 in
+# 7: a script that waited for those would leave the ship idle among the enemies of the others.
+continue = [
+  { press = [], frames = 450 },
+  { press = ["start"], frames = 8 },     # Run: CONTINUE
+  { press = [], frames = 250 },
+]

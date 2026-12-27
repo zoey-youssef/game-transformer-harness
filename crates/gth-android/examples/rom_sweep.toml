@@ -751,10 +751,12 @@ answers = ["up", "down", "left", "right", "b"]
 
 [soldier-blade-pce]
 seed = 1
-deaths = []
+deaths = [2179, 2567, 3093]
+game_over = 3093
+first_playing = 653
 shown = [256, 240]
 aspect = 1.2
-auto_rewind = false
+auto_rewind = true
 answers = ["up", "down", "left", "right", "b"]
 
 [soldier-blade-special-version-pce]

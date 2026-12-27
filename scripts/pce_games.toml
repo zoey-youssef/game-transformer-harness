@@ -772,24 +772,6 @@ notes = """
 II shoots; I opens and closes the ship's front claws. It does nothing at the start: probably a
 power-up turns it on (not checked which)."""
 
-[soldier-blade-pce]
-title = "Soldier Blade"
-file = "Soldier Blade (USA).pce"
-size = 524288
-sha1 = "3b4cc242f68a1d61c83a1a0dbdee23d2ae8f1427"
-crc32 = "4bb68b13"
-buttons = { b = "shot", a = "bomb" }
-reset = [
-  { press = [], frames = 300, why = "the intro" },
-  { press = ["start"], frames = 6, why = "Run: skip to the title" },
-  { press = [], frames = 300, why = "the title comes up on NORMAL GAME" },
-  { press = ["start"], frames = 6, why = "Run: start the game" },
-  { press = [], frames = 847, why = "the launch scene, then the operation comes up" },
-]
-notes = """
-II shoots; I spends a collected power-up on a special attack, and does nothing without
-one."""
-
 [soldier-blade-special-version-pce]
 title = "Soldier Blade Special Version"
 file = "Soldier Blade - Special Version (Japan) (En).pce"
