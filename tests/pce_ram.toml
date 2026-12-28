@@ -5,8 +5,8 @@
 # with button I). `demo.frames` is by hand too,
 # long enough for the attract demo to lose a ship, and `demo.down`, where the menu after GAME OVER
 # waits for good: how many times down is pressed to leave it (`demo.seed`: the game before it, 1
-# without it). The rest is measured on the pinned core:
-# `uv run python scripts/pce_ram.py pin GAME` writes it. `fire`, by hand, is how many frames random
+# without it), and `demo.still`, the variables that are 0 whenever `playing` is. The rest is
+# measured on the pinned core: `uv run python scripts/pce_ram.py pin GAME` writes it. `fire`, by hand, is how many frames random
 # play presses the shot and lets it go, for a game that fires once a press; without it the shot is
 # held.
 #
@@ -16,7 +16,8 @@
 #              found empty, and the ships lost on the picture too (`hud`, by hand: where the ones
 #              digit and the ships in reserve are, as [top, left, height, width]; `after`, frames
 #              after a lost ship in which neither is read; `zeros`, how many places zeros fill
-#              up, so that a zero has to stand left of the number)
+#              up, so that a zero has to stand left of the number; `bar`, instead of `ships`,
+#              the energy bar of a game with one ship, read on every frame)
 #   continued  the variables after three continues in a row, the first in the second stage
 #   held       a whole game: the frames `stage` goes up at and `cleared` turns 1 at
 #   near       the ships lost from places around the end of each stage, 1500 frames before to 1500

@@ -358,12 +358,19 @@ def boundary_frames(entry: dict) -> list[list[int]]:
     return [found for found in frames if found]
 
 
+def lives_offsets(ram: dict[str, dict]) -> set[int]:
+    """The offsets `lives` is read from: its own, or those of the variables it sums."""
+    lives = ram["lives"]
+    names = [term["var"] for term in lives.get("sum", []) if "var" in term]
+    return {part["offset"] for part in (lives, *(ram[name] for name in names)) if "offset" in part}
+
+
 def let_go(machine: Machine, held: dict) -> None:
-    """Takes the hold off: 0 in its bytes, since a flag, unlike a timer, doesn't run out. `lives`,
-    which a hold may refill where nothing keeps every ship, stays as it is."""
-    lives = raw_variables(machine.game_id).get("lives", {}).get("offset")
+    """Takes the hold off: 0 in its bytes, since a flag, unlike a timer, doesn't run out. The
+    bytes of `lives`, which a hold may refill where nothing keeps every ship, stay as they are."""
+    kept = lives_offsets(raw_config(machine.game_id)["ram"])
     for offset, _, _ in held["hold"]:
-        if offset != lives:
+        if offset not in kept:
             machine.write(offset, 0)
 
 
@@ -399,6 +406,12 @@ def lose_near(machine: Machine, entry: dict, states: dict[int, bytes | None]) ->
 # Frames a value has to be old before the HUD has to show it, a shape's least pixels, and the frames
 # the HUD may take to follow a lost ship.
 SETTLED, LEAST, FOLLOWS = 40, 6, 120
+
+# A lit pixel's least brightest channel, over the near-black of an energy bar's empty part.
+LIT = 64
+
+# Frames a ship may fly on with no energy left, as in 1943 Kai, until a hit or the time takes it.
+EMPTY = 240
 
 
 def shapes(values: np.ndarray, patches: np.ndarray) -> dict[int, tuple[np.ndarray, np.ndarray]]:
@@ -437,16 +450,18 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
     entry's random games and compares them with the variables, whatever frames those change at.
     A digit is read once it has settled, and the place left of the number has to show none then.
     `hud.digits`: top, left, height and width of the ones digit; `hud.ships`: top, left, height and
-    width of the ships; `hud.zeros`: the number is filled up with zeros, to that many places, so the
+    width of the ships, or, in a game of one ship, `hud.bar`: of its energy (`lit_bars`);
+    `hud.zeros`: the number is filled up with zeros, to that many places, so the
     place left of its first digit has to show one; `hud.after`: frames after a lost ship in which it
     may be gone or behind, and isn't read (without it the digits are, and the ships after
     `FOLLOWS`). Returns the digits compared, how many of them the picture didn't show clearly, how
     often the place left of the number was looked at, and the ships whose loss the picture shows
     too."""
     top, left, height, width = entry["hud"]["digits"]
-    y, x, tall, wide = entry["hud"]["ships"]
+    # Without ships in reserve, the bar of the one ship's energy.
+    y, x, tall, wide = entry["hud"].get("ships") or entry["hud"]["bar"]
     quiet, places = entry["hud"].get("after", 0), entry["hud"].get("zeros", 0)
-    digits, left_of, ships = [], [], []
+    digits, left_of, ships, energy = [], [], [], []
     for number, game in enumerate(entry["games"]):
         machine.reset()
         last, since, same = "", np.zeros(12, int), 0
@@ -466,7 +481,9 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
                 at = left - len(text) * width
                 left_of.append(picture[top : top + height, at : at + width])
             last = text
-            ships.append((number, frame, ram["lives"], picture[y : y + tall, x : x + wide]))
+            patch = picture[y : y + tall, x : x + wide]
+            ships.append((number, frame, ram["lives"], patch))
+            energy.append(ram.get("energy", 0))
     values = np.array([value for value, _ in digits])
     patches = np.array([patch for _, patch in digits])
     known = shapes(values, patches)
@@ -485,7 +502,25 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
     if more:
         raise HarnessError(f"{more} of {len(left_of)} numbers on the screen are longer")
     counts = {"digits": len(values), "unread": int((seen < 0).sum()), "ends": len(left_of)}
+    if "bar" in entry["hud"]:
+        return counts | lit_bars(ships, energy)
     return counts | shown_losses(ships, entry["hud"].get("after", FOLLOWS))
+
+
+def lit_bars(ships: list[tuple[int, int, int, np.ndarray]], energy: list[int]) -> dict[str, int]:
+    """Compares the energy bar on the picture with `energy` and `lives` on every frame of whole
+    games: as many of its columns are lit as `energy` says, and it is empty when the ship is lost
+    and for at most `EMPTY` frames before."""
+    lit = [int((patch.max(axis=(0, 2)) > LIT).sum()) for *_, patch in ships]
+    lost = empty = 0
+    for (game, frame, lives, _), shown, wanted in zip(ships, lit, energy, strict=True):
+        empty = 0 if shown or not lives else empty + 1
+        if shown != wanted or (shown and not lives) or empty > EMPTY:
+            raise HarnessError(
+                f"game {game}, frame {frame}: `lives` {lives}, `energy` {wanted}, {shown} lit"
+            )
+        lost += lives == 0
+    return {"ships": lost}
 
 
 def shown_losses(
@@ -529,13 +564,15 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     keeps from counting; the reset script loses none either. The buttons that start a game do so
     from eight places in the first, with `playing` 1. `settings`: the `frames` of each, and for a
     menu after GAME OVER that waits for good, how many times `down` leads to its way out, and the
-    `seed` of a game that gets there without a name entry (1 otherwise)."""
+    `seed` of a game that gets there without a name entry (1 otherwise); `still`, the variables
+    that are 0 whenever `playing` is."""
     frames = settings["frames"]
     machine.power_on()
     scripted(machine, machine.config.reset_inputs)
     machine.power_on()
     states: dict[int, bytes | None] = {frames * part // 8: None for part in range(1, 9)}
-    falls = [idle(machine, frames, states, over=False)]
+    still = settings.get("still", [])
+    falls = [idle(machine, frames, states, over=False, still=still)]
     for frame, state in states.items():
         if not starts_a_game(machine, state):
             raise HarnessError(f"frame {frame} of the demo: no game starts (`playing` 0)")
@@ -543,7 +580,7 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     if down := settings.get("down"):
         wait = machine.config.continue_inputs[0][1]
         machine.core.run_inputs([(0, wait), *[(DOWN, 4), (0, 20)] * down, (RUN, 8)])
-    return [*falls, idle(machine, frames, {}, over=True)]
+    return [*falls, idle(machine, frames, {}, over=True, still=still)]
 
 
 def starts_a_game(machine: Machine, state: bytes) -> bool:
@@ -560,9 +597,12 @@ def starts_a_game(machine: Machine, state: bytes) -> bool:
     return False
 
 
-def idle(machine: Machine, frames: int, save: dict[int, bytes | None], over: bool) -> int:
+def idle(
+    machine: Machine, frames: int, save: dict[int, bytes | None], over: bool, still: list[str]
+) -> int:
     """`demo`'s idle frames; `over`: they start at GAME OVER, where `playing` may still be 1
-    until it first turns 0 (or for good, on a continue screen that waits), with no ship lost."""
+    until it first turns 0 (or for good, on a continue screen that waits), with no ship lost.
+    The variables in `still` are 0 while `playing` is."""
     falls, before = 0, None
     for frame in range(1, frames + 1):
         machine.run(0)
@@ -575,6 +615,8 @@ def idle(machine: Machine, frames: int, save: dict[int, bytes | None], over: boo
         )
         if ram["cleared"] or (fell if over else ram["playing"]):
             raise HarnessError(f"frame {frame} without input: {ram}")
+        if not ram["playing"] and any(ram[name] for name in still):
+            raise HarnessError(f"frame {frame} without input, {still} not 0: {ram}")
         falls += fell
         before = ram
     return falls
@@ -623,6 +665,8 @@ def continued(machine: Machine, entry: dict, times: int = 3) -> list[dict[str, i
 
 def last_ship(machine: Machine, entry: dict) -> None:
     """Leaves the ship in play as the last one. The table's losses say whether `lives` counts it."""
+    if len(entry["games"][0]["losses"]) == 1:
+        return  # one ship a credit
     variables = raw_variables(machine.game_id)
     counted = entry["games"][0]["losses"][-2][1]
     if "lives" in variables:

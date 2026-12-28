@@ -17,7 +17,8 @@ import pytest
 from gtharness import _native
 from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.errors import HarnessError
-from gtharness.rewards import score_delta
+from gtharness.rewards import score_delta, stages_cleared
+from gtharness.shards import Shard, ShardOptions, export_shards
 
 ROOT = Path(__file__).parent.parent
 spec = importlib.util.spec_from_file_location("pce_ram", ROOT / "scripts" / "pce_ram.py")
@@ -187,6 +188,59 @@ def test_an_episode_of_the_env_ends_at_game_over(rom, core, game: str):
         env.close()
 
 
+@every_game
+def test_a_recording_from_power_on_exports(machine, rom, core, game: str, tmp_path: Path):
+    """As a person's recording starts: every variable can be read on every frame of the boot,
+    its RAM test included. Where `demo.still` names them, the rewards of all of its samples add
+    up to the game's own score and no stage."""
+    loaded = machine(game)
+    recording = tmp_path / f"{game}.gthrec"
+    loaded.power_on()
+    loaded.core.start_recording(
+        recording, loaded.config, game, None, "human", "player", "CC0-1.0", 60
+    )
+    play = itertools.islice(loaded.random_play(1), 600)
+    for buttons in itertools.chain(
+        *([buttons] * frames for buttons, frames in loaded.config.reset_inputs), play
+    ):
+        loaded.core.step(1, buttons, 0.0)
+    loaded.core.finish_recording()
+    ram = loaded.ram
+    options = ShardOptions(
+        obs_size=(16, 16),
+        crop=None,
+        orientation="game",
+        frameskip=4,
+        filter="all",
+        chunk_samples=64,
+        interpolation="area",
+        maxpool=False,
+        grayscale=False,
+        sprites=False,
+        sprite_masks=False,
+    )
+    library = core(game)
+    rom_path = rom(game)
+    (result,) = export_shards(
+        [recording],
+        tmp_path / "shards",
+        library.parent.parent,
+        options,
+        jobs=1,
+        rom_dir=rom_path.parent,
+        core_path=library,
+    )
+    assert result.error is None
+    shard = Shard(result.shard)
+    samples = [dict(zip(shard.meta["ram_names"], map(int, row), strict=True)) for row in shard.ram]
+    assert samples[-1]["playing"] == 1 and samples[0]["playing"] == 0
+    if {"score", "stage"} <= set(GAMES[game]["demo"].get("still", [])):
+        pairs = list(itertools.pairwise(samples))
+        assert sum(stages_cleared(before, after) for before, after in pairs) == 0
+        assert sum(score_delta(before, after) for before, after in pairs) == samples[-1]["score"]
+        assert ram["score"] >= samples[-1]["score"] > 0
+
+
 # The tool itself, without a ROM.
 
 
@@ -307,6 +361,35 @@ def test_a_ship_won_in_play_is_read_too():
         else:
             with pytest.raises(HarnessError, match="screen"):
                 pce_ram.shown_losses(ships)
+
+
+def bars(*lit: int) -> list[tuple[int, int, int, np.ndarray]]:
+    """Frames of one game with a bar of 8 columns, `lit` of them red, and a ship until the last."""
+    rows = []
+    for frame, columns in enumerate(lit, 1):
+        patch = np.full((1, 8, 3), 16, np.uint8)
+        patch[:, :columns] = (255, 0, 0)
+        rows.append((0, frame, int(frame < len(lit)), patch))
+    return rows
+
+
+def test_an_energy_bar_empties_with_the_ship():
+    assert pce_ram.lit_bars(bars(8, 3, 0), [8, 3, 0]) == {"ships": 1}
+    assert pce_ram.lit_bars(bars(8, *[0] * pce_ram.EMPTY, 0), [8, *[0] * pce_ram.EMPTY, 0])
+    for shown, energy in (
+        ((8, 3, 0), [8, 4, 0]),  # another number
+        ((8, 3, 2), [8, 3, 2]),  # no ship, energy left
+        ((8, *[0] * (pce_ram.EMPTY + 1), 0), [8, *[0] * (pce_ram.EMPTY + 1), 0]),  # too long
+    ):
+        with pytest.raises(HarnessError):
+            pce_ram.lit_bars(bars(*shown), energy)
+
+
+def test_the_offsets_of_lives_are_those_it_sums():
+    ram = {"lives": {"offset": 5, "size": 1}, "reserve": {"offset": 7}, "mode": {"offset": 9}}
+    assert pce_ram.lives_offsets(ram) == {5}
+    ram["lives"] = {"sum": [{"var": "reserve", "when": "mode == 1"}, {"when": "mode == 1"}]}
+    assert pce_ram.lives_offsets(ram) == {7}
 
 
 def test_random_play_presses_the_shot_it_is_given():
