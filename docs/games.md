@@ -251,7 +251,7 @@ Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 
 #### Arcade games
 
-The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`,
+The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`, `games/batsugunsp`,
 `games/ddonpach`, `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`). What
 differs:
 
@@ -297,6 +297,10 @@ differs:
 - **An ending random play never reaches**: 1943 Kai's last round repeats until its ship is sunk, and random
   play sinks it only with the byte that marks a round flown again in `held.hold`. A held byte may hide a
   wrong `cleared`, so reach the ending without it too, with a plane that aims (`tests/test_1943kai.py`).
+- **Rounds**: a game may start over after its last stage, and not from the first (Batsugun's Special
+  Version: four rounds of five, four, three and two stages). A `stage` that falls fails the test's whole
+  game. Find the byte that counts the rounds among those that only change there, and make `stage` a
+  `sum` of the place in the round and what the rounds before it add.
 - `pin` can't tell whether `held.hold` protects the ship or stops its explosion. Look at the
   pictures of a hit: Same! Same! Same! has the second.
 

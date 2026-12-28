@@ -60,5 +60,87 @@ script = [
   { press = [], frames = 864 },          # the launch, until the ship first answers
 ]
 
+# The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+[ram.score_bcd]
+memory = "system_ram"
+offset = 0x1096
+size = 4                  # every digit of the HUD's number, a 68k long. The attract demos score too
+encoding = "bcd"
+swap16 = true
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "score_bcd", when = "mode > 6 && mode < 9" }]
+
+[ram.lives]
+memory = "system_ram"
+offset = 0x139a
+size = 1                  # ships with the one in play: 3 at the start, 0 from GAME OVER
+encoding = "le"
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x1414
+size = 1                  # the HUD's; 3 with a new ship
+encoding = "le"
+
+[ram.area]
+memory = "system_ram"
+offset = 0x13aa
+size = 1                  # the stage's place in its round: 0 to 4, and 5 after the last round. The game
+encoding = "le"           # goes on after a while without the boss beaten
+
+[ram.round]
+memory = "system_ram"
+offset = 0x13a8
+size = 1                  # 0 to 3. Each starts one stage later than the one before: five stages, then
+encoding = "le"           # four, three and two
+
+[ram.stage]               # stages passed in all: 0 in the first, 14 after the last, 0 outside a game
+sum = [
+  { var = "area", when = "mode > 6 && mode < 9" },
+  { when = "mode > 6 && mode < 9 && round == 1", times = 4 },
+  { when = "mode > 6 && mode < 9 && round == 2", times = 7 },
+  { when = "mode > 6 && mode < 9 && round == 3", times = 9 },
+]
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x11fc
+size = 1                  # 7 in play, 8 at CONTINUE? and GAME OVER, 0 to 5 on the title, in the
+encoding = "le"           # demos and the rankings
+
+[ram.playing]             # 1 from the select screen to the end of GAME OVER
+sum = [{ when = "mode == 7" }, { when = "mode == 8" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [{ when = "mode == 8 && lives == 0 && area < 5" }]
+
+[ram.cleared]             # the last stage of the fourth round is passed: the ending
+sum = [{ when = "area == 5 && mode == 7" }, { when = "area == 5 && mode == 8" }]
+
+# The ship's position, in 1/128 of a pixel of the upright screen (240 wide, 320 tall): x from the
+# left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x13fa
+size = 2
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x13f8
+size = 2
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the pilots come up
+  { press = ["b"], frames = 8 },         # shot: take the first one
+  { press = [], frames = 10 },
+]
