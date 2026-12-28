@@ -551,7 +551,14 @@ START_XY = {"x": 64, "y": 64}
 # Their RAM at the reset's end, the mode flags included (game.toml).
 START_RAM = {"score": 0, "lives": 3, "stage": 0, "playing": 1, "game_over": 0, "cleared": 0}
 # The variables only one of them maps, there too.
-EXTRA_START_RAM = {"gunbird": {"power": 0, "bombs": 2}, "s1945": {}}
+EXTRA_START_RAM = {"gunbird": {"power": 0, "bombs": 2}, "s1945": {"bombs": 2, "boss_down": 0}}
+
+
+def _start_ram(game_id, frameskip):
+    """The variables after the reset, whose no-op step scrolls Strikers 1945 on."""
+    at = {1: 45, RAM_FRAMESKIP: 46}[frameskip]
+    scrolls = {"scroll": at, "scroll_back": at} if game_id == "s1945" else {}
+    return {**START_RAM, **START_XY, **EXTRA_START_RAM[game_id], **scrolls}
 
 
 def _env(game_id, core_path, frameskip):
@@ -584,7 +591,7 @@ def test_the_reset_starts_a_game_with_the_ship_under_control(game_id, rom, core)
     env = _env(game_id, core(game_id), frameskip=1)
     try:
         _, info = env.reset()
-        assert info["ram"] == {**START_RAM, **START_XY, **EXTRA_START_RAM[game_id]}
+        assert info["ram"] == _start_ram(game_id, 1)
         _, reward, terminated, truncated, info = env.step(RIGHT)
         for _ in range(20):  # the ship answers a few frames late
             assert (reward, terminated, truncated) == (0.0, False, False)
@@ -615,7 +622,7 @@ def test_ram_score_rises_and_lives_fall_and_the_episode_ends_at_game_over(game_i
     pins = RAM_PINS[game_id]
     try:
         _, info = env.reset()
-        assert info["ram"] == {**START_RAM, **START_XY, **EXTRA_START_RAM[game_id]}
+        assert info["ram"] == _start_ram(game_id, RAM_FRAMESKIP)
         search = _native.RamSearch(env._core, "system_ram", _native.ram_search_views())
 
         scores, deaths, total = {}, [], 0.0
@@ -742,14 +749,18 @@ def test_position_search_scripts_keep_the_configs_word(game_id, axis, rom, core)
     assert len({offset for offset, view in words if view == "le2" and offset % 2 == 0}) <= 6, words
 
 
-@pytest.mark.parametrize("name", ["power", "bombs"])
-def test_gunbird_s_power_and_bomb_searches_find_the_configs_address(name, rom, core):
-    """games/gunbird/searches/{power,bombs}.toml narrow to the config's byte alone."""
-    rom("gunbird")
-    found = _search("gunbird", core("gunbird"), f"{name}.toml")
-    variable = tomllib.loads((GAMES_DIR / "gunbird" / "game.toml").read_text())["ram"][name]
+@pytest.mark.parametrize(
+    ("game_id", "name", "copies"),
+    [("gunbird", "power", []), ("gunbird", "bombs", []), ("s1945", "bombs", [0x22D2])],
+)
+def test_power_and_bomb_searches_find_the_configs_address(game_id, name, copies, rom, core):
+    """games/<id>/searches/{power,bombs}.toml narrow to the config's byte, and its known copies."""
+    rom(game_id)
+    found = _search(game_id, core(game_id), f"{name}.toml")
+    variable = tomllib.loads((GAMES_DIR / game_id / "game.toml").read_text())["ram"][name]
     assert [(c["memory"], c["offset"], c["size"], c["encoding"]) for c in found] == [
-        (variable["memory"], variable["offset"], variable["size"], variable["encoding"])
+        (variable["memory"], offset, variable["size"], variable["encoding"])
+        for offset in [variable["offset"], *copies]
     ]
 
 

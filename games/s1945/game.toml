@@ -100,6 +100,35 @@ offset = 0x111c
 size = 2
 encoding = "sle"
 
+# For the trainer's measurements, as x and y are: no reward here reads them, and no observation ever
+# includes them. Whether a boss is on screen, and how far the stage's script has come, are in no
+# single place in the RAM: games/s1945/README.md, "The stage's script and the bosses".
+[ram.bombs]
+memory = "system_ram"
+offset = 0x1158
+size = 1                  # the bombs left, 0 to 6: 2 for a new ship. Found by searches/bombs.toml
+encoding = "le"
+
+# How far the two layers of the background have scrolled, in pixels, from about 0 at a stage's start.
+# They go on during most bosses, and the background then repeats: movement is not progress (README).
+[ram.scroll]
+memory = "system_ram"
+offset = 0x69c8
+size = 2                  # the front layer: a 68k word (the pixel's fraction is the next word)
+encoding = "sle"          # signed: loop 1's fifth boss also scrolls it backwards, below 0
+
+[ram.scroll_back]
+memory = "system_ram"
+offset = 0x69a4
+size = 2                  # the back layer, the same way
+encoding = "sle"
+
+[ram.boss_down]
+memory = "system_ram"
+offset = 0x2222
+size = 1                  # 1 for about 100 to 210 frames from when a stage's boss falls, before
+encoding = "le"           # `stage` goes up; also under the scene between the loops
+
 [reset]
 # Coin and start a one-player game, take the default plane on the select screen, and stop
 # where the ship first answers the d-pad (games/s1945/README.md, "Reset"). Coin and start are

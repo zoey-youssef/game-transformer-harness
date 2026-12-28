@@ -64,6 +64,10 @@ by frame, then by the search scripts.
 | `playing` | 0x2226, `equals = 1` | `le`, 1 byte (the game's mode, the 68k byte 0x2227) | RAM dumps every other frame from power-on (12000 frames of title and attract demo) and of a game to GAME OVER and its continue screen, then the whole kept-alive game: the mode against the screen |
 | `game_over` | 0x1154, `equals = 0` | the `lives` byte | as `lives` |
 | `cleared` | 0x2226, `equals = 0` | the mode byte | the same dumps: the mode at the ending, against the mode after a GAME OVER |
+| `bombs` | 0x1158 | `le`, 1 byte | `searches/bombs.toml`: two bombs dropped, then the ship lost (2, 1, 0, 2), which leaves 0x22d2 too, the HUD's copy: a value written to 0x1158 stays, one written to 0x22d2 is gone a frame later; in 4,978 pictures of a whole game, each stock from 0 to 3 among them, the HUD shows as many bombs (`tests/test_s1945_stages.py`). A pickup adds one up to 6: with 6 or more written in before one, it adds none |
+| `scroll` | 0x69c8 | `sle`, 2 bytes (a 68k word; the next is the fraction) | the front layer's position, against the picture: over 4 frames the picture moves by what `scroll` or `scroll_back` says in 1,111 of 1,214 pairs. Most of the others come from the measurement, which looks for one shift of the whole picture: 78 are in the stages whose scripts start at 0x3f194 and 0x400d4, where columns of the picture move by different amounts at once, around the layer's own speed. Most of the rest are a row off, or fall where the speed changes |
+| `scroll_back` | 0x69a4 | `sle`, 2 bytes | the back layer's, the same way |
+| `boss_down` | 0x2222 | `le`, 1 byte | the program sets it from the boss's own script (at 0xecbe); 1 as each of a game's 16 bosses falls, and once more under the scene between the loops |
 
 What the values mean:
 
@@ -114,6 +118,101 @@ What the values mean:
 No search script finds the mode byte (as for Gunbird's): it was found by keeping the bytes
 that hold one value over the whole of play and never in 12000 frames of title and attract
 demo, and `tests/test_psikyo.py` reruns its evidence (below).
+
+## The stage's script and the bosses
+
+For the trainer's measurements, never an observation. `[ram]` can't hold these: they need a
+look through a table.
+
+**No single address tells that a boss is on screen.** Every byte of the work RAM was compared
+before and after the arrival of loop 1's 8 bosses: none changes to stay at more than 2 of
+them. Gunbird's (0x27d there) is part of the fade of its boss scenes, which Strikers doesn't
+have. The bosses are objects like any enemy, in whichever slot is free.
+
+**The stage's script** is what tells. The game's objects are 128 slots of 0x100 bytes from
+0x18000, and the 68k long at 0x5c in a slot is the address of the script its object runs. In
+play one object runs the stage's own script, which sends the waves of enemies, but for the end of
+one boss fight (below). Within a stage its address only goes up, through a lost ship and a
+continue too; at a stage change it jumps, up or down. The scripts are the same in both loops, but
+**the first four come in another order from game to game**, so look the row up by the address and
+not by `stage`. The rows are in the order of one game:
+
+| The script's first address | The boss comes at | Its last address | Steps to the boss |
+|---|---|---|---|
+| 0x3fa7c | 0x3fcfa | 0x3fd3e | 34 |
+| 0x40b02 | 0x40d48 | 0x40d48 | 36 |
+| 0x40638 | 0x408fc | 0x408fc | 38 |
+| 0x3f5cc | 0x3f9d0 | 0x3f9f8 | 36 |
+| 0x3f194 | 0x3f3ec | 0x3f5ca | 27 |
+| 0x403f6 | 0x4057e | 0x405b2 | 18 |
+| 0x400d4 | 0x402c2 | 0x402ee | 24 |
+| 0x3fdb8 | 0x40038 | 0x40044 | 20 |
+
+- **Progress through a stage** is that address. The steps are those of one game, and differ by
+  one or two between games. It is coarse: it stands still between waves, up to 378 frames in
+  the first five stages, and up to about 3,200 in the last three, where it waits for some large
+  enemies (the background may go on then: below). It is the only value found that rises towards
+  the boss and stops there. 0x5890 looks like one, but goes on ticking at the bosses.
+- **A boss is on screen** when `playing` is 1, `boss_down` is 0, the word at 0x2228 is 1 (ships
+  can be lost: it changes when the boss has exploded, and under the countdown of the continue),
+  and **either no object runs a stage's script, or its address is at or past the second column,
+  or any object runs a script from 0x302b6 to 0x31a08**.
+  `boss()` in `tests/test_s1945_stages.py` is this reading. It needs no memory, so it is right
+  after loading a savestate. It turns on up to 200 frames before the boss's tune, and off as the
+  boss falls.
+- **No script at all** is the end of one boss: the one of 0x3f5cc, if its first form is hurt fast.
+  The object then goes, and the second form fights on for 670 frames or more without it. The
+  other seven kept theirs in 28 fights, four each with bombs refilled. In whole games it was missing
+  with 0x2228 at 1 nowhere else, but in the attract demo it is, so `playing` has to be 1.
+- **The boss of 0x403f6 may come before its step**: it waits only for the large enemies, so killing
+  them fast brings it while the script is still at 0x40564 or 0x40574, up to 635 frames early. It is
+  the only boss that runs the scripts from 0x302b6 to 0x31a08: in six fights with each boss of both
+  loops, bombs refilled, one of its objects was there from its tune to its fall, and nothing ran
+  them anywhere else. The bounds are the lowest and highest address seen, not the program's own.
+- **Lost ships, continues, GAME OVER**, tested at each of loop 1's bosses: the reading stays
+  on through a lost ship; it goes off about 60 frames after GAME OVER, stays off if no coin
+  comes, and is on again when the next credit's ship flies, since the boss is still there.
+- **Middle bosses** don't count: the large enemies of the last three stages come before the second
+  column.
+- **The tunes**, a second witness: the sound commands go through a queue of 32 words from
+  0x6934, written at the index in 0x6974, and each boss brings one tune, 42, 43 or 44. A
+  reader of the queue has to remember it, and doesn't know after loading a savestate: the
+  queue forgets a tune after 32 more commands, and a continue doesn't play it again. So a
+  caller would have to keep the flag beside the state. The script's address needs none of
+  that.
+
+**The background doesn't stop at a boss**, unlike Gunbird's: at each of loop 1's bosses at
+least one layer goes on, over the same rows again and again. So a moving `scroll` or
+`scroll_back` is no progress there; only the script's address tells it apart. From one whole
+game, from the boss's coming to its fall:
+
+| The script's first address | `scroll` (front layer) | `scroll_back` (back layer) |
+|---|---|---|
+| 0x3fa7c | moves on for about 2,500 frames, then stands still | loops |
+| 0x40b02 | loops | stands still |
+| 0x40638 | loops | loops |
+| 0x3f5cc | moves on for about 1,800 frames, then stands still | loops |
+| 0x3f194 | moves on and back for about 2,800 frames, then stands still | loops |
+| 0x403f6 | loops | loops |
+| 0x400d4 | loops | loops |
+| 0x3fdb8 | stands still | loops |
+
+**Nor does it stop everywhere the script waits** for large enemies, with no boss on screen. There
+too a scroll is no progress; one game with shots and one without:
+
+| The script waits at | For | What goes on |
+|---|---|---|
+| 0x4050a | 3,014 and 3,200 frames | `scroll`, from 2,444 to 21,638 at most, about 6 pixels a frame over the same rows; then it goes back to 2,444 |
+| 0x401da | 1,372 and 1,936 frames | `scroll_back`, from 0 to 3,481 at most |
+| 0x3ffc2 | 1,338 and 1,350 frames | `scroll_back`, from 324 to about 5,700 |
+
+At 0x3ff34 (up to 1,531 frames) both layers stand still.
+
+`tests/test_s1945_stages.py` checks the tables on every frame of a whole game through both
+loops: one script object, never going back, 16 bosses with one tune each, a script that stands
+still and a background that moves through each boss's last 600 frames. It also plays each of
+loop 1's stages five times from its start with bombs refilled, slowly and fast: the reading comes on
+at most 200 frames before the boss's tune, never after it, and stays on until the boss falls.
 
 ## Episode
 
@@ -179,4 +278,4 @@ shows the deaths and GAME OVER at 1599, 2520 and 3310 and `playing` first at 954
 `test_ram_score_rises_and_lives_fall_and_the_episode_ends_at_game_over` pins credit 1's
 deaths with `game_over` going 1 only at GAME OVER.
 
-Not mapped: bombs and the shot's power level (no reward needs them yet), and credits.
+Not mapped: the shot's power level (no reward needs it yet), and credits.
