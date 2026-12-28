@@ -47,12 +47,15 @@ script = [
 
 # The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
 # long is read with `swap16`, a byte sits at its address with the last bit flipped.
-[ram.score]
+[ram.score_bcd]
 memory = "system_ram"
 offset = 0x1096
-size = 4                  # every digit of the HUD's number, a 68k long
+size = 4                  # every digit of the HUD's number, a 68k long. The attract demos score too
 encoding = "bcd"
 swap16 = true
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "score_bcd", when = "mode > 6 && mode < 9" }]
 
 [ram.lives]
 memory = "system_ram"
@@ -66,11 +69,14 @@ offset = 0x1414
 size = 1                  # the HUD's; 3 with a new ship
 encoding = "le"
 
-[ram.stage]
+[ram.area]
 memory = "system_ram"
 offset = 0x13aa
 size = 1                  # stages passed: 0 in the first, 5 after the last. The game goes on after
-encoding = "le"           # a while without the boss beaten
+encoding = "le"           # a while without the boss beaten. The attract demos move it too
+
+[ram.stage]               # the same in a game, 0 outside it
+sum = [{ var = "area", when = "mode > 6 && mode < 9" }]
 
 [ram.mode]
 memory = "system_ram"
@@ -82,10 +88,10 @@ encoding = "le"           # demos and the rankings
 sum = [{ when = "mode == 7" }, { when = "mode == 8" }]
 
 [ram.game_over]           # from the frame the last ship is lost, until a continue
-sum = [{ when = "mode == 8 && lives == 0 && stage < 5" }]
+sum = [{ when = "mode == 8 && lives == 0 && area < 5" }]
 
 [ram.cleared]             # from ALL STAGES CLEAR, a second after the last boss
-sum = [{ when = "stage == 5 && mode == 7" }, { when = "stage == 5 && mode == 8" }]
+sum = [{ when = "area == 5 && mode == 7" }, { when = "area == 5 && mode == 8" }]
 
 # The ship's position, in 1/128 of a pixel of the upright screen (240 wide, 320 tall): x from the
 # left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.

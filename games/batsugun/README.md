@@ -19,14 +19,16 @@ script in `searches/`.
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0x1096 | the HUD's number, eight BCD digits in a 68k long |
+| `score_bcd` | 0x1096 | the HUD's number, eight BCD digits in a 68k long |
+| `score` | | the same in a game, 0 outside it |
 | `lives` | 0x139a | ships with the one in play, 3 at the start, 0 from the frame the last is lost; the HUD draws one icon fewer |
 | `bombs` | 0x1414 | the HUD's; 3 with a new ship |
-| `stage` | 0x13aa | stages passed, 0 to 5; 5 at ALL STAGES CLEAR |
+| `area` | 0x13aa | stages passed, 0 to 5; 5 at ALL STAGES CLEAR |
+| `stage` | | the same in a game, 0 outside it |
 | `mode` | 0x11fc | 7 in play, 8 at CONTINUE? and GAME OVER, others on the title, in the demo and the rankings |
 | `playing` | | `mode` 7 or 8 |
 | `game_over` | | `mode` 8 with no ship left, before the ending |
-| `cleared` | | `stage` 5 in a game |
+| `cleared` | | `area` 5 in a game |
 | `x`, `y` | 0x13fa, 0x13f8 | the ship, in 1/128 of a pixel of the upright screen, x from the left, y from the bottom |
 
 - **`stage` counts stages passed, not bosses beaten**: the game goes on after a while without the
@@ -34,7 +36,8 @@ script in `searches/`.
   8259 and 24019 in the test's whole game.
 - **A lost ship comes back in place**, a moment later, and the stage goes on: no checkpoints.
 - 0x141f protects the ship while it isn't 0. The test's whole game holds it, and loses no ship.
-- The attract demo has `mode` 0 to 5, and loses no ship in the runs watched.
+- The attract demo has `mode` 0 to 5, and loses no ship in the runs watched. It scores and moves `area`,
+  so `score` and `stage` count only in a game: a recording that runs through a demo pays for neither.
 
 **Proof.** The test reads the HUD off the picture of five random games, each digit once it has
 settled for 40 frames: 33,929 score digits, none different from the RAM, none left of the number,

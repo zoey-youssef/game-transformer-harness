@@ -282,6 +282,8 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   differs fails the test, wherever the variable changes, and so does one left of the number.
 - **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
   may hold `lives` too. The run then loses ships, which its `lost` counts.
+- **Outside a game**: rewards pay a rise of `stage` or `score` whatever `playing` says, and attract demos
+  move both. Make them sums with the game's mode in `when`, and name them in `demo.still`.
 - `pin` can't tell whether `held.hold` protects the ship or stops its explosion. Look at the
   pictures of a hit: Same! Same! Same! has the second.
 
