@@ -6,7 +6,7 @@
 # Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_mahoudai.cpp,
 # sstrikerRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/raizing.cpp), whose CRC-32 matches
 # for every member (docs/roms.md, "Content tables").
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+# RAM variables and continue: README.md here. No [reward] yet.
 
 title = "Sorcer Striker"
 core = "fbneo"
@@ -43,5 +43,99 @@ script = [
   { press = [], frames = 898 },          # the launch, then the stage comes up
 ]
 
+# The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+[ram.score]
+memory = "system_ram"
+offset = 0x496
+size = 4                  # every digit of the HUD's number, a 68k long
+encoding = "bcd"
+swap16 = true
+
+[ram.lives]
+memory = "system_ram"
+offset = 0x4a4
+size = 1                  # ships in reserve, the HUD's number: 2 at the start; none is drawn at 0
+encoding = "le"
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x173c
+size = 1                  # the HUD's; 3 with a new ship
+encoding = "le"
+
+[ram.stage]
+memory = "system_ram"
+offset = 0x4e4
+size = 1                  # stages passed: 0 in STAGE 1, 5 in STAGE 6, 6 in the fight at the castle
+encoding = "le"           # that follows it. The game goes on after a while without the boss beaten
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x4a0
+size = 1                  # 7 in play, 8 at CONTINUE?, 13 at the end of the first round, others on
+encoding = "le"           # the title, in the demos and the rankings
+
+[ram.launched]
+memory = "system_ram"
+offset = 0x1748
+size = 1                  # 8 or 12 from the launch of a credit's first ship until the last is lost;
+encoding = "le"           # 0 on the character select and at CONTINUE?
+
+# A credit starts with `lives` at 3, and the first launch, which is no loss, takes it to 2: until
+# then `playing` is 0. The RAM test at power-on writes one value to every byte, so nothing here may
+# go by `mode` alone.
+[ram.playing]             # 1 from that launch to the end of CONTINUE?
+sum = [
+  { when = "launched != 0 && mode == 7" },
+  { when = "launched == 0 && mode == 7 && lives == 0" },
+  { when = "launched == 0 && mode == 8" },
+]
+
+[ram.game_over]           # from the frame the last ship is lost (`mode` follows one frame later) to
+sum = [                   # a continue or the end of the countdown
+  { when = "launched == 0 && mode == 7 && lives == 0" },
+  { when = "launched == 0 && mode == 8" },
+]
+
+[ram.cleared]             # the scene after the last fight; the game goes on with STAGE 7 after it
+sum = [{ when = "mode == 13" }]
+
+# The ship's position, in 1/128 of a pixel of the upright screen (240 wide, 320 tall): x from 136
+# pixels left of the screen, y from 100 below it. For evaluation readouts only: no observation
+# ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x171a
+size = 2
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x1718
+size = 2
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+# Train with `credits=1`: no script continues a game whose last ship goes in a "Stage clear" scene
+# (README, "Credits"), and the env then raises an error.
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  # The shot four times: a score of the ranking (163,000 at first) brings a name entry before
+  # CONTINUE?, and this ends it. Without one it does nothing.
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 20 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 20 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 20 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 20 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the character select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first one
+  { press = [], frames = 60 },
+]
