@@ -1,6 +1,4 @@
-# MUSHA (Genesis, USA, 1990), Compile. A play-only entry (docs/games.md): only
-# [content], the core and the orientation are final. The [reset] script and `terminate` are
-# stubs, and there are no RAM variables, no reward and no episode end.
+# M.U.S.H.A. (Genesis, USA, 1990), Compile. RAM variables and buttons: README.md here. No [reward] yet.
 # HELD OUT: an Aleste-series game (Compile), never in any training set.
 
 title = "M.U.S.H.A."
@@ -14,11 +12,102 @@ size = 524288
 sha1 = "821eea5d357f26710a4e2430a2f349a80df5f2f6"
 crc32 = "58a7f7b4"
 
+# The core maps RetroPad A to the Genesis C button, B to B and Y to A.
 [buttons]
-b = "shot"
+a = "shot"                # C: held it goes on firing
+b = "bomb"                # B: the special weapon, once one is picked up; it has no stock
+y = "aux1"                # A: the pods' formation, one further with each press
 
 [reset]
-script = [{ press = [], frames = 1 }]   # stub
+script = [
+  { press = [], frames = 299 },
+  { press = ["start"], frames = 8 },     # past the logos and the opening
+  { press = [], frames = 392 },
+  { press = ["start"], frames = 8 },     # GAME START
+  { press = [], frames = 324 },          # the ship answers from 321
+]
+
+# Offsets in the 64 KB work RAM (68k $FF0000-$FFFFFF). The core keeps it as host-endian 16-bit
+# words: a 68k word is `le` at its even offset, a long is read with `swap16`, a byte sits at its
+# address with the last bit flipped.
+[ram.score]
+memory = "system_ram"
+offset = 0xd124
+size = 4                  # the HUD's number in tens: its last digit is always 0
+encoding = "bcd"
+swap16 = true
+scale = 10
+
+[ram.lives]
+memory = "system_ram"
+offset = 0xd112
+size = 1                  # ships with the one in play: 3 at the start, 0 at GAME OVER. The HUD shows
+encoding = "le"           # one less
+
+[ram.stage]
+memory = "system_ram"
+offset = 0xf624
+size = 1                  # the stage, from 1; 8 once the last boss is beaten. The demos move it too
+encoding = "le"
+
+[ram.pods]
+memory = "system_ram"
+offset = 0xd11e
+size = 1                  # the pods in reserve, the HUD's number
+encoding = "le"
+
+[ram.mode]
+memory = "system_ram"
+offset = 0xf601
+size = 1                  # 8 in a stage, of a game or a demo; 0 and 16 on the titles, 20 in the
+encoding = "le"           # staff roll
+
+[ram.demo]
+memory = "system_ram"
+offset = 0xf783
+size = 1                  # 255 in the attract demos, 0 in a game
+encoding = "le"
+
+[ram.ship]
+memory = "system_ram"
+offset = 0xe000
+size = 1                  # what the ship does: 11 from the last ship's loss through GAME OVER, 14 as
+encoding = "le"           # another is lost, 0 while a stage loads
+
+# A new game loads for about 15 frames with `mode` 8, and with no ship if one was played before:
+# neither play nor GAME OVER.
+[ram.playing]             # 1 from the first ship to the end of GAME OVER
+sum = [
+  { when = "mode == 8 && demo == 0 && lives != 0" },
+  { when = "mode == 8 && demo == 0 && lives == 0 && ship == 11" },
+]
+
+[ram.game_over]
+sum = [{ when = "mode == 8 && demo == 0 && lives == 0 && ship == 11" }]
+
+[ram.cleared]             # the last boss is beaten; its bonuses and the staff roll follow
+sum = [{ when = "stage == 8" }]
+
+# The ship's position, in pixels of the screen (320 wide, 224 tall), from the left and the top.
+# For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0xe008
+size = 2
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0xe004
+size = 2
+encoding = "le"
 
 [episode]
-terminate = "0"           # stub: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 920 },          # GAME OVER, the logo and the opening; Start counts from 780
+  { press = ["start"], frames = 8 },     # to 1070, to the title
+  { press = [], frames = 200 },
+  { press = ["start"], frames = 8 },     # CONTINUE, with the cursor on it
+  { press = [], frames = 350 },          # the stage comes up; the ship answers from 266 to 345
+]

@@ -285,6 +285,22 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 - `pin` can't tell whether `held.hold` protects the ship or stops its explosion. Look at the
   pictures of a hit: Same! Same! Same! has the second.
 
+#### Mega Drive games
+
+`games/musha` (Genesis Plus GX) is in the same table. What differs:
+
+- **Byte order**: the 64 KB `system_ram` holds host-endian 16-bit words, as an arcade 68000's does.
+- **Buttons**: RetroPad B is the console's B, A is C and Y is A. The shot may be on A (M.U.S.H.A.):
+  random play presses the button `[buttons]` calls `shot`, so set that first. A game that never fires
+  looks as if it stopped at its first boss.
+- **`playing`**: a byte that says which demo ran may keep its value in the next game. `pin` starts
+  games from the demo and fails then.
+- **HUD**: `hud.zeros` is the number of places of a score filled up with zeros.
+- **Stages**: play a protected run that never fires (the d-pad alone) to see whether `stage` waits for
+  the boss.
+- **Continues**: look at the title after a GAME OVER in a later stage. M.U.S.H.A. has a CONTINUE there,
+  but not after its first stage.
+
 ### Example: Gunhed
 
 `games/gunhed` is the worked example; copy its layout for a new game.
