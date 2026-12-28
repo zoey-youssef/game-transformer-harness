@@ -1,7 +1,8 @@
-"""The play-only arcade games on FBNeo (their configs have no RAM variables yet) on the real core
-and the user's ROMs: their recordings replay in a fresh process, a savestate loads alike whatever
-the process ran before (docs/performance.md, "FBNeo and savestates"), and at the reset's end the
-d-pad and every mapped button answer. The regions and the difficulty game.toml sets take effect.
+"""The arcade games on FBNeo that have no test file of their own on the real core and the user's
+ROMs (tests/test_pce_ram.py checks the RAM variables of those that have some): their recordings
+replay in a fresh process, a savestate loads alike whatever the process ran before
+(docs/performance.md, "FBNeo and savestates"), and at the reset's end the d-pad and every mapped
+button answer. The regions and the difficulty game.toml sets take effect.
 
 Skips without the ROM or the pinned core, as on CI (docs/testing.md)."""
 

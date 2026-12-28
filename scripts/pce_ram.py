@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Finds and checks the RAM variables of PC Engine games (docs/games.md, "RAM variables of a PC
-Engine game", has the steps in order). A developer tool: nothing here runs in an episode.
+"""Finds and checks the RAM variables of PC Engine and arcade games (docs/games.md, "RAM variables
+of a PC Engine game" and "Arcade games", has the steps in order). A developer tool: nothing here
+runs in an episode.
 
 Finding them, on a game that may still be a stub:
 
@@ -12,6 +13,7 @@ Finding them, on a game that may still be a stub:
                     in the --off ones, each OUT, OUT:FROM-TO or OUT:FROM-TO/KEEP in frames
   armour GAME       the bytes that keep the ship from being lost: with one held (look --hold),
                     random play reaches the ending
+  ship GAME         the words that hold the ship's position
   button GAME OUT   what a button does: pairs of pictures, without it and with it
 
 Checking them, once game.toml has them:
@@ -47,7 +49,6 @@ from gtharness.errors import HarnessError
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "tests" / "pce_ram.toml"
-CORE = "mednafen_pce_fast"
 
 # RetroPad buttons as the core maps them: B is II, A is I (ONE), start is Run.
 II, SELECT, RUN, UP, DOWN, LEFT, RIGHT, ONE = 1, 4, 8, 16, 32, 64, 128, 256
@@ -64,9 +65,17 @@ class Machine:
     """A game on its core, one frame at a time. One per process (docs/architecture.md)."""
 
     def __init__(self, game_id: str, content: Path, core_path: Path):
+        self.game_id = game_id
         self.config = _native.GameConfig.load(GAMES_DIR / game_id / "game.toml")
-        if self.config.core != CORE:
-            raise HarnessError(f"{game_id} runs on {self.config.core}, not {CORE}")
+        self.fire = tuple(table().get(game_id, {}).get("fire", (1, 0)))
+        # What goes on after GAME OVER: the config's continue script from its first to its last
+        # press, or Run.
+        self.start = list(
+            itertools.dropwhile(lambda step: not step[0], self.config.continue_inputs)
+        )
+        while self.start and not self.start[-1][0]:
+            self.start.pop()
+        self.start = self.start or [(RUN, 8)]
         self.core = _native.Core(
             core_path,
             content,
@@ -100,7 +109,7 @@ class Machine:
 
     @property
     def work(self) -> np.ndarray:
-        """The 8 KB work RAM, `system_ram`."""
+        """The work RAM, `system_ram`, as game.toml's offsets count it."""
         return np.frombuffer(self.core.memory(2), np.uint8)
 
     @property
@@ -110,7 +119,12 @@ class Machine:
 
     @property
     def picture(self) -> np.ndarray:
-        return self.core.native_frame().copy()
+        """The frame, turned upright."""
+        return np.rot90(self.core.native_frame(), -self.config.orientation // 90).copy()
+
+    def random_play(self, seed: int, tap: float = 0.0) -> Iterator[int]:
+        """`random_play` with the shot as the game's table entry fires it."""
+        return random_play(seed, tap, self.fire)
 
     def write(self, offset: int, value: int) -> None:
         """Writes a work-RAM byte, through a savestate."""
@@ -126,15 +140,18 @@ class Machine:
         return bytearray(state), state.find(work)
 
 
-def random_play(seed: int, tap: float = 0.0) -> Iterator[int]:
-    """The buttons of each frame, for ever: II held and a random direction for 4 to 40 frames,
-    with button I in a share `tap` of them."""
+def random_play(seed: int, tap: float = 0.0, fire: tuple[int, int] = (1, 0)) -> Iterator[int]:
+    """The buttons of each frame, for ever: the shot and a random direction for 4 to 40 frames,
+    with the other button in a share `tap` of them. The shot is held, or pressed for the first and
+    let go for the second number of frames of `fire`, where a press fires once."""
     rng = random.Random(seed)
+    shot = itertools.cycle([II] * fire[0] + [0] * fire[1])
     while True:
-        buttons = II | rng.choice(DIRECTIONS)
+        buttons = rng.choice(DIRECTIONS)
         if tap and rng.random() < tap:
             buttons |= ONE
-        yield from itertools.repeat(buttons, rng.randint(4, 40))
+        for _ in range(rng.randint(4, 40)):
+            yield buttons | next(shot)
 
 
 def play(machine: Machine, inputs: Iterator[int], holds: list[Hold]) -> Iterator[int]:
@@ -187,7 +204,7 @@ def readings(dump: np.ndarray) -> Iterator[tuple[str, np.ndarray]]:
     bcd = np.where((high < 10) & (low < 10), high * 10 + low, bad)
     digit = np.where(raw < 10, raw, bad)
     for name, base, table, sizes in (
-        ("", 256, raw, (1, 2, 3)),
+        ("", 256, raw, (1, 2, 3, 4)),
         ("bcd ", 100, bcd, (1, 2, 3, 4)),
         ("digits ", 10, digit, (4, 5, 6, 7, 8)),
     ):
@@ -279,7 +296,7 @@ def random_game(machine: Machine, seed: int, limit: int = 60000) -> dict:
     machine.reset()
     game = Game(machine.ram)
     spare = game.before["lives"]
-    for frame in play(machine, random_play(seed, tap=0.1), []):
+    for frame in play(machine, machine.random_play(seed, tap=0.1), []):
         game.step(frame, machine.ram)
         if machine.config.terminated(game.before):
             break
@@ -299,7 +316,7 @@ def held_game(machine: Machine, entry: dict, save: dict[int, bytes | None], limi
     machine.reset()
     game = Game(machine.ram)
     holds = [tuple(hold) for hold in entry["hold"]]
-    for frame in play(machine, random_play(entry["seed"], entry.get("tap", 0.0)), holds):
+    for frame in play(machine, machine.random_play(entry["seed"], entry.get("tap", 0.0)), holds):
         ram = machine.ram
         if frame in save:
             save[frame] = machine.core.serialize()
@@ -332,9 +349,12 @@ def boundary_frames(entry: dict) -> list[list[int]]:
 
 
 def let_go(machine: Machine, held: dict) -> None:
-    """Takes the hold off: 0 in its bytes, since a flag, unlike a timer, doesn't run out."""
+    """Takes the hold off: 0 in its bytes, since a flag, unlike a timer, doesn't run out. `lives`,
+    which a hold may refill where nothing keeps every ship, stays as it is."""
+    lives = raw_variables(machine.game_id).get("lives", {}).get("offset")
     for offset, _, _ in held["hold"]:
-        machine.write(offset, 0)
+        if offset != lives:
+            machine.write(offset, 0)
 
 
 def lose_near(machine: Machine, entry: dict, states: dict[int, bytes | None]) -> list[list[int]]:
@@ -349,7 +369,7 @@ def lose_near(machine: Machine, entry: dict, states: dict[int, bytes | None]) ->
             machine.core.unserialize(states[start])
             let_go(machine, entry["held"])
             game = Game(machine.ram)
-            for frame in play(machine, random_play(start), []):
+            for frame in play(machine, machine.random_play(start), []):
                 ram = machine.ram
                 if ram["cleared"]:
                     break
@@ -364,12 +384,137 @@ def lose_near(machine: Machine, entry: dict, states: dict[int, bytes | None]) ->
     return found
 
 
+# The variables against the picture
+
+# Frames a value has to be old before the HUD has to show it, a shape's least pixels, and the frames
+# the HUD may take to follow a lost ship.
+SETTLED, LEAST, FOLLOWS = 40, 6, 120
+
+
+def shapes(values: np.ndarray, patches: np.ndarray) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """What a piece of the HUD looks like for each value a variable has: the pixels that have one
+    color in 97% of the frames with that value, and those colors. The background moves behind it,
+    so a variable the piece doesn't show leaves no such pixels."""
+    colors = patches.astype(np.int64) @ (1 << 16, 1 << 8, 1)
+    found = {}
+    for value in np.unique(values):
+        same = colors[values == value].reshape((values == value).sum(), -1)
+        ordered = np.sort(same, axis=0)
+        color = ordered[len(ordered) // 2]
+        found[int(value)] = ((same == color).mean(axis=0) >= 0.97, color)
+    return found
+
+
+def read_back(patches: np.ndarray, known: dict[int, tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
+    """The value each patch shows, -1 if none: of the shapes it has 95% of, the one with the most
+    pixels right, less three for each wrong one. So an 8 isn't read as a 3, whose pixels it has
+    too, nor a 6 as an 8, which has a pixel or two more."""
+    colors = (patches.astype(np.int64) @ (1 << 16, 1 << 8, 1)).reshape(len(patches), -1)
+    best, most = np.full(len(patches), -1), np.full(len(patches), -np.inf)
+    for value, (mask, color) in known.items():
+        size = mask.sum()
+        if size < LEAST:
+            continue
+        right = (colors[:, mask] == color[mask]).sum(axis=1)
+        points = right - 3 * (size - right)
+        better = (right >= 0.95 * size) & (points > most)
+        best[better], most[better] = value, points[better]
+    return best
+
+
+def screen(machine: Machine, entry: dict) -> dict[str, int]:
+    """Reads the score's digits and the ships in reserve off the picture of every frame of the
+    entry's random games and compares them with the variables, whatever frames those change at.
+    A digit is read once it has settled, and the place left of the number has to show none then.
+    `hud.digits`: top, left, height and width of the ones digit; `hud.ships`: top, left, height and
+    width of the ships; `hud.after`: frames after a lost ship in which it may be gone or behind, and
+    isn't read (without it the digits are, and the ships after `FOLLOWS`). Returns the digits
+    compared, how many of them the picture didn't show clearly, how often the place left of the
+    number was looked at, and the ships whose loss the picture shows too."""
+    top, left, height, width = entry["hud"]["digits"]
+    y, x, tall, wide = entry["hud"]["ships"]
+    quiet = entry["hud"].get("after", 0)
+    digits, left_of, ships = [], [], []
+    for number, game in enumerate(entry["games"]):
+        machine.reset()
+        last, since, same = "", np.zeros(12, int), 0
+        fell = {frame + gap for frame, *_ in game["losses"] for gap in range(quiet)}
+        inputs = itertools.islice(machine.random_play(game["seed"], tap=0.1), game["losses"][-1][0])
+        for frame in play(machine, inputs, []):
+            ram, picture = machine.ram, machine.picture
+            text = str(ram["score"])[::-1]
+            for place, digit in enumerate(text):
+                since[place] = since[place] + 1 if last[place : place + 1] == digit else 0
+                if since[place] >= SETTLED and frame not in fell:
+                    at = left - place * width
+                    digits.append((int(digit), picture[top : top + height, at : at + width]))
+            # Not before the first points: the HUD may write a score of 0 with two digits.
+            same = same + 1 if len(text) == len(last) and ram["score"] else 0
+            if same >= SETTLED and frame not in fell:
+                at = left - len(text) * width
+                left_of.append(picture[top : top + height, at : at + width])
+            last = text
+            ships.append((number, frame, ram["lives"], picture[y : y + tall, x : x + wide]))
+    values = np.array([value for value, _ in digits])
+    patches = np.array([patch for _, patch in digits])
+    known = shapes(values, patches)
+    seen = read_back(patches, known)
+    wrong = (seen >= 0) & (seen != values)
+    if set(known) != set(range(10)) or min(mask.sum() for mask, _ in known.values()) < LEAST:
+        raise HarnessError(
+            f"no shape for some digits: { {k: int(v[0].sum()) for k, v in known.items()} }"
+        )
+    if wrong.any():
+        raise HarnessError(
+            f"{wrong.sum()} of {len(values)} digits on the screen aren't the score's"
+        )
+    more = int((read_back(np.array(left_of), known) >= 0).sum())
+    if more:
+        raise HarnessError(f"{more} of {len(left_of)} numbers on the screen are longer")
+    counts = {"digits": len(values), "unread": int((seen < 0).sum()), "ends": len(left_of)}
+    return counts | shown_losses(ships, entry["hud"].get("after", FOLLOWS))
+
+
+def shown_losses(
+    ships: list[tuple[int, int, int, np.ndarray]], after: int = FOLLOWS
+) -> dict[str, int]:
+    """Compares the ships in reserve on the picture with `lives` over whole games: the picture has
+    to lose one where `lives` does, at most `after` frames later, and nowhere else."""
+    games, frames, lives = (np.array([row[i] for row in ships]) for i in range(3))
+    patches = np.array([row[3] for row in ships])
+    # Each stretch between losses, less the time the HUD takes to follow, shows one value.
+    stretches = []
+    for game in np.unique(games):
+        mine = games == game
+        falls = frames[mine][1:][np.diff(lives[mine]) < 0]
+        edges = [frames[mine][0] - after - 1, *falls, frames[mine][-1] + 1]
+        for start, end in itertools.pairwise(edges):
+            inside = mine & (frames > start + after) & (frames < end)
+            if inside.any():
+                stretches.append((game, start, end, inside))
+    settled = np.any([inside for *_, inside in stretches], axis=0)
+    known = shapes(lives[settled], patches[settled])
+    sizes = {value: int(mask.sum()) for value, (mask, _) in known.items()}
+    seen, compared = read_back(patches, known), 0
+    top = max(sizes)
+    for game, start, end, inside in stretches:
+        value = int(lives[inside][0])
+        reading = Counter(seen[inside].tolist())
+        wanted = value if sizes[value] >= LEAST else -1
+        if reading.most_common(1)[0][0] != wanted or reading[wanted] < 0.8 * inside.sum():
+            raise HarnessError(
+                f"game {game}, frames {start} to {end}: `lives` {value}, screen {reading}"
+            )
+        compared += value < top
+    return {"ships": compared}
+
+
 def demo(machine: Machine, settings: dict) -> list[int]:
     """The attract demo without input, from power-on and again after a random game: `playing` and
     `cleared` stay 0. Returns how often `lives` fell or `game_over` rose in each, which `playing`
-    keeps from counting; the reset script loses none either. Run, from eight places in the first,
-    starts a game with `playing` 1. `settings`: the `frames` of each, and for a menu after GAME OVER
-    that waits for good, how many times `down` leads to its way out."""
+    keeps from counting; the reset script loses none either. The buttons that start a game do so
+    from eight places in the first, with `playing` 1. `settings`: the `frames` of each, and for a
+    menu after GAME OVER that waits for good, how many times `down` leads to its way out."""
     frames = settings["frames"]
     machine.power_on()
     scripted(machine, machine.config.reset_inputs)
@@ -378,7 +523,7 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     falls = [idle(machine, frames, states, over=False)]
     for frame, state in states.items():
         if not starts_a_game(machine, state):
-            raise HarnessError(f"Run at frame {frame} of the demo starts no game (`playing` 0)")
+            raise HarnessError(f"frame {frame} of the demo: no game starts (`playing` 0)")
     random_game(machine, 1)
     if down := settings.get("down"):
         wait = machine.config.continue_inputs[0][1]
@@ -387,14 +532,16 @@ def demo(machine: Machine, settings: dict) -> list[int]:
 
 
 def starts_a_game(machine: Machine, state: bytes) -> bool:
-    """Whether pressing Run now and then from an attract mode's `state` turns `playing` to 1."""
+    """Whether the reset script's presses (Run; a coin first in an arcade game), now and then from
+    an attract mode's `state`, turn `playing` to 1."""
     machine.core.unserialize(state)
     for _ in range(10):
-        machine.run(RUN, 6)
-        for _ in range(300):
-            machine.run(0)
-            if machine.ram["playing"]:
-                return True
+        for buttons in filter(None, (pressed for pressed, _ in machine.config.reset_inputs)):
+            machine.run(buttons, 6)
+            for _ in range(300):
+                machine.run(0)
+                if machine.ram["playing"]:
+                    return True
     return False
 
 
@@ -445,7 +592,7 @@ def to_game_over(machine: Machine, game: Game, inputs: Iterator[int]) -> int:
 def continued(machine: Machine, entry: dict, times: int = 3) -> list[dict[str, int]]:
     """The variables after each of `times` continues in a row, the first in the second stage."""
     held = entry["held"]
-    inputs = random_play(held["seed"], held.get("tap", 0.0))
+    inputs = machine.random_play(held["seed"], held.get("tap", 0.0))
     game = second_stage(machine, held, inputs)
     found = []
     for _ in range(times):
@@ -456,6 +603,55 @@ def continued(machine: Machine, entry: dict, times: int = 3) -> list[dict[str, i
         game.check(frame, back and ram["stage"] == game.before["stage"], ram)
         found.append({name: ram[name] for name in ("lives", "score", "stage")})
         game = Game(ram)
+    return found
+
+
+def last_ship(machine: Machine, entry: dict) -> None:
+    """Leaves the ship in play as the last one. The table's losses say whether `lives` counts it."""
+    variables = raw_variables(machine.game_id)
+    counted = entry["games"][0]["losses"][-2][1]
+    if "lives" in variables:
+        machine.write(variables["lives"]["offset"], counted)
+    else:  # a sum with the ship in play as a term of its own
+        machine.write(variables["reserve"]["offset"], 0)
+
+
+def continue_near(
+    machine: Machine, entry: dict, states: dict[int, bytes | None]
+) -> list[list[int | str]]:
+    """Loses the last ship from each of `boundary_frames` and runs the continue script: late stages
+    with their high scores, bosses, and the scenes between stages. Returns how much higher `stage`
+    is after it, "refused" if the game isn't back in play with a credit's ships, or "ending" if it
+    comes first. All but 0 and "ending" has to be in the entry's `odd`."""
+    ships = entry["continued"][0]["lives"]
+    found: list[list[int | str]] = []
+    for frames in boundary_frames(entry):
+        found.append([])
+        for start in frames:
+            machine.core.unserialize(states[start])
+            let_go(machine, entry["held"])
+            last_ship(machine, entry)
+            ram = machine.ram
+            for _ in play(machine, itertools.islice(machine.random_play(start), 60000), []):
+                ram = machine.ram
+                if ram["game_over"] or ram["cleared"]:
+                    break
+            if ram["cleared"]:
+                found[-1].append("ending")
+                continue
+            if not ram["game_over"]:
+                raise HarnessError(f"from frame {start} of the held game: no GAME OVER")
+            machine.core.run_inputs(machine.config.continue_inputs)
+            now = machine.ram
+            back = now["playing"] and not now["game_over"] and not now["cleared"]
+            if now["playing"] and now["cleared"]:  # a course that ends under GAME OVER
+                found[-1].append("ending")
+                continue
+            right = back and now["lives"] == ships
+            result = now["stage"] - ram["stage"] if right else "refused"
+            if result != 0 and result not in entry.get("odd", []):
+                raise HarnessError(f"from frame {start} of the held game, {result}: {ram} -> {now}")
+            found[-1].append(result)
     return found
 
 
@@ -484,11 +680,13 @@ def first_answer(machine: Machine, state: bytes, last: int) -> int | None:
 
 
 def takes_run(machine: Machine, state: bytes, wait: int, after: int = 400) -> bool:
-    """Whether Run after `wait` idle frames at GAME OVER brings back a game."""
+    """Whether `machine.start` after `wait` idle frames at GAME OVER brings back the game, in the
+    same stage. In the first stage a new game looks the same."""
     machine.core.unserialize(state)
-    machine.core.run_inputs([(0, wait), (RUN, 8), (0, after)])
+    stage = machine.ram["stage"]
+    machine.core.run_inputs([(0, wait), *machine.start, (0, after)])
     ram = machine.ram
-    return ram["playing"] == 1 and ram["game_over"] == 0
+    return ram["playing"] == 1 and ram["game_over"] == 0 and ram["stage"] == stage
 
 
 # Search scripts
@@ -510,18 +708,39 @@ def raw_variables(game_id: str) -> dict[str, dict]:
 
 def view(variable: dict) -> str:
     """The search view that reads the variable; a single digit is a plain byte."""
-    encoding, size = variable["encoding"], variable["size"]
-    return "le1" if (encoding, size) == ("digits", 1) else f"{encoding}{size}"
+    encoding, size = variable["encoding"].removeprefix("s"), variable["size"]
+    if (encoding, size) == ("digits", 1):
+        return "le1"
+    return f"{encoding}{size}" + "-swap16" * variable.get("swap16", False)
+
+
+def viewed(dump: np.ndarray, variable: dict) -> np.ndarray:
+    """The number `view` reads at every offset of `dump` (frames x offsets); -1 where it isn't
+    BCD, which a search drops, or where the view doesn't start: past the end, or at an odd offset
+    with `swap16`."""
+    size, swap = variable["size"], variable.get("swap16", False)
+    bcd = variable["encoding"] == "bcd"
+    starts = np.arange(0, dump.shape[1] - size + 1, 2 if swap else 1)
+    total, good = np.zeros((len(dump), len(starts)), np.int64), True
+    for index in range(size):
+        byte = dump[:, starts + (index ^ 1 if swap else index)].astype(np.int64)
+        good &= (byte >> 4 < 10) & (byte & 15 < 10) if bcd else True
+        value, base = (byte - 6 * (byte >> 4), 100) if bcd else (byte, 256)
+        low_first = variable["encoding"].removeprefix("s") == "le"
+        total += value * base ** (index if low_first else size - 1 - index)
+    out = np.full(dump.shape, -1, np.int64)
+    out[:, starts] = np.where(good, total, -1)
+    return out
 
 
 def moments(entry: dict) -> dict[str, list[int]]:
     """The frames whose savestates the search scripts may load, by run."""
-    over = entry["games"][0]["losses"][-1][0]
+    lost = [frame for frame, *_ in entry["games"][0]["losses"]]
     ends = [frame + 400 for frame in entry["held"]["stages"]]
     cleared = entry["held"]["cleared"]
     held = {*range(500, cleared, max(500, cleared // 40)), *(f for f in ends if f < cleared)}
     return {
-        "play": [*range(100, over, 150), over],
+        "play": sorted({*range(100, lost[-1], 150), *lost}),
         "held": sorted({*held, cleared}),
         "demo": list(range(400, entry["demo"]["frames"], 400)),
     }
@@ -533,14 +752,16 @@ def save_moments(machine: Machine, entry: dict, wanted: dict[str, list[int]]) ->
     machine.reset()
     frames = wanted.get("play", [])
     if frames:
-        inputs = random_play(entry["games"][0]["seed"], tap=0.1)
+        inputs = machine.random_play(entry["games"][0]["seed"], tap=0.1)
         for frame in play(machine, itertools.islice(inputs, max(frames)), []):
             if frame in frames:
                 saved[f"play-{frame}"] = machine.core.serialize()
     if frames := wanted.get("held", []):
         machine.reset()
         hold = entry["held"]
-        inputs = itertools.islice(random_play(hold["seed"], hold.get("tap", 0.0)), max(frames))
+        inputs = itertools.islice(
+            machine.random_play(hold["seed"], hold.get("tap", 0.0)), max(frames)
+        )
         for frame in play(machine, inputs, [tuple(h) for h in hold["hold"]]):
             if frame in frames:
                 saved[f"held-{frame}"] = machine.core.serialize()
@@ -562,22 +783,13 @@ def write_searches(machine: Machine, game_id: str, entry: dict) -> dict[str, lis
         works[name] = machine.work.copy()
     names = list(works)
     dump = np.array([works[name] for name in names])
-    tables = {}
-    for label, numbers in readings(dump):
-        kind, _, rest = label.rpartition(f"{label.split(' bytes')[0].split()[-1]} bytes")
-        size = label.split(" bytes")[0].split()[-1]
-        order = "le" if "low" in rest else "be"
-        if kind == "":
-            tables[f"{order}{size}"] = numbers
-        elif kind == "bcd " and (size == "1" or order == "be"):
-            tables[f"bcd{size}"] = numbers
     directory = GAMES_DIR / game_id / "searches"
     directory.mkdir(exist_ok=True)
     left = {}
     for name, variable in raw_variables(game_id).items():
         if variable["size"] not in (1, 2, 4):
             raise HarnessError(f"no search view reads the {variable['size']} bytes of `{name}`")
-        numbers = tables[view(variable)]
+        numbers = viewed(dump, variable)
         target = numbers[:, variable["offset"]]
         same = numbers == target[:, None]
         alive, chosen = (target >= 0).all() & np.ones(same.shape[1], bool), []
@@ -619,7 +831,7 @@ def look(machine: Machine, args: argparse.Namespace) -> None:
         inputs: Iterator[int] = itertools.repeat(0)
     else:
         machine.reset()
-        inputs = itertools.repeat(0) if args.idle else random_play(args.seed, tap=args.tap)
+        inputs = itertools.repeat(0) if args.idle else machine.random_play(args.seed, tap=args.tap)
         if args.stop:
             inputs = itertools.chain(itertools.islice(inputs, args.stop), itertools.repeat(0))
     every = args.every or -(-args.frames // 60)
@@ -640,16 +852,21 @@ def show_match(args: argparse.Namespace) -> None:
     values = {frame // args.keep - 1: value for frame, value in values.items()}
     for offset, name, scale in match(dump, values):
         print(f"{offset:#06x}  {name}" + (f", times {scale}" if scale > 1 else ""))
+    # A 68000's memory on FBNeo is host-endian words: `swap16` reads these.
+    swapped = dump[:, np.arange(dump.shape[1] // 2 * 2) ^ 1]
+    for offset, name, scale in match(swapped, values):
+        if offset % 2 == 0 and "1 bytes" not in name:
+            print(f"{offset:#06x}  {name}, swap16" + (f", times {scale}" if scale > 1 else ""))
 
 
 def show_steps(args: argparse.Namespace) -> None:
     dump = np.load(args.out.with_suffix(".npz"))["work"]
-    moves = np.diff(dump.astype(int), axis=0)
+    moves = np.count_nonzero(dump[1:] != dump[:-1], axis=0)
+    falls = np.count_nonzero(dump[1:] < dump[:-1], axis=0)
     chosen = args.offsets or [
-        offset
-        for offset in range(dump.shape[1])
-        if args.least <= np.count_nonzero(moves[:, offset]) <= args.most
-        and (not args.rising or (moves[:, offset] < 0).sum() <= 1)
+        int(offset)
+        for offset in np.flatnonzero((moves >= args.least) & (moves <= args.most))
+        if not args.rising or falls[offset] <= 1
     ]
     for offset in chosen:
         listed = changes(dump[:, offset], args.limit)
@@ -690,7 +907,7 @@ def armour(machine: Machine, args: argparse.Namespace) -> None:
     """Writes each byte just before the first ship is lost, and prints those that keep `--lives`
     as it was, with a ship that still answers the d-pad 100 frames later (a frozen explosion or a
     crashed game keeps it too)."""
-    inputs = list(itertools.islice(random_play(args.seed, tap=0.1), args.lost + 110))
+    inputs = list(itertools.islice(machine.random_play(args.seed, tap=0.1), args.lost + 110))
     machine.reset()
     start = args.lost - args.lead
     machine.core.run_inputs([(buttons, 1) for buttons in inputs[:start]])
@@ -730,7 +947,9 @@ def armour(machine: Machine, args: argparse.Namespace) -> None:
 def button(machine: Machine, args: argparse.Namespace) -> None:
     machine.reset()
     pictures, tried, moved = [], 0, Counter()
-    for frame in play(machine, itertools.islice(random_play(args.seed), args.frames), args.hold):
+    for frame in play(
+        machine, itertools.islice(machine.random_play(args.seed), args.frames), args.hold
+    ):
         if frame % args.every:
             continue
         state, both, works = machine.core.serialize(), [], []
@@ -749,6 +968,38 @@ def button(machine: Machine, args: argparse.Namespace) -> None:
     if pictures:
         shown = pictures[: 4 * (args.columns // 2 * 2)]
         write_png(args.out.with_suffix(".png"), sheet(shown, args.columns // 2 * 2))
+
+
+def ship(machine: Machine, args: argparse.Namespace) -> None:
+    """The 16-bit words that hold the ship's x or y: from moments of random play, they go one way
+    with one direction of the d-pad, the other way with the other, and not with the other two."""
+    machine.reset()
+    moved = {"x": [], "y": []}
+    inputs = itertools.islice(machine.random_play(args.seed), args.frames)
+    for frame in play(machine, inputs, args.hold):
+        if frame % args.every:
+            continue
+        state, words = machine.core.serialize(), {}
+        for direction in (LEFT, RIGHT, UP, DOWN):
+            machine.core.unserialize(state)
+            machine.run(direction, 12)
+            work = machine.core.memory(2)
+            words[direction] = np.frombuffer(work, args.words, len(work) // 2).astype(int)
+        machine.core.unserialize(state)
+        across, along = (
+            (words[one] - words[other] + 0x8000) % 0x10000 - 0x8000
+            for one, other in ((RIGHT, LEFT), (DOWN, UP))
+        )
+        moved["x"].append(np.where(along == 0, across, 0))
+        moved["y"].append(np.where(across == 0, along, 0))
+    for name, found in moved.items():
+        gaps = np.array(found)
+        for sign in (1, -1):
+            # At the screen's edge the ship moves one way only, or not at all.
+            right = (gaps * sign >= 0).all(axis=0) & (np.median(gaps * sign, axis=0) >= 4)
+            for word in np.flatnonzero(right & (np.abs(gaps).max(axis=0) < 64 * 256)):
+                gap = int(np.median(gaps[:, word]))
+                print(f"{name} {word * 2:#06x}: {gap} apart after 12 frames each way")
 
 
 def timing(machine: Machine, args: argparse.Namespace) -> None:
@@ -774,16 +1025,18 @@ def timing(machine: Machine, args: argparse.Namespace) -> None:
         for number, start in enumerate(starts, 2):
             machine.core.unserialize(states[start])
             let_go(machine, held)
-            to_game_over(machine, Game(machine.ram), random_play(start))
+            to_game_over(machine, Game(machine.ram), machine.random_play(start))
             state = machine.core.serialize()
             if number == 2:
                 continue_timing(machine, state, args.longest, "stage 2")
             else:
                 answer = continue_answer(machine, state, first + 30)
-                print(f"continue, stage {number}: the ship answers {answer} frames after Run")
-    # The other choice: the title and its demo after a game, where `playing` has to be 0 again.
+                print(f"continue, stage {number}: the ship answers {answer} frames later")
+    # The other choice (without a coin, the countdown's end): the title and its demo after a game,
+    # where `playing` has to be 0 again.
     machine.core.unserialize(over)
-    machine.core.run_inputs([(0, first + 30), *[(DOWN, 4), (0, 20)] * args.down, (RUN, 8)])
+    if machine.start == [(RUN, 8)]:
+        machine.core.run_inputs([(0, first + 30), *[(DOWN, 4), (0, 20)] * args.down, (RUN, 8)])
     before: dict[str, int] = {}
     for frame in range(args.demo):
         machine.run(0)
@@ -795,24 +1048,25 @@ def timing(machine: Machine, args: argparse.Namespace) -> None:
 
 def continue_timing(machine: Machine, over: bytes, longest: int, where: str) -> int | None:
     """Prints when Run counts after the GAME OVER state `over`, and when the ship answers after
-    it. Returns the first frame Run counts from."""
-    found = [wait for wait in range(10, longest, 10) if takes_run(machine, over, wait)]
+    it. Returns the first frame Run counts from. Only a later stage than the first shows when the
+    presses begin to start a new game instead."""
+    found = [wait for wait in range(20, longest, 20) if takes_run(machine, over, wait)]
     if not found:
-        print(f"{where}: no Run within {longest} frames of GAME OVER brings back a game")
+        print(f"{where}: no press within {longest} frames of GAME OVER brings back a game")
         return None
-    near = range(max(1, found[0] - 10), found[0] + 1)
+    near = range(max(1, found[0] - 20), found[0] + 1)
     first = next(wait for wait in near if takes_run(machine, over, wait))
-    gaps = [b for a, b in itertools.pairwise(found) if b - a > 10]
+    gaps = [b for a, b in itertools.pairwise(found) if b - a > 20]
     answer = continue_answer(machine, over, first + 30)
-    print(f"continue, {where}: Run counts {first} to {found[-1]} frames after GAME OVER, gaps at")
-    print(f"  {gaps}; the ship answers {answer} frames after Run is let go")
+    print(f"continue, {where}: the presses count {first} to {found[-1]} frames after GAME OVER,")
+    print(f"  gaps at {gaps}; the ship answers {answer} frames after the last")
     return first
 
 
 def continue_answer(machine: Machine, over: bytes, wait: int) -> int | None:
-    """The frames from Run, pressed after `wait` idle ones, to the ship's first answer."""
+    """The frames from `machine.start`, after `wait` idle ones, to the ship's first answer."""
     machine.core.unserialize(over)
-    machine.core.run_inputs([(0, wait), (RUN, 8)])
+    machine.core.run_inputs([(0, wait), *machine.start])
     return first_answer(machine, machine.core.serialize(), 1500)
 
 
@@ -822,7 +1076,7 @@ def losses(machine: Machine, args: argparse.Namespace) -> None:
     for seed in itertools.count(args.seed):
         machine.reset()
         game, due, listed = Game(machine.ram), [], []
-        for frame in play(machine, random_play(seed, tap=0.1), []):
+        for frame in play(machine, machine.random_play(seed, tap=0.1), []):
             game.step(frame, machine.ram)
             if len(game.losses) > len(listed) + len(due):
                 due.append(frame + args.after)
@@ -848,19 +1102,25 @@ def table() -> dict[str, dict]:
 
 def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     """Measures a game's entry anew and writes it to the table once all of it is known. What is
-    set by hand stays: comments, `unsearched`, the settings of `held` and `demo`."""
+    set by hand stays: comments, `unsearched`, `odd`, the settings of `held` and `demo`."""
     entry = table()[game_id]
     held, settings = entry["held"], entry["demo"]
     kept = {key: held[key] for key in ("seed", "hold", "tap") if key in held}
     games = [random_game(machine, seed) for seed in range(1, args.games + 1)]
     measured = ["games = [", *(f"  {inline(game)}," for game in games), "]"]
-    if machine.config.continue_inputs:
-        measured.append(f"continued = [{', '.join(map(inline, continued(machine, entry)))}]")
-    entry = {"held": kept | held_game(machine, held, {})}
+    again = continued(machine, entry) if machine.config.continue_inputs else []
+    if again:
+        measured.append(f"continued = [{', '.join(map(inline, again))}]")
+    if "hud" in entry:
+        shown = screen(machine, {"hud": entry["hud"], "games": games})
+        measured.append(f"screen = {inline(shown)}")
+    entry |= {"games": games, "continued": again, "held": kept | held_game(machine, held, {})}
     measured.append(f"held = {inline(entry['held'])}")
     states: dict[int, bytes | None] = dict.fromkeys(itertools.chain(*boundary_frames(entry)))
     held_game(machine, held, states)
     measured.append(f"near = {lose_near(machine, entry, states)}")
+    if again:
+        measured.append(f"near_continued = {continue_near(machine, entry, states)}")
     measured.append(f"demo = {inline(settings | {'falls': demo(machine, settings)})}")
     text = TABLE.read_text(encoding="utf-8")
     TABLE.write_text(replaced(text, game_id, measured), encoding="utf-8", newline="\n")
@@ -873,7 +1133,8 @@ def replaced(text: str, game_id: str, measured: list[str]) -> str:
     end = rest.find("\n[")
     entry, after = (rest, "") if end < 0 else (rest[:end], rest[end:])
     entry = re.sub(r"^games = \[\n(  .*\n)*\]\n", "", entry, flags=re.MULTILINE)
-    entry = re.sub(r"^(continued|held|near|demo) = .*\n?", "", entry, flags=re.MULTILINE)
+    names = "continued|screen|held|near|near_continued|demo"
+    entry = re.sub(rf"^({names}) = .*\n?", "", entry, flags=re.MULTILINE)
     return (
         before
         + header
@@ -955,6 +1216,10 @@ def parser() -> argparse.ArgumentParser:
     pressing.add_argument("--frames", type=int, default=60000)
     pressing.add_argument("--every", type=int, default=600)
     pressing.add_argument("--after", type=int, default=30)
+    flying = command("ship", out=False)
+    flying.add_argument("--frames", type=int, default=2400)
+    flying.add_argument("--every", type=int, default=120)
+    flying.add_argument("--words", choices=("<i2", ">i2"), default="<i2", help="byte order")
     clocking = command("timing", out=False)
     clocking.add_argument("--longest", type=int, default=2000)
     clocking.add_argument("--down", type=int, default=1, help="presses to the menu's way out")
@@ -973,13 +1238,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in readers:
         readers[args.command](args)
         return 0
-    core_path = args.data_dir / "cores" / _native.library_file(CORE, cores.TARGET)
     rom_dir = args.rom_dir or _native.rom_dir()
     try:
         config = _native.GameConfig.load(GAMES_DIR / args.game / "game.toml")
         content = config.find_content(rom_dir) if rom_dir else None
         if content is None:
             raise HarnessError(f"{config.content_file} isn't in {rom_dir} (--rom-dir)")
+        core_path = args.data_dir / "cores" / _native.library_file(config.core, cores.TARGET)
         with Machine(args.game, content, core_path) as machine:
             if args.command == "pin":
                 pin(machine, args.game, args)
@@ -987,7 +1252,7 @@ def main(argv: list[str] | None = None) -> int:
                 for name, offsets in write_searches(machine, args.game, table()[args.game]).items():
                     print(name, *(f"{offset:#x}" for offset in offsets))
             else:
-                run = {"look": look, "armour": armour, "button": button}
+                run = {"look": look, "armour": armour, "button": button, "ship": ship}
                 run |= {"timing": timing, "losses": losses}
                 run[args.command](machine, args)
     except HarnessError as error:

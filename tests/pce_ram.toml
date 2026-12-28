@@ -1,21 +1,33 @@
-# What tests/test_pce_ram.py checks of each PC Engine game with RAM variables (docs/games.md, "RAM
-# variables of a PC Engine game"). `held` starts with settings written by hand: the random run's
-# seed, and the bytes that keep its ship alive ([offset, value, every how many frames it is
-# written]; `tap`, the share of the time with button I). `demo.frames` is by hand too, long
-# enough for the attract demo to lose a ship, and `demo.down`, where the menu after GAME OVER
+# What tests/test_pce_ram.py checks of each PC Engine or arcade game in it (docs/games.md, "RAM
+# variables of a PC Engine game" and "Arcade games"). `held` starts with settings written by hand:
+# the random run's seed, and the bytes that keep its ship alive ([offset, value, every how many
+# frames it is written]; `tap`, the share of the time with button I). `demo.frames` is by hand too,
+# long enough for the attract demo to lose a ship, and `demo.down`, where the menu after GAME OVER
 # waits for good: how many times down is pressed to leave it. The rest is measured on the pinned core:
-# `uv run python scripts/pce_ram.py pin GAME` writes it.
+# `uv run python scripts/pce_ram.py pin GAME` writes it. `fire`, by hand, is how many frames random
+# play presses the shot and lets it go, for a game that fires once a press; without it the shot is
+# held.
 #
 #   games      random play on one credit: each ship lost as [frame, lives, game_over]
+#   screen     in those games, the score's digits read off the picture and compared, each once it
+#              has settled, those not shown clearly, how often the place left of the number was
+#              found empty, and the ships lost on the picture too (`hud`, by hand: where the ones
+#              digit and the ships in reserve are, as [top, left, height, width]; `after`, frames
+#              after a lost ship in which neither is read)
 #   continued  the variables after three continues in a row, the first in the second stage
 #   held       a whole game: the frames `stage` goes up at and `cleared` turns 1 at
 #   near       the ships lost from places around the end of each stage, 1500 frames before to 1500
 #              after, and of the last one: after how many frames each first one goes (0: the ending
 #              comes before)
+#   near_continued  the last ship lost from the same places, high scores among them, then the
+#              continue script: how much higher `stage` is after it, "refused" if the game isn't
+#              back in play, or "ending" if that comes first. `odd`, by hand, lists the results
+#              other than 0 and "ending" that are right, with the reason
 #   demo       without input, from power-on and after a game: how often `lives` or `game_over`
 #              says a ship is lost in each
 #
-# `unsearched`, by hand, names variables no search script can find, with the reason.
+# `unsearched`, by hand, names variables no search script can find, with the reason, and `copies` the
+# offsets that hold the same as a variable on every frame, so that its script leaves them too.
 
 [super-star-soldier-pce]
 games = [
@@ -28,6 +40,7 @@ games = [
 continued = [{ lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage = 1 }]
 held = { seed = 1, hold = [[106, 3, 20]], stages = [18180, 39502, 56214, 72256, 91734, 109746, 139483], cleared = 201846, score = 4089300, lives = 9, lost = 0 }
 near = [[296, 966, 849, 1001, 537, 669, 214, 285], [126, 1250, 498, 819, 982, 134, 363, 250], [207, 795, 1006, 860, 733, 180, 102, 120], [269, 1295, 1145, 1270, 1012, 574, 348, 86], [82, 831, 639, 648, 342, 371, 68, 742], [75, 1227, 648, 724, 434, 289, 267, 147], [185, 1062, 802, 822, 742, 291, 81, 105], [70, 0, 0]]
+near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
 demo = { frames = 20000, down = 1, falls = [8, 8] }
 
 [soldier-blade-pce]
@@ -43,6 +56,7 @@ games = [
 continued = [{ lives = 3, score = 0, stage = 2 }, { lives = 3, score = 0, stage = 2 }, { lives = 3, score = 0, stage = 2 }]
 held = { seed = 1, hold = [[157, 90, 20]], stages = [26730, 50550, 69471, 100518, 129164, 182457], cleared = 214232, score = 1508700, lives = 10, lost = 0 }
 near = [[1881, 1544, 1097, 1652, 1531, 1380, 484, 351], [900, 1907, 1287, 2016, 1890, 953, 808, 452], [458, 2625, 2067, 1537, 1180, 1229, 1338, 1296], [442, 2183, 2365, 1466, 2292, 1674, 629, 1714], [224, 2856, 2716, 2424, 2297, 2505, 2088, 1199], [2937, 2009, 1674, 1548, 1571, 1220, 353, 399], [304, 0, 0]]
+near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
 demo = { frames = 15000, falls = [2, 2] }
 
 [final-soldier-pce]
@@ -56,9 +70,13 @@ games = [
 continued = [{ lives = 2, score = 0, stage = 2 }, { lives = 2, score = 0, stage = 2 }, { lives = 2, score = 0, stage = 2 }]
 held = { seed = 1, hold = [[220, 100, 20]], stages = [18487, 34433, 60899, 78284, 100185, 120176], cleared = 140509, score = 2964200, lives = 6, lost = 0 }
 near = [[3104, 1123, 1130, 620, 351, 386, 602, 1121], [426, 1813, 1238, 1773, 807, 1184, 1077, 914], [4020, 1672, 1746, 1375, 776, 1397, 1318, 303], [339, 1157, 1461, 2040, 1223, 862, 710, 945], [243, 1070, 1217, 732, 1866, 1214, 534, 320], [593, 2074, 1598, 1337, 1762, 1326, 989, 255], [406, 0, 0]]
+near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
 demo = { frames = 15000, down = 2, falls = [3, 3] }
 
 [tatsujin-pce]
+# A continue near the end of a stage goes on in the next one, or before the boss again (its README,
+# "Credits").
+odd = [-1, 1]
 # The first pass ends below a million, so `score_millions` stays 0 (its README).
 unsearched = ["score_millions"]
 games = [
@@ -71,4 +89,5 @@ games = [
 continued = [{ lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage = 1 }]
 held = { seed = 1, hold = [[87, 100, 20]], stages = [19665, 42200, 60636, 81356], cleared = 109587, score = 846280, lives = 6, lost = 0 }
 near = [[275, 254, 248, 203, 711, 523, 203, 399], [555, 483, 288, 454, 313, 297, 701, 267], [404, 590, 305, 2150, 388, 307, 338, 1074], [808, 1309, 944, 963, 763, 1800, 222, 717], [323, 0, 0]]
+near_continued = [[0, 1, 1, 0, 0, 0, 0, 0], [0, 0, 0, -1, -1, -1, 0, 0], [0, -1, -1, 0, -1, -1, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
 demo = { frames = 15000, falls = [7, 6] }

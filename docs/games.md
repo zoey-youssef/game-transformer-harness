@@ -211,7 +211,10 @@ game:
    boss has to be beaten: Tatsujin's stages follow the scroll, which goes on without that. Its
    byte rises with the stage 2 boss still there, and goes back with a ship lost to it. The test
    loses ships from eight places around the end of every stage (`near` in the table), from 1500
-   frames before to 1500 after, and fails if `stage` falls.
+   frames before to 1500 after, and fails if `stage` falls. It loses the last ship from the same
+   places and runs the continue script (`near_continued`): the game has to be back in the same
+   stage, also after the high scores of the late ones. Where another result is right, the entry's
+   `odd` lists it, with the reason beside it.
 5. **`playing` and `game_over`**: `flags --on STRETCH ... --off STRETCH ...` lists the bytes that never
    have a value in common in the two: play against the title and the demo, GAME OVER against
    play. `playing` has to be 1 through all of play and GAME OVER, and 0 at power-on, on the first
@@ -228,7 +231,8 @@ game:
    `held` (the settings of step 3) and `demo.frames`, with `demo.down` if the menu after GAME OVER
    waits for good (`timing --down`). `timing GAME` measures the reset, the
    continue in the first stage and, once the game is pinned (step 9), in every other, since the wait
-   for the ship may differ, and what the variables do after the game. Try a continue with no
+   for the ship may differ, and what the variables do after the game. Take the time the presses
+   count until from stage 2: in the first stage a new game looks like a continue. Try a continue with no
    credits left, where the game counts them.
 8. **Compare with the screen**: `losses GAME OUT` makes a picture after each lost ship, with the
    variables beside it. Look at ten or more. It takes them where the variables change, so it can't
@@ -237,12 +241,49 @@ game:
    them with `steps` and `match`.
 9. **Pin**: `pin GAME` measures the rest of the game's entry in `tests/pce_ram.toml`, and
    `searches GAME` writes the search scripts. A script that leaves more than one offset means a
-   copy: find which one the game reads by writing both. A byte the runs never move (the top
+   copy: find which one the game reads by writing both, and name the other in the entry's `copies`
+   if nothing ever tells them apart. A byte the runs never move (the top
    digit of the score) goes in the entry's `unsearched`.
 10. **README**, the row in docs/roms.md, the test and the ROM sweep ("Adding a game", steps 7 to
     10). The `[reward]` table can wait until the game joins training.
 
 Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
+
+#### Arcade games
+
+The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`,
+`games/ddonpach`, `games/sstriker`, `games/samesame`). What differs:
+
+- **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
+  even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
+  bit flipped. `match` tries `swap16` too.
+- **Firing**: many of these games fire once a press, so a held shot does nothing more. Compare
+  pictures of the shot held and tapped at several rates, note them in the README, and give the entry
+  `fire = [on, off]`, the frames random play presses and lets go; without it the shot is held.
+- **The reset and the continue** begin with a coin. Many games then ask for a ship: the continue
+  script picks one with the shot, and `timing` uses the presses of that script. A score that enters
+  the ranking may bring a name entry before CONTINUE? (Same! Same! Same!, Sorcer Striker), so the
+  script has to end that too, and do no harm without one. A game may refuse a continue in some
+  scenes (Sorcer Striker's "Stage clear"): it then needs `credits=1`.
+- **The RAM test at power-on** writes one value after another through all of the RAM, so a flag read
+  from one byte may turn on for a few frames. The `demo` run finds that; a second condition cures
+  it.
+- **A credit's first launch** may take one off the reserve, as Tatsujin's does. Where a byte says
+  that a ship is alive, `lives` as the reserve plus that byte needs no exception (Same! Same!
+  Same!).
+- **Stages** may be nothing but the scroll. The ranking often prints the stage a game ended in,
+  which says what the game itself counts.
+- **Position**: `ship GAME` prints the words that follow the d-pad; the ones an axis moves both ways
+  and the other doesn't are the ship's, and pictures at the edges give the scale.
+- **The picture against the RAM**: with `hud` in the entry (where the score's ones
+  digit and the ships in reserve are drawn), `pin` and the test learn what each digit and each
+  number of ships looks like, read them off the random games and compare them with `score` and
+  `lives` (`screen` in the table), each digit once it has settled for 40 frames. A digit that
+  differs fails the test, wherever the variable changes, and so does one left of the number.
+- **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
+  may hold `lives` too. The run then loses ships, which its `lost` counts.
+- `pin` can't tell whether `held.hold` protects the ship or stops its explosion. Look at the
+  pictures of a hit: Same! Same! Same! has the second.
 
 ### Example: Gunhed
 

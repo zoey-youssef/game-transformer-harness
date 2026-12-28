@@ -1,8 +1,9 @@
-"""The PC Engine games with RAM variables, on the pinned core and the user's ROMs, one table for
-all of them (tests/pce_ram.toml; docs/games.md, "RAM variables of a PC Engine game"): whole random
-games through GAME OVER, a whole game to the ending, continues, the attract demo, and the search
-scripts. scripts/pce_ram.py has the runs and the rules they check on every frame, and measures
-the table. Skips without the ROMs or the core, as on CI (docs/testing.md)."""
+"""The PC Engine games with RAM variables, and the arcade games mapped the same way, on the pinned
+core and the user's ROMs, one table for all of them (tests/pce_ram.toml; docs/games.md, "RAM
+variables of a PC Engine game"): whole random games through GAME OVER, a whole game to the ending,
+continues, the attract demo, and the search scripts. scripts/pce_ram.py has the runs and the rules
+they check on every frame, and measures the table. Skips without the ROMs or the core, as on CI
+(docs/testing.md)."""
 
 import importlib.util
 import itertools
@@ -65,7 +66,7 @@ def test_every_hucard_with_ram_variables_is_in_the_table():
     for path in GAMES_DIR.glob("*-pce/game.toml"):
         if _native.GameConfig.load(path).ram_names:
             found.add(path.parent.name)
-    assert found == set(GAMES)
+    assert found == {game for game in GAMES if game.endswith("-pce")}
 
 
 @every_game
@@ -75,6 +76,13 @@ def test_random_games_to_game_over(machine, game: str):
     loaded = machine(game)
     for pinned in GAMES[game]["games"]:
         assert pce_ram.random_game(loaded, pinned["seed"]) == pinned
+
+
+@pytest.mark.parametrize("game", [game for game in GAMES if "hud" in GAMES[game]])
+def test_the_picture_shows_the_score_and_the_ships(machine, game: str):
+    """On every frame of the random games: the score's digits and the ships in reserve, read off
+    the picture, are the variables' (`pce_ram.screen`)."""
+    assert pce_ram.screen(machine(game), GAMES[game]) == GAMES[game]["screen"]
 
 
 @every_game
@@ -106,9 +114,10 @@ def test_the_attract_demo_is_not_play(machine, game: str):
 @every_game
 def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path):
     """The ship kept alive through every stage to the ending; two ships lost from places before
-    and after the end of each stage, with `stage` never going back; then each search script on the
-    savestates of that run and of the others: it leaves its variable's bytes alone. About a
-    minute a game."""
+    and after the end of each stage, with `stage` never going back, and the last ship, with a
+    continue after it, late stages and high scores among them; then each search script on the
+    savestates of that run and of the others: it leaves its variable's bytes, and `copies`. A few
+    minutes a game."""
     loaded, entry = machine(game), GAMES[game]
     wanted: dict[str, list[int]] = {"play": [], "held": [], "demo": []}
     for path in scripts(game):
@@ -119,6 +128,8 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
     settings = {key: entry["held"][key] for key in ("seed", "hold", "tap") if key in entry["held"]}
     assert settings | pce_ram.held_game(loaded, settings, held) == entry["held"]
     assert pce_ram.lose_near(loaded, entry, held) == entry["near"]
+    if "continued" in entry:
+        assert pce_ram.continue_near(loaded, entry, held) == entry["near_continued"]
 
     states = pce_ram.save_moments(loaded, entry, wanted)
     states |= {f"held-{frame}": state for frame, state in held.items()}
@@ -127,10 +138,12 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
     (searches / "states").mkdir(exist_ok=True)
     for name, state in states.items():
         (searches / "states" / f"{name}.state").write_bytes(state)
+    copies = entry.get("copies", {})
     for name, variable in pce_ram.raw_variables(game).items():
         search, _ = _native.RamSearch.run_script(loaded.core, searches / f"{name}.toml")
-        found = [(c["offset"], f"{c['encoding']}{c['size']}") for c in search.candidates(10)]
-        assert found == [(variable["offset"], pce_ram.view(variable))], name
+        found = [(c["offset"], pce_ram.view(c)) for c in search.candidates(10)]
+        offsets = sorted([variable["offset"], *copies.get(name, [])])
+        assert found == [(offset, pce_ram.view(variable)) for offset in offsets], name
 
 
 @every_game
@@ -233,6 +246,53 @@ def test_ships_are_lost_around_the_end_of_every_stage():
     assert frames == [[3500, 4600, 4900, 5020, 5100, 5300, 5700, 6500], [7500, 8600, 8900]]
 
 
+def drawn(values: list[int], shown: list[int]) -> tuple[np.ndarray, np.ndarray]:
+    """A picture of each number of `shown`: as many white columns on a moving background."""
+    rng = np.random.default_rng(0)
+    patches = rng.integers(0, 200, (len(values), 8, 8, 3), np.uint8)
+    for patch, number in zip(patches, shown, strict=True):
+        patch[:, :number] = 255
+    return np.array(values), patches
+
+
+def test_a_shape_is_what_the_frames_of_a_value_share():
+    values, patches = drawn([1, 2, 3] * 40, [1, 2, 3] * 40)
+    known = pce_ram.shapes(values, patches)
+    assert {value: int(mask.sum()) for value, (mask, _) in known.items()} == {1: 8, 2: 16, 3: 24}
+    assert (pce_ram.read_back(patches, known) == values).all()
+    assert (pce_ram.read_back(drawn([0] * 9, [0] * 9)[1], known) == -1).all()
+
+
+def test_a_digit_inside_another_is_read_as_itself():
+    """An 8 has every pixel of a 3 and of a 6, and only two more than the 6."""
+    sizes = {3: 44, 6: 48, 8: 50}
+    white = np.full(64, 0xFFFFFF)
+    known = {value: (np.arange(64) < size, white) for value, size in sizes.items()}
+    patches = np.zeros((3, 64, 3), np.uint8)
+    for patch, size in zip(patches, sizes.values(), strict=True):
+        patch[:size] = 255
+    assert pce_ram.read_back(patches.reshape(3, 8, 8, 3), known).tolist() == [3, 6, 8]
+
+
+@pytest.mark.parametrize(
+    ("falls_at", "after", "right"),
+    [(500, 120, True), (560, 120, True), (900, 120, False), (900, 420, True), (2000, 420, False)],
+)
+def test_the_picture_has_to_lose_a_ship_where_lives_does(falls_at: int, after: int, right: bool):
+    """`lives` falls at 500 and 1000; the picture's first ship goes at `falls_at`."""
+    ships = []
+    for game in range(3):
+        for frame in range(1, 1500, 5):
+            lives = 3 - (frame >= 500) - (frame >= 1000)
+            shown = 2 - (frame >= falls_at) - (frame >= 1000) if frame < 1000 else 0
+            ships.append((game, frame, lives, drawn([0], [max(shown, 0)])[1][0]))
+    if right:
+        assert pce_ram.shown_losses(ships, after) == {"ships": 6}
+    else:
+        with pytest.raises(HarnessError, match="screen"):
+            pce_ram.shown_losses(ships, after)
+
+
 def test_pin_replaces_only_what_it_measures():
     text = """# top
 [a-pce]
@@ -240,6 +300,7 @@ games = [
   { seed = 1 },
 ]
 held = { seed = 1 }
+near_continued = [[0, "refused"]]
 demo = { frames = 5 }
 
 [b-pce]
