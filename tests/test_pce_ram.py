@@ -1,9 +1,9 @@
-"""The PC Engine games with RAM variables, and the arcade games mapped the same way, on the pinned
-core and the user's ROMs, one table for all of them (tests/pce_ram.toml; docs/games.md, "RAM
-variables of a PC Engine game"): whole random games through GAME OVER, a whole game to the ending,
-continues, the attract demo, and the search scripts. scripts/pce_ram.py has the runs and the rules
-they check on every frame, and measures the table. Skips without the ROMs or the core, as on CI
-(docs/testing.md)."""
+"""The PC Engine games with RAM variables, and the arcade and Mega Drive games mapped the same way,
+on the pinned core and the user's ROMs, one table for all of them (tests/pce_ram.toml;
+docs/games.md, "RAM variables of a PC Engine game"): whole random games through GAME OVER, a
+whole game to the ending, continues, the attract demo, and the search scripts. scripts/pce_ram.py
+has the runs and the rules they check on every frame, and measures the table. Skips without the
+ROMs or the core, as on CI (docs/testing.md)."""
 
 import importlib.util
 import itertools
@@ -291,6 +291,30 @@ def test_the_picture_has_to_lose_a_ship_where_lives_does(falls_at: int, after: i
     else:
         with pytest.raises(HarnessError, match="screen"):
             pce_ram.shown_losses(ships, after)
+
+
+def test_a_ship_won_in_play_is_read_too():
+    """`lives` falls at 500 and is back at 3 from 800 on; the picture follows, or stays."""
+    for shows, right in ((3, True), (2, False)):
+        ships = []
+        for game in range(3):
+            for frame in range(1, 1500, 5):
+                lives = 2 if 500 <= frame < 800 else 3
+                shown = shows if frame >= 800 and game == 0 else lives
+                ships.append((game, frame, lives, drawn([0], [shown])[1][0]))
+        if right:
+            assert pce_ram.shown_losses(ships) == {"ships": 3}
+        else:
+            with pytest.raises(HarnessError, match="screen"):
+                pce_ram.shown_losses(ships)
+
+
+def test_random_play_presses_the_shot_it_is_given():
+    first = list(itertools.islice(pce_ram.random_play(1, 0.5), 2000))
+    swapped = list(itertools.islice(pce_ram.random_play(1, 0.5, (1, 0), 256, 1), 2000))
+    assert all(buttons & 1 for buttons in first) and any(buttons & 256 for buttons in first)
+    both = [(buttons & ~257) | (buttons & 1) << 8 | (buttons & 256) >> 8 for buttons in first]
+    assert swapped == both
 
 
 def test_pin_replaces_only_what_it_measures():

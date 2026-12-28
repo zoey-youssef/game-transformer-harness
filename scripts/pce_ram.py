@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Finds and checks the RAM variables of PC Engine and arcade games (docs/games.md, "RAM variables
-of a PC Engine game" and "Arcade games", has the steps in order). A developer tool: nothing here
+"""Finds and checks the RAM variables of PC Engine, arcade and Mega Drive games (docs/games.md, "RAM
+variables of a PC Engine game" and below, has the steps in order). A developer tool: nothing here
 runs in an episode.
 
 Finding them, on a game that may still be a stub:
@@ -51,9 +51,10 @@ ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "tests" / "pce_ram.toml"
 
 # RetroPad buttons as the core maps them: B is II, A is I (ONE), start is Run.
-II, SELECT, RUN, UP, DOWN, LEFT, RIGHT, ONE = 1, 4, 8, 16, 32, 64, 128, 256
+# On the Mega Drive B is B, A is C and Y is A.
+II, Y, SELECT, RUN, UP, DOWN, LEFT, RIGHT, ONE = 1, 2, 4, 8, 16, 32, 64, 128, 256
 DIRECTIONS = (0, UP, UP | RIGHT, RIGHT, DOWN | RIGHT, DOWN, DOWN | LEFT, LEFT, UP | LEFT)
-BUTTONS = {"b": II, "a": ONE, "select": SELECT}
+BUTTONS = {"b": II, "a": ONE, "y": Y, "select": SELECT}
 
 Hold = tuple[int, int, int]
 """A byte kept at a value: (offset, value, every how many frames it is written)."""
@@ -68,6 +69,9 @@ class Machine:
         self.game_id = game_id
         self.config = _native.GameConfig.load(GAMES_DIR / game_id / "game.toml")
         self.fire = tuple(table().get(game_id, {}).get("fire", (1, 0)))
+        # The shot and the other main button: II and I, or the other way round (M.U.S.H.A.).
+        swapped = raw_config(game_id)["buttons"].get("a") == "shot"
+        self.shot, self.other = (ONE, II) if swapped else (II, ONE)
         # What goes on after GAME OVER: the config's continue script from its first to its last
         # press, or Run.
         self.start = list(
@@ -124,7 +128,7 @@ class Machine:
 
     def random_play(self, seed: int, tap: float = 0.0) -> Iterator[int]:
         """`random_play` with the shot as the game's table entry fires it."""
-        return random_play(seed, tap, self.fire)
+        return random_play(seed, tap, self.fire, self.shot, self.other)
 
     def write(self, offset: int, value: int) -> None:
         """Writes a work-RAM byte, through a savestate."""
@@ -140,16 +144,22 @@ class Machine:
         return bytearray(state), state.find(work)
 
 
-def random_play(seed: int, tap: float = 0.0, fire: tuple[int, int] = (1, 0)) -> Iterator[int]:
+def random_play(
+    seed: int,
+    tap: float = 0.0,
+    fire: tuple[int, int] = (1, 0),
+    shot_button: int = II,
+    other_button: int = ONE,
+) -> Iterator[int]:
     """The buttons of each frame, for ever: the shot and a random direction for 4 to 40 frames,
     with the other button in a share `tap` of them. The shot is held, or pressed for the first and
     let go for the second number of frames of `fire`, where a press fires once."""
     rng = random.Random(seed)
-    shot = itertools.cycle([II] * fire[0] + [0] * fire[1])
+    shot = itertools.cycle([shot_button] * fire[0] + [0] * fire[1])
     while True:
         buttons = rng.choice(DIRECTIONS)
         if tap and rng.random() < tap:
-            buttons |= ONE
+            buttons |= other_button
         for _ in range(rng.randint(4, 40)):
             yield buttons | next(shot)
 
@@ -427,13 +437,15 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
     entry's random games and compares them with the variables, whatever frames those change at.
     A digit is read once it has settled, and the place left of the number has to show none then.
     `hud.digits`: top, left, height and width of the ones digit; `hud.ships`: top, left, height and
-    width of the ships; `hud.after`: frames after a lost ship in which it may be gone or behind, and
-    isn't read (without it the digits are, and the ships after `FOLLOWS`). Returns the digits
-    compared, how many of them the picture didn't show clearly, how often the place left of the
-    number was looked at, and the ships whose loss the picture shows too."""
+    width of the ships; `hud.zeros`: the number is filled up with zeros, to that many places, so the
+    place left of its first digit has to show one; `hud.after`: frames after a lost ship in which it
+    may be gone or behind, and isn't read (without it the digits are, and the ships after
+    `FOLLOWS`). Returns the digits compared, how many of them the picture didn't show clearly, how
+    often the place left of the number was looked at, and the ships whose loss the picture shows
+    too."""
     top, left, height, width = entry["hud"]["digits"]
     y, x, tall, wide = entry["hud"]["ships"]
-    quiet = entry["hud"].get("after", 0)
+    quiet, places = entry["hud"].get("after", 0), entry["hud"].get("zeros", 0)
     digits, left_of, ships = [], [], []
     for number, game in enumerate(entry["games"]):
         machine.reset()
@@ -450,7 +462,7 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
                     digits.append((int(digit), picture[top : top + height, at : at + width]))
             # Not before the first points: the HUD may write a score of 0 with two digits.
             same = same + 1 if len(text) == len(last) and ram["score"] else 0
-            if same >= SETTLED and frame not in fell:
+            if same >= SETTLED and frame not in fell and len(text) != places:
                 at = left - len(text) * width
                 left_of.append(picture[top : top + height, at : at + width])
             last = text
@@ -468,7 +480,8 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
         raise HarnessError(
             f"{wrong.sum()} of {len(values)} digits on the screen aren't the score's"
         )
-    more = int((read_back(np.array(left_of), known) >= 0).sum())
+    beside = read_back(np.array(left_of), known)
+    more = int((beside != 0).sum() if places else (beside >= 0).sum())
     if more:
         raise HarnessError(f"{more} of {len(left_of)} numbers on the screen are longer")
     counts = {"digits": len(values), "unread": int((seen < 0).sum()), "ends": len(left_of)}
@@ -482,22 +495,23 @@ def shown_losses(
     to lose one where `lives` does, at most `after` frames later, and nowhere else."""
     games, frames, lives = (np.array([row[i] for row in ships]) for i in range(3))
     patches = np.array([row[3] for row in ships])
-    # Each stretch between losses, less the time the HUD takes to follow, shows one value.
+    # Each stretch between lost and won ships, less the time the HUD takes to follow, shows one
+    # value.
     stretches = []
     for game in np.unique(games):
         mine = games == game
-        falls = frames[mine][1:][np.diff(lives[mine]) < 0]
-        edges = [frames[mine][0] - after - 1, *falls, frames[mine][-1] + 1]
+        more = np.diff(lives[mine])
+        falls = set(frames[mine][1:][more < 0].tolist())
+        edges = [frames[mine][0] - after - 1, *frames[mine][1:][more != 0], frames[mine][-1] + 1]
         for start, end in itertools.pairwise(edges):
             inside = mine & (frames > start + after) & (frames < end)
             if inside.any():
-                stretches.append((game, start, end, inside))
-    settled = np.any([inside for *_, inside in stretches], axis=0)
+                stretches.append((game, start, end, inside, int(start) in falls))
+    settled = np.any([inside for *_, inside, _ in stretches], axis=0)
     known = shapes(lives[settled], patches[settled])
     sizes = {value: int(mask.sum()) for value, (mask, _) in known.items()}
     seen, compared = read_back(patches, known), 0
-    top = max(sizes)
-    for game, start, end, inside in stretches:
+    for game, start, end, inside, lost in stretches:
         value = int(lives[inside][0])
         reading = Counter(seen[inside].tolist())
         wanted = value if sizes[value] >= LEAST else -1
@@ -505,7 +519,7 @@ def shown_losses(
             raise HarnessError(
                 f"game {game}, frames {start} to {end}: `lives` {value}, screen {reading}"
             )
-        compared += value < top
+        compared += lost
     return {"ships": compared}
 
 
@@ -514,7 +528,8 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     `cleared` stay 0. Returns how often `lives` fell or `game_over` rose in each, which `playing`
     keeps from counting; the reset script loses none either. The buttons that start a game do so
     from eight places in the first, with `playing` 1. `settings`: the `frames` of each, and for a
-    menu after GAME OVER that waits for good, how many times `down` leads to its way out."""
+    menu after GAME OVER that waits for good, how many times `down` leads to its way out, and the
+    `seed` of a game that gets there without a name entry (1 otherwise)."""
     frames = settings["frames"]
     machine.power_on()
     scripted(machine, machine.config.reset_inputs)
@@ -524,7 +539,7 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     for frame, state in states.items():
         if not starts_a_game(machine, state):
             raise HarnessError(f"frame {frame} of the demo: no game starts (`playing` 0)")
-    random_game(machine, 1)
+    random_game(machine, settings.get("seed", 1))
     if down := settings.get("down"):
         wait = machine.config.continue_inputs[0][1]
         machine.core.run_inputs([(0, wait), *[(DOWN, 4), (0, 20)] * down, (RUN, 8)])
@@ -692,13 +707,16 @@ def takes_run(machine: Machine, state: bytes, wait: int, after: int = 400) -> bo
 # Search scripts
 
 
+def raw_config(game_id: str) -> dict:
+    return tomllib.loads((GAMES_DIR / game_id / "game.toml").read_text(encoding="utf-8"))
+
+
 def raw_variables(game_id: str) -> dict[str, dict]:
     """The config's variables with bytes of their own, the first name of each place only, but
     for those the table says no script can find (`unsearched`)."""
     skipped = table().get(game_id, {}).get("unsearched", [])
-    text = (GAMES_DIR / game_id / "game.toml").read_text(encoding="utf-8")
     seen, out = set(), {}
-    for name, variable in tomllib.loads(text)["ram"].items():
+    for name, variable in raw_config(game_id)["ram"].items():
         if name in skipped or "sum" in variable or "mask" in variable or variable["offset"] in seen:
             continue
         seen.add(variable["offset"])
@@ -955,7 +973,7 @@ def button(machine: Machine, args: argparse.Namespace) -> None:
         state, both, works = machine.core.serialize(), [], []
         for pressed in (0, BUTTONS[args.button]):
             machine.core.unserialize(state)
-            machine.core.run_inputs([(II | pressed, 4), (II, args.after)])
+            machine.core.run_inputs([(machine.shot | pressed, 4), (machine.shot, args.after)])
             both.append(machine.picture)
             works.append(machine.work.copy())
         machine.core.unserialize(state)
