@@ -1,6 +1,5 @@
-# Advanced Busterhawk Gley Lancer (Mega Drive, Japan, 1992), Masaya. A play-only entry
-# (docs/games.md): only [content], the core and the orientation are final. The [reset] script
-# and `terminate` are stubs, and there are no RAM variables, no reward and no episode end.
+# Advanced Busterhawk Gley Lancer (Mega Drive, Japan, 1992), Masaya. RAM variables, buttons and
+# continue: README.md here. No [reward] yet.
 
 title = "Gley Lancer"
 core = "genesis_plus_gx"
@@ -13,11 +12,125 @@ size = 1048576
 sha1 = "529d88f96eb7082bfbc00be3f42a1b2e365c34b7"
 crc32 = "42cf9b5b"
 
+# The core maps RetroPad B to the Mega Drive's B button, A to C and Y to A.
 [buttons]
-b = "shot"
+b = "shot"                # B: held it goes on firing
+a = "aux1"                # C: while held, the Movers keep their aim
+y = "aux2"                # A: the ship's speed, one further with each press
 
 [reset]
-script = [{ press = [], frames = 1 }]   # stub
+script = [
+  { press = [], frames = 299 },
+  { press = ["start"], frames = 8 },     # past the logos and the opening
+  { press = [], frames = 192 },
+  { press = ["start"], frames = 8 },     # PUSH START BUTTON
+  { press = [], frames = 192 },
+  { press = ["start"], frames = 8 },     # GAME START
+  { press = [], frames = 192 },
+  { press = ["start"], frames = 8 },     # SELECT MOVER SYSTEM: NORMAL
+  { press = [], frames = 320 },          # the ship answers from 303
+]
+
+# Offsets in the 64 KB work RAM (68k $FF0000-$FFFFFF). The core keeps it as host-endian 16-bit
+# words: a 68k word is `le` at its even offset, a long is read with `swap16`, a byte sits at its
+# address with the last bit flipped.
+[ram.score]
+memory = "system_ram"
+offset = 0xbe94
+size = 4                  # the HUD's number in hundreds: its last two digits are always 0
+encoding = "bcd"
+swap16 = true
+scale = 100
+
+[ram.reserve]
+memory = "system_ram"
+offset = 0xbe9c
+size = 1                  # ships in reserve, the HUD's number: 4 at the start, 255 from GAME OVER to
+encoding = "le"           # the next credit
+
+[ram.stage]
+memory = "system_ram"
+offset = 0xbe99
+size = 1                  # stages passed: 0 in STAGE 1, 11 in the ending. STAGE 4 passes by time, and
+encoding = "le"           # STAGE 10 also when its boss flies off; the others when the boss is beaten
+
+[ram.scene]
+memory = "system_ram"
+offset = 0x8110
+size = 2                  # the address of the routine that runs the scene (README)
+encoding = "le"
+
+[ram.demo]
+memory = "system_ram"
+offset = 0xbeb6
+size = 1                  # the attract demo, 1 or 2; 0 in a game
+encoding = "le"
+
+[ram.lives]               # ships with the one in play: 5 at the start, 0 at GAME OVER
+sum = [
+  { var = "reserve", when = "reserve != 255" },
+  { when = "reserve != 255" },
+]
+
+# A demo's first scene (6464) comes one frame before `demo` is set.
+[ram.playing]             # 1 from the first stage's load to the end of GAME OVER
+sum = [                   # a stage, and the talk between stages; a lost ship and GAME OVER
+  { when = "demo == 0 && scene >= 5472 && scene < 8192 && scene != 6464" },
+  { when = "demo == 0 && scene >= 13568 && scene < 16128" },
+]
+
+[ram.game_over]           # from the last ship's loss to a continue or the title
+sum = [{ when = "reserve == 255" }]
+
+[ram.cleared]             # the last boss is beaten: the ending
+sum = [{ when = "stage == 11" }]
+
+# The ship's position, in pixels of the screen (320 wide, 224 tall), from the left and the top.
+# For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0xd684
+size = 2
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0xd688
+size = 2
+encoding = "le"
 
 [episode]
-terminate = "0"           # stub: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 330 },          # GAME OVER, then a name entry or CONTINUE?
+  # The shot eight times: a score of the ranking brings a name entry first, and this fills it in.
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 12 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 12 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 12 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 12 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 12 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 12 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 12 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 12 },
+  # Then CONTINUE?, with the cursor on YES, and MOVER CHANGE?, with it on NO. The shots that come
+  # after both do nothing.
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 40 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 40 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 40 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 40 },
+  { press = ["b"], frames = 4 },
+  { press = [], frames = 40 },
+  { press = [], frames = 300 },          # the stage comes up and the ship answers
+]

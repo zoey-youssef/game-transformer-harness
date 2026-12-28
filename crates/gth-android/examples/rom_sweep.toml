@@ -439,11 +439,13 @@ answers = ["left", "right", "b", "a"]
 
 [gley-lancer]
 seed = 1
-deaths = []
+deaths = [1892, 2913, 4342, 5572, 7051]
+game_over = 7051
+first_playing = 734
 shown = [320, 224]
 aspect = 1.5238
-auto_rewind = false
-answers = []
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "y"]
 
 [gradius-nes]
 seed = 1

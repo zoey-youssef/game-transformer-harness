@@ -287,17 +287,23 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 
 #### Mega Drive games
 
-`games/musha` (Genesis Plus GX) is in the same table. What differs:
+`games/musha` and `games/gley-lancer` (Genesis Plus GX) are in the same table. What differs:
 
 - **Byte order**: the 64 KB `system_ram` holds host-endian 16-bit words, as an arcade 68000's does.
 - **Buttons**: RetroPad B is the console's B, A is C and Y is A. The shot may be on A (M.U.S.H.A.):
   random play presses the button `[buttons]` calls `shot`, so set that first. A game that never fires
   looks as if it stopped at its first boss.
 - **`playing`**: a byte that says which demo ran may keep its value in the next game. `pin` starts
-  games from the demo and fails then.
-- **HUD**: `hud.zeros` is the number of places of a score filled up with zeros.
-- **Stages**: play a protected run that never fires (the d-pad alone) to see whether `stage` waits for
-  the boss.
+  games from the demo and fails then. The low word of a 68k routine's address can name the scene (Gley
+  Lancer).
+- **HUD**: `hud.zeros` is the number of places of a score filled up with zeros. A screen that goes
+  dark after a lost ship needs `hud.after`.
+- **`demo.seed`**: a game whose score enters no ranking, where a name entry would wait for good before
+  the menu `demo.down` leaves.
+- **Stages**: to see whether `stage` waits for the boss, play protected runs that never fire, from the
+  start of every stage, idle as well as with the d-pad alone: one stage in eleven may end by time or
+  with a boss that leaves (Gley Lancer's 4 and 10). Look for the boss's bonus in the score, since a
+  protected ship can ram a boss to death.
 - **Continues**: look at the title after a GAME OVER in a later stage. M.U.S.H.A. has a CONTINUE there,
   but not after its first stage.
 
