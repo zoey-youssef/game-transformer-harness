@@ -4,7 +4,7 @@
 # Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/pre90s/d_1943.cpp,
 # DrvkaiRomDesc), SHA-1s from MAME 0.289 (src/mame/capcom/1943.cpp), whose CRC-32 matches for
 # every member (docs/roms.md, "Content tables").
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+# RAM variables and the continue: README.md here. No [reward] yet.
 
 title = "1943 Kai"
 core = "fbneo"
@@ -72,5 +72,74 @@ script = [
   { press = [], frames = 859 },          # the take-off from the carrier
 ]
 
+[ram.score]
+memory = "system_ram"
+offset = 0x2238
+size = 8                  # the HUD's number, a digit a byte, the highest first
+encoding = "digits"
+
+[ram.game]
+memory = "system_ram"
+offset = 0x129
+size = 1                  # 2 in a one-player game to the end of GAME OVER or the ending; 0 on the
+encoding = "le"           # title and in the demo
+
+[ram.state]
+memory = "system_ram"
+offset = 0x2208
+size = 1                  # the plane's: 2 in play, 4 while it falls, 0 once it is gone; 8 to 16 in the
+encoding = "le"           # scenes that fly it
+
+[ram.energy]
+memory = "system_ram"
+offset = 0x2206
+size = 1                  # the bar at the bottom, in its pixels: 64 at the start, one less every 160
+encoding = "le"           # frames and more with every hit and Mega Crash
+
+# There is one plane a credit: it is lost when the energy runs out.
+[ram.lives]
+sum = [{ when = "game == 2 && state != 0 && state != 4" }]
+
+[ram.stage]
+memory = "system_ram"
+offset = 0x451
+size = 1                  # rounds passed: 0 in the first, 9 in the last. A round is passed too when
+encoding = "le"           # its ship has got away, after a second flight in every other round
+
+[ram.outcome]
+memory = "system_ram"
+offset = 0x458
+size = 1                  # where the round's attack stands: 2 once its ship is sunk, 4 when it got
+encoding = "le"           # away, 5 at the end of either scene
+
+[ram.playing]             # 1 to the end of CONTINUE? and GAME OVER, or of the ending
+sum = [{ when = "game == 2" }]
+
+[ram.game_over]           # from the frame the plane is lost, until a continue
+sum = [{ when = "game == 2 && state == 0" }, { when = "game == 2 && state == 4" }]
+
+[ram.cleared]             # from the frame the last round's ship, the Yamato, is sunk
+sum = [{ when = "game == 2 && stage == 9 && outcome == 2" }]
+
+# The plane's position, in pixels of the upright screen (224 wide, 256 tall): x from the left, y
+# from the bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x2202
+size = 1
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x2203
+size = 1
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 130 },          # the plane falls, then CONTINUE? comes up
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+]

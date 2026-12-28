@@ -29,10 +29,12 @@ answers = ["up", "down", "left", "right", "b", "a"]
 
 [1943kai]
 seed = 1
-deaths = []
+deaths = [2583]
+game_over = 2583
+first_playing = 670
 shown = [224, 256]
 aspect = 0.75
-auto_rewind = false
+auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
 [aero-blasters-pce]

@@ -252,13 +252,15 @@ Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 #### Arcade games
 
 The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`,
-`games/ddonpach`, `games/sstriker`, `games/samesame`, `games/sonicwi2`). What differs:
+`games/ddonpach`, `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`). What
+differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
   bit flipped. `match` tries `swap16` too.
 - **Firing**: many of these games fire once a press, so a held shot does nothing more. Compare
-  pictures of the shot held and tapped at several rates, note them in the README, and give the entry
+  the score of the shot held and tapped at several rates over 8,000 protected frames and several seeds
+  (1,000 frames hid a factor of five in 1943 Kai), note them in the README, and give the entry
   `fire = [on, off]`, the frames random play presses and lets go; without it the shot is held.
 - **The reset and the continue** begin with a coin. Many games then ask for a ship: the continue
   script picks one with the shot, and `timing` uses the presses of that script. A score that enters
@@ -282,6 +284,9 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   differs fails the test, wherever the variable changes, and so does one left of the number.
 - **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
   may hold `lives` too. The run then loses ships, which its `lost` counts.
+- **One plane with an energy bar** (1943 Kai): `lives` is 1 until it is lost, and `hud.bar` instead of
+  `hud.ships` says where the bar is. The test counts its lit pixels on every frame against
+  `energy`.
 - **Neo Geo** (Aero Fighters 2): the BIOS keeps the player's mode at the 68k address 0x10fdb6 (0
   outside a game, 1 in play, 2 at CONTINUE?, 3 at GAME OVER), byte 0xfdb7 of `system_ram`. It should
   serve other Neo Geo games too. Its RAM test leaves bytes that are no digits in the score. A `bcd`
@@ -289,6 +294,9 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   read the bytes as `le` and take off six for every ten in a `sum` (`games/sonicwi2`).
 - **Outside a game**: rewards pay a rise of `stage` or `score` whatever `playing` says, and attract demos
   move both. Make them sums with the game's mode in `when`, and name them in `demo.still`.
+- **An ending random play never reaches**: 1943 Kai's last round repeats until its ship is sunk, and random
+  play sinks it only with the byte that marks a round flown again in `held.hold`. A held byte may hide a
+  wrong `cleared`, so reach the ending without it too, with a plane that aims (`tests/test_1943kai.py`).
 - `pin` can't tell whether `held.hold` protects the ship or stops its explosion. Look at the
   pictures of a hit: Same! Same! Same! has the second.
 
