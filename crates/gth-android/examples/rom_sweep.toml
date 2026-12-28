@@ -733,10 +733,12 @@ answers = ["up", "down", "left", "right", "b"]
 
 [samesame]
 seed = 1
-deaths = []
+deaths = [1840, 2837, 3735]
+game_over = 3735
+first_playing = 780
 shown = [240, 320]
 aspect = 0.75
-auto_rewind = false
+auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
 [sidearms-pce]

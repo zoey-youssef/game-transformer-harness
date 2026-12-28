@@ -8,7 +8,7 @@
 # Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_toaplan1.cpp,
 # samesameRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/fireshrk.cpp), whose CRC-32 matches
 # for every member (docs/roms.md, "Content tables").
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+# RAM variables and the continue: README.md here. No [reward] yet.
 
 title = "Fire Shark"
 core = "fbneo"
@@ -55,7 +55,7 @@ parents = [{ file = "fireshrk.zip", members = [
 ]}]
 
 [buttons]
-b = "shot"                # FBNeo's button 1: fires while held
+b = "shot"                # FBNeo's button 1: one burst a press; held, nothing more
 a = "bomb"                # FBNeo's button 2: a bomb that flies up while held and explodes on
                           # release; tapped, it explodes on the plane
 
@@ -70,5 +70,123 @@ script = [
   { press = [], frames = 680 },          # the take-off
 ]
 
+# The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+[ram.score]
+memory = "system_ram"
+offset = 0x1b0e
+size = 4                  # the score in tens, a 68k long; the HUD draws one 0 behind it
+encoding = "bcd"
+swap16 = true
+scale = 10
+
+[ram.reserve]
+memory = "system_ram"
+offset = 0x1b16
+size = 1                  # the planes at the bottom left: 2 at the start. One goes with the restart
+encoding = "le"           # from the checkpoint, about 310 frames after a ship explodes
+
+[ram.alive]
+memory = "system_ram"
+offset = 0x12df
+size = 1                  # 1 with a ship in play, 0 from its explosion to the next one's launch
+encoding = "le"
+
+# Ships with the one in play: 3 at the start. It falls with the explosion, 64 frames after the hit,
+# to 0 with the last ship. The launch, also a continue's first, moves a ship from `reserve` to
+# `alive` and changes nothing.
+[ram.lives]
+sum = [{ var = "reserve" }, { var = "alive" }]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x12e8
+size = 1                  # the HUD's; 3 with a new ship
+encoding = "le"
+
+[ram.screen]
+memory = "system_ram"
+offset = 0x1b1c
+size = 1                  # the 512-pixel screen of the course, 0 to 119; back to the checkpoint's
+encoding = "le"           # with a lost ship
+
+[ram.scroll]
+memory = "system_ram"
+offset = 0x1980
+size = 2                  # how far the course has scrolled in that screen, in 1/128 of a pixel
+encoding = "le"
+
+[ram.pass]
+memory = "system_ram"
+offset = 0x1b1e
+size = 1                  # times the course was finished; the game then starts it again
+encoding = "le"
+
+# Areas passed: 0 to 9, and 10 with the course finished. An area has 12 screens, and no checkpoint
+# lies before the area's own first screen, so a lost ship never takes it back.
+[ram.stage]
+sum = [
+  { when = "screen >= 12" },
+  { when = "screen >= 24" },
+  { when = "screen >= 36" },
+  { when = "screen >= 48" },
+  { when = "screen >= 60" },
+  { when = "screen >= 72" },
+  { when = "screen >= 84" },
+  { when = "screen >= 96" },
+  { when = "screen >= 108" },
+  { var = "pass", times = 10 },
+]
+
+[ram.credit]
+memory = "system_ram"
+offset = 0x1b2a
+size = 1                  # 1 from the first launch to the end of CONTINUE?, 0 in the demos
+encoding = "le"
+
+[ram.start_ships]
+memory = "system_ram"
+offset = 0x1b18
+size = 1                  # 3 in a game, 0 in the demos
+encoding = "le"
+
+# Both bytes, as the RAM test at power-on writes 1, 2, 4, ... through all of them.
+[ram.playing]             # 1 from the first launch to the end of CONTINUE?
+sum = [{ when = "credit == 1 && start_ships == 3" }]
+
+[ram.game_over]           # from the last ship's explosion (GAME OVER shows 190 frames later) to a
+sum = [                   # continue
+  { when = "credit == 1 && start_ships == 3 && reserve == 0 && alive == 0" },
+]
+
+[ram.cleared]
+sum = [{ when = "credit == 1 && start_ships == 3 && pass >= 1" }]
+
+# The ship's position, in 1/128 of a pixel of the upright screen (240 wide, 320 tall): x from the
+# left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x12c8
+size = 2
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x12c6
+size = 2
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+# The ranking comes between GAME OVER and CONTINUE?, and a score above 32000 gets a name entry there
+# that waits for over a minute. A coin and Start end it; without one that Start does nothing.
+# CONTINUE? is up from at most 689 frames after `game_over` turns 1 until about 1850.
+continue = [
+  { press = [], frames = 300 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },     # ends the name entry
+  { press = [], frames = 450 },
+  { press = ["start"], frames = 8 },     # CONTINUE?: YES
+  { press = [], frames = 250 },
+]
