@@ -29,6 +29,10 @@ script in `searches/`.
 | `playing` | | `mode` 7 or 8 |
 | `game_over` | | `mode` 8 with no ship left, before the ending |
 | `cleared` | | `area` 5 in a game |
+| `position` | 0x13a0 | how far the stage's own script has come, a 68k long in 1/65536 of a step; back to 0 at a new stage, once at the start of the first and in the fourth stage's fight |
+| `fight` | 0x5280 | 1 from about the boss's WARNING (below) until it is beaten or leaves |
+| `boss` | | the same in a game, 0 outside it |
+| `scroll` | | `position`, but 0 in a fight, at CONTINUE? and outside a game |
 | `x`, `y` | 0x13fa, 0x13f8 | the ship, in 1/128 of a pixel of the upright screen, x from the left, y from the bottom |
 
 - **`stage` counts stages passed, not bosses beaten**: the game goes on after a while without the
@@ -43,6 +47,37 @@ script in `searches/`.
 settled for 40 frames: 33,929 score digits, none different from the RAM, none left of the number,
 and the ship icons after each of the 10 lost ships that leave some. By eye, the pictures of all 18
 lost ships of 6 games match, GAME OVER with them.
+
+## The scroll and the bosses
+
+For rewards and readouts, as all RAM.
+
+- **`scroll` changes in every step of 4 frames while the stage goes on**, in the frames the game
+  drops too, and not in the scenes after a boss, 300 to 550 frames each. What counts is that it
+  changes: the steps are of no fixed length in pixels, and it starts over with every stage.
+- **The background doesn't stand still at the bosses.** It goes on, in a loop, in the fights of the
+  first four stages, at up to 16 pixels a frame in the first (by the video chip's registers), and
+  stands in the fifth's. `position` runs through the fights as well, but for two stops in the fourth
+  stage's. So a moving picture is no progress there, and `scroll` is 0 for as long as `boss` is 1.
+- **Large enemies on the way** stop neither the stage nor `scroll`, and `boss` stays 0.
+- **What doesn't move `scroll`:** the ship, whose way left and right sways the picture (0x13a0 is
+  the same on every frame with the d-pad held to either side), and the bombs.
+- **`boss` stays 1** through a lost ship, GAME OVER and a continue, as the boss is still there, and
+  is 0 once the game is over.
+- The word at 0x13a4 looks the same, but goes back to 0 with a lost ship.
+- The video chips' own scrolls are copied to 0xe8a to 0xeb8, one word along the stage and one across
+  for each layer. Which of them the picture shows changes with the stage, and they run on in the
+  fights.
+
+**Proof.** The test plays the whole game and measures how far the background went in 8 frames, every
+50 frames, from the pictures alone. Outside the fights and where one shift explains the picture, it
+moved in 516 of the 527 pairs `scroll` changed between, and in none of the 10 it didn't. Most of the
+11 others are in the fifth stage, where a platform hovers with the ship over a moving city. All
+fights show the same WARNING 36 frames after `boss` turns 1. The sign comes 101 frames before `boss`
+in the first stage and 147 in the second, where the stage and `scroll` go on until then, and within
+12 frames of it in the others. 250 pairs can't be read: bombs, white screens, layers at several
+speeds. Each of the 5 fights is one stretch of `boss`. The last ship lost in each, and the continue
+after it, leave it at 1.
 
 ## Credits
 
