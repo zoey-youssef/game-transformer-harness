@@ -3,7 +3,7 @@
 # Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/cave/d_dodonpachi.cpp,
 # ddonpachRomDesc), SHA-1s from MAME 0.289 (src/mame/atlus/cave.cpp), whose CRC-32 matches for
 # every member (docs/roms.md, "Content tables").
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+# RAM variables and continue: README.md here. No [reward] yet.
 
 title = "DoDonPachi"
 core = "fbneo"
@@ -49,5 +49,73 @@ script = [
   { press = [], frames = 476 },          # the launch
 ]
 
+# The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+[ram.score]
+memory = "system_ram"
+offset = 0x161e
+size = 4                  # the score in tens, a 68k long; the HUD's last digit is kept elsewhere
+encoding = "bcd"
+swap16 = true
+scale = 10
+
+[ram.lives]
+memory = "system_ram"
+offset = 0x1964
+size = 1                  # ships with the one in play: 3 at the start, 0 from GAME OVER
+encoding = "le"
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x2cb1
+size = 1                  # the HUD's yellow Bs
+encoding = "le"
+
+[ram.stage]
+memory = "system_ram"
+offset = 0x1978
+size = 1                  # stages cleared: 0 in AREA 1, 5 in AREA 6, 6 once that is cleared
+encoding = "le"
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x17a6
+size = 1                  # 7 in play, 8 at CONTINUE?, 0 to 5, 12 and 13 on the title, in the demos
+encoding = "le"           # and the rankings
+
+[ram.playing]             # 1 from the select screens to the end of CONTINUE?
+sum = [{ when = "mode == 7" }, { when = "mode == 8" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [{ when = "mode == 8 && lives == 0" }]
+
+[ram.cleared]
+sum = [{ when = "stage == 6 && mode == 7" }]
+
+# The ship's position, in 1/64 of a pixel of the upright screen (240 wide, 320 tall): x from the
+# left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x2c94
+size = 2
+encoding = "sle"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x2c92
+size = 2
+encoding = "sle"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the ship select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first ship
+  { press = [], frames = 60 },           # the style select comes up
+  { press = ["b"], frames = 8 },         # shot: take SHOT TYPE
+  { press = [], frames = 10 },
+]
