@@ -193,10 +193,12 @@ answers = ["up", "down", "left", "right", "b", "a"]
 
 [batsugun]
 seed = 1
-deaths = []
+deaths = [2268, 3306, 3958]
+game_over = 3958
+first_playing = 936
 shown = [240, 320]
 aspect = 0.75
-auto_rewind = false
+auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
 [batsugunsp]

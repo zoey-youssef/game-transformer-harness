@@ -2,8 +2,7 @@
 # [content], the orientation, the region, [buttons] and [reset] are final. Content: names, sizes and CRC-32s
 # from FBNeo a836e52 (src/burn/drv/toaplan/d_batsugun.cpp, batsugunRomDesc), SHA-1s from MAME
 # 0.289 (src/mame/toaplan/batsugun.cpp), whose CRC-32 matches for every member (docs/roms.md,
-# "Content tables"). Still to do, as a later task: the RAM variables (lives, score, stage), and
-# with them the episode end, the continue, the reward and the players' automatic rewind.
+# "Content tables"). RAM variables and the continue: README.md here. No [reward] yet.
 
 title = "Batsugun"
 core = "fbneo"
@@ -46,5 +45,70 @@ script = [
   { press = [], frames = 864 },          # the launch, until the ship first answers
 ]
 
+# The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+[ram.score]
+memory = "system_ram"
+offset = 0x1096
+size = 4                  # every digit of the HUD's number, a 68k long
+encoding = "bcd"
+swap16 = true
+
+[ram.lives]
+memory = "system_ram"
+offset = 0x139a
+size = 1                  # ships with the one in play: 3 at the start, 0 from GAME OVER
+encoding = "le"
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x1414
+size = 1                  # the HUD's; 3 with a new ship
+encoding = "le"
+
+[ram.stage]
+memory = "system_ram"
+offset = 0x13aa
+size = 1                  # stages passed: 0 in the first, 5 after the last. The game goes on after
+encoding = "le"           # a while without the boss beaten
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x11fc
+size = 1                  # 7 in play, 8 at CONTINUE? and GAME OVER, 0 to 5 on the title, in the
+encoding = "le"           # demos and the rankings
+
+[ram.playing]             # 1 from the select screen to the end of GAME OVER
+sum = [{ when = "mode == 7" }, { when = "mode == 8" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [{ when = "mode == 8 && lives == 0 && stage < 5" }]
+
+[ram.cleared]             # from ALL STAGES CLEAR, a second after the last boss
+sum = [{ when = "stage == 5 && mode == 7" }, { when = "stage == 5 && mode == 8" }]
+
+# The ship's position, in 1/128 of a pixel of the upright screen (240 wide, 320 tall): x from the
+# left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x13fa
+size = 2
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x13f8
+size = 2
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the pilots come up
+  { press = ["b"], frames = 8 },         # shot: take the first one
+  { press = [], frames = 10 },
+]
