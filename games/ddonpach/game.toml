@@ -92,6 +92,31 @@ sum = [{ when = "mode == 8 && lives == 0" }]
 [ram.cleared]
 sum = [{ when = "stage == 6 && mode == 7" }]
 
+[ram.layer]               # how far the front layer has moved, in pixels: 0 to 511, over and over. It
+memory = "system_ram"     # goes on in the boss fights of AREA 3 and 4
+offset = 0x13bc
+size = 2
+encoding = "le"
+
+[ram.boss_state]
+memory = "system_ram"
+offset = 0x182f
+size = 1                  # not 0 from the end of the boss's WARNING until the area's results are over
+encoding = "le"
+
+[ram.boss_down]
+memory = "system_ram"
+offset = 0x182e
+size = 1                  # not 0 from the boss's fall until then
+encoding = "le"
+
+[ram.boss]                # 1 in a boss fight
+sum = [{ when = "boss_state != 0 && boss_down == 0 && mode > 6 && mode < 9" }]
+
+[ram.scroll]              # changes at least every second frame the area moves on; 0 from the end of the
+sum = [{ var = "layer", when = "boss_state == 0 && mode == 7" }]   # WARNING on, at CONTINUE? and
+                                                                   # outside a game
+
 # The ship's position, in 1/64 of a pixel of the upright screen (240 wide, 320 tall): x from the
 # left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
 [ram.x]

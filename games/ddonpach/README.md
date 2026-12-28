@@ -28,6 +28,11 @@ script in `searches/`.
 | `playing` | | `mode` 7 or 8 |
 | `game_over` | | `mode` 8 with no ship left |
 | `cleared` | | `stage` 6 in play |
+| `layer` | 0x13bc | how far the front layer has moved, in pixels, 0 to 511 over and over; 0x13c8 is a copy |
+| `boss_state` | 0x182f | not 0 from the end of the boss's WARNING until the area's results are over |
+| `boss_down` | 0x182e | not 0 from the boss's fall until then |
+| `boss` | | 1 from the end of the WARNING, as the sign bursts, to the fall |
+| `scroll` | | `layer`, but 0 while `boss_state` isn't, at CONTINUE? and outside a game |
 | `x`, `y` | 0x2c94, 0x2c92 | the ship, in 1/64 of a pixel of the upright screen, x from the left, y from the bottom |
 
 - **A lost ship comes back in place**, a moment later, and the area goes on: no checkpoints.
@@ -43,6 +48,34 @@ and the ship icons after each of the 10 lost ships that leave some. By eye, the 
 lost ships of 7 games match, GAME OVER with them. Four wrong variables put in on purpose (the score
 10 too high, the score standing still, `lives` reading the bombs, `lives` 400 frames late) each
 failed the test.
+
+## The scroll and the bosses
+
+For rewards and readouts, as all RAM.
+
+- **`scroll` changes in every step of 4 frames while the area goes on**, but for a rare one in a
+  slowdown (two in a whole game full of bombs): the front layer moves half a pixel or a pixel a
+  frame. What counts is that it changes, as it starts over every 512 pixels and jumps at the start
+  of an area.
+- **The background doesn't stand still at every boss.** In the fights of AREA 1, 2, 5 and 6 the
+  front layer stops 60 to 1,410 frames after `boss` turns 1. In those of AREA 3 and 4 it goes on
+  until the boss falls. The back layer (0x13b8) goes on in AREA 5's and 6's. So `scroll` is 0 from
+  the end of the WARNING to the end of the results.
+- **Large enemies on the way** stop neither the area nor `scroll`, and `boss` stays 0.
+- **The ship doesn't move `scroll`**: its way left and right sways the picture, which other words
+  hold.
+- **`boss` stays 1** through a lost ship, GAME OVER and a continue, as the boss is still there, and
+  is 0 once the game is over.
+- **AREA 1's boss doesn't leave** in the 35,900 frames a ship that never fires was watched with it.
+
+**Proof.** The test plays the whole game and measures how far the background went in 8 frames, every
+50 frames, from the pictures alone. Outside the fights and where one shift explains the picture, it
+moved in 836 of the 839 pairs `scroll` changed between. It stood in 16 of the 17 it didn't; the
+other is the end of AREA 3's boss, where the background rolls on for 46 frames after its fall. 139
+pairs can't be read. All fights show the same bursting WARNING 36 frames after `boss` turns 1. The
+whole sign is there for about 100 frames before, in which the area and `scroll` go on. Each of the 6
+fights is one stretch of `boss`. The last ship lost in each, and the continue after it, leave it at
+1.
 
 ## Credits
 

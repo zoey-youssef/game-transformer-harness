@@ -124,6 +124,8 @@ demo = { frames = 12000, still = ["score", "stage"], falls = [0, 0] }
 hud = { digits = [8, 64, 8, 8], ships = [41, 16, 14, 32] }
 # The byte that protects a new ship doesn't keep it through every crash into a big enemy (19 ships in
 # the whole game), so `lives` (0x1964) is filled up too.
+# The game keeps the front layer's position twice.
+copies = { layer = [0x13c8] }
 games = [
   { seed = 1, losses = [[1144, 2, 0], [2441, 1, 0], [3415, 0, 1]], score = 223460, stage = 0 },
   { seed = 2, losses = [[823, 2, 0], [1182, 1, 0], [1719, 0, 1]], score = 48830, stage = 0 },
@@ -136,7 +138,9 @@ screen = { digits = 48060, unread = 0, ends = 13093, ships = 10 }
 held = { seed = 1, hold = [[6078, 170, 20], [6500, 3, 20]], tap = 0.1, stages = [6447, 19926, 39204, 51236, 64810], cleared = 79191, score = 13710620, lives = 3, lost = 19 }
 near = [[347, 866, 695, 381, 485, 199, 145, 244], [359, 801, 481, 365, 393, 132, 412, 206], [269, 854, 454, 297, 369, 209, 158, 186], [269, 750, 450, 436, 378, 323, 253, 247], [329, 999, 466, 535, 233, 19, 271, 164], [57, 0, 0]]
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 20000, falls = [3, 3] }
+demo = { frames = 20000, still = ["scroll", "boss"], falls = [3, 3] }
+scrolling = { fights = [[4145, 6110, 12], [12101, 19450, 1], [29354, 38729, 100], [47845, 50899, 95], [61173, 64473, 93], [74592, 78854, 100]], sign = 9882, moves = [836, 3, 112], stands = [1, 16, 27], steps = [11895, 570] }
+fight_lost = [2, 372, 422, 401, 353, 437]
 
 [sstriker]
 fire = [2, 6]
