@@ -11,7 +11,7 @@
 # sonicwi2RomDesc and, for the BIOS, neogeoRomDesc), SHA-1s from MAME 0.289 (hash/neogeo.xml
 # and src/mame/snk/neogeo.cpp), whose CRC-32 matches for every member (it gives 075-p1.p1 half
 # its size, as it loads it in two parts) (docs/roms.md, "Content tables").
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+# RAM variables and the continue: README.md here. No [reward] yet.
 
 title = "Aero Fighters 2"
 core = "fbneo"
@@ -60,5 +60,170 @@ script = [
   { press = [], frames = 466 },          # the briefing, then the stage comes up
 ]
 
+# The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+# The HUD's number is a 68k long of packed BCD. The RAM test at power-on leaves bytes there that are no
+# digits, and a `bcd` variable that can't be read stops a recording's export. So `score` adds up its
+# four bytes read as plain ones: a BCD byte is 16 for every ten, six too many each.
+[ram.score_e6]
+memory = "system_ram"
+offset = 0xe43b
+size = 1                  # the first two digits, as a plain byte
+encoding = "le"
+
+[ram.score_e4]
+memory = "system_ram"
+offset = 0xe43a
+size = 1                  # the next two
+encoding = "le"
+
+[ram.score_e2]
+memory = "system_ram"
+offset = 0xe43d
+size = 1                  # the next two
+encoding = "le"
+
+[ram.score_e0]
+memory = "system_ram"
+offset = 0xe43c
+size = 1                  # the last two
+encoding = "le"
+
+[ram.score]               # 0 outside a game
+sum = [
+  { var = "score_e6", times = 1000000, when = "mode > 0 && mode < 4" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 16" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 32" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 48" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 64" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 80" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 96" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 112" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 128" },
+  { times = -6000000, when = "mode > 0 && mode < 4 && score_e6 >= 144" },
+  { var = "score_e4", times = 10000, when = "mode > 0 && mode < 4" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 16" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 32" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 48" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 64" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 80" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 96" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 112" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 128" },
+  { times = -60000, when = "mode > 0 && mode < 4 && score_e4 >= 144" },
+  { var = "score_e2", times = 100, when = "mode > 0 && mode < 4" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 16" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 32" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 48" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 64" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 80" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 96" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 112" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 128" },
+  { times = -600, when = "mode > 0 && mode < 4 && score_e2 >= 144" },
+  { var = "score_e0", when = "mode > 0 && mode < 4" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 16" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 32" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 48" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 64" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 80" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 96" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 112" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 128" },
+  { times = -6, when = "mode > 0 && mode < 4 && score_e0 >= 144" },
+]
+
+[ram.reserve]
+memory = "system_ram"
+offset = 0xe43e
+size = 1                  # ships in reserve, the HUD's icons: 2 at the start, 255 once the last
+encoding = "le"           # ship is lost
+
+[ram.mode]
+memory = "system_ram"
+offset = 0xfdb7
+size = 1                  # the Neo Geo BIOS's BIOS_PLAYER_MOD1: 1 in play, 2 at CONTINUE?, 3 from
+encoding = "le"           # its end or the ending's to the title, 0 on the title and in the demo; the
+                          # RAM test at power-on leaves larger ones
+
+[ram.lives]               # ships with the one in play: 3 at the start, 0 from the last one's explosion
+sum = [
+  { var = "reserve", when = "mode > 0 && mode < 4 && area < 20 && reserve < 255" },
+  { when = "mode > 0 && mode < 4 && area < 20 && reserve < 255" },
+]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0xe456
+size = 1                  # the HUD's; 2 with a new ship
+encoding = "le"
+
+[ram.area]
+memory = "system_ram"
+offset = 0xe410
+size = 1                  # stages passed: 0 in the first, 19 in the last. The game goes on after a
+encoding = "le"           # while without the boss beaten. 255 before a game, as `reserve` is set up
+
+[ram.stage]               # the same, and 0 outside a game and before its first stage
+sum = [{ var = "area", when = "mode > 0 && mode < 4 && area < 20" }]
+
+[ram.playing]             # 1 to the end of the ranking after GAME OVER or the ending
+sum = [{ when = "mode > 0 && mode < 4" }]
+
+[ram.game_over]           # from the frame the last ship is lost (GAME OVER shows 31 later), until a
+sum = [                   # continue; `slot` is 0 before the first ship, on the plane select
+  { when = "mode == 1 && reserve == 255 && slot != 0" },
+  { when = "mode == 2 && reserve == 255" },
+  { when = "mode == 3 && reserve == 255" },
+]
+
+[ram.cleared]             # from the end of the scene after stage 20's boss
+sum = [{ when = "mode == 3 && reserve < 255" }]
+
+# The ship's position, in pixels of the 320x224 screen: x from the left, y up from the top (so
+# negative). The game keeps the ship in one of two slots and changes slots with every lost ship.
+# For evaluation readouts only: no observation ever includes RAM.
+[ram.slot]
+memory = "system_ram"
+offset = 0xe414
+size = 1                  # the low byte's half of the ship's address: 54 for the first, 182 for the
+encoding = "le"           # second
+
+[ram.x1]
+memory = "system_ram"
+offset = 0x4c64
+size = 2
+encoding = "sle"
+
+[ram.x2]
+memory = "system_ram"
+offset = 0x4ce4
+size = 2
+encoding = "sle"
+
+[ram.y1]
+memory = "system_ram"
+offset = 0x4c60
+size = 2
+encoding = "sle"
+
+[ram.y2]
+memory = "system_ram"
+offset = 0x4ce0
+size = 2
+encoding = "sle"
+
+[ram.x]
+sum = [{ var = "x1", when = "slot == 54" }, { var = "x2", when = "slot == 182" }]
+
+[ram.y]
+sum = [{ var = "y1", when = "slot == 54" }, { var = "y2", when = "slot == 182" }]
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },     # the next ship comes in at once: no plane select
+]

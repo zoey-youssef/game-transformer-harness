@@ -781,10 +781,12 @@ answers = ["up", "down", "left", "right", "b"]
 
 [sonicwi2]
 seed = 1
-deaths = []
+deaths = [2101, 4105, 4923]
+game_over = 4923
+first_playing = 751
 shown = [320, 224]
 aspect = 1.3333
-auto_rewind = false
+auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
 [space-invaders-fukkatsu-no-hi-pce]

@@ -252,7 +252,7 @@ Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 #### Arcade games
 
 The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`,
-`games/ddonpach`, `games/sstriker`, `games/samesame`). What differs:
+`games/ddonpach`, `games/sstriker`, `games/samesame`, `games/sonicwi2`). What differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
@@ -282,6 +282,11 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   differs fails the test, wherever the variable changes, and so does one left of the number.
 - **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
   may hold `lives` too. The run then loses ships, which its `lost` counts.
+- **Neo Geo** (Aero Fighters 2): the BIOS keeps the player's mode at the 68k address 0x10fdb6 (0
+  outside a game, 1 in play, 2 at CONTINUE?, 3 at GAME OVER), byte 0xfdb7 of `system_ram`. It should
+  serve other Neo Geo games too. Its RAM test leaves bytes that are no digits in the score. A `bcd`
+  variable fails to read then, and a person's recording, which starts at power-on, can't be exported:
+  read the bytes as `le` and take off six for every ten in a `sum` (`games/sonicwi2`).
 - **Outside a game**: rewards pay a rise of `stage` or `score` whatever `playing` says, and attract demos
   move both. Make them sums with the game's mode in `when`, and name them in `demo.still`.
 - `pin` can't tell whether `held.hold` protects the ship or stops its explosion. Look at the
