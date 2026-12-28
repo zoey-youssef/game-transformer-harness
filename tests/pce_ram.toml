@@ -27,6 +27,13 @@
 #              continue script: how much higher `stage` is after it, "refused" if the game isn't
 #              back in play, or "ending" if that comes first. `odd`, by hand, lists the results
 #              other than 0 and "ending" that are right, with the reason
+#   scrolling  the whole game again, for a game with `scroll` and `boss`: `fights`, each as [frame
+#              `boss` turns 1, frame it turns 0, percent of the readable pairs of pictures the
+#              background moved between]; `sign`, the pixels all fights share 36 frames after their
+#              start, which are the WARNING's; outside them the pairs, 8 frames apart, `scroll` changed
+#              between (`moves`) or not (`stands`), as [the picture moved, stood, can't be read];
+#              `steps` of 4 frames `scroll` changed in, and those it didn't
+#   fight_lost  the last ship lost from 400 frames into each fight: after how many frames
 #   demo       without input, from power-on and after a game: how often `lives` or `game_over`
 #              says a ship is lost in each
 #
@@ -268,4 +275,6 @@ screen = { digits = 52780, unread = 440, ends = 15599, ships = 10 }
 held = { seed = 1, hold = [[5151, 170, 20]], tap = 0.1, stages = [7931, 20276, 30620, 54875, 75555, 82163, 89651, 113107, 134211, 141739, 166652, 186219, 211979], cleared = 234803, score = 12107990, lives = 7, lost = 0 }
 near = [[118, 1353, 863, 325, 325, 117, 327, 415], [526, 943, 489, 387, 231, 193, 831, 641], [533, 1101, 889, 1195, 1017, 653, 915, 1239], [467, 2601, 1361, 2065, 1759, 1813, 1449, 675], [323, 1207, 2917, 1069, 690, 536, 342, 520], [386, 1551, 1151, 832, 1196, 558, 434, 410], [891, 1094, 894, 946, 460, 354, 798, 525], [747, 1474, 1514, 1196, 1438, 896, 322, 921], [2025, 1064, 760, 610, 494, 892, 410, 284], [469, 1251, 799, 1151, 855, 287, 776, 531], [1092, 1008, 1432, 1048, 918, 1446, 558, 596], [421, 1189, 1345, 1037, 979, 775, 561, 515], [343, 1440, 626, 1306, 822, 542, 410, 692], [334, 0, 0]]
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 12000, still = ["score", "stage"], falls = [0, 0] }
+demo = { frames = 12000, still = ["score", "stage", "scroll", "boss"], falls = [0, 0] }
+scrolling = { fights = [[4053, 7614, 85], [11689, 19977, 62], [24858, 30298, 61], [42932, 54479, 48], [67616, 75043, 0], [79397, 81843, 38], [86745, 89327, 79], [102090, 112728, 51], [126195, 133666, 0], [138829, 141352, 56], [154128, 166223, 36], [179446, 185672, 0], [198645, 211555, 39], [225065, 234351, 0]], sign = 822, moves = [1352, 60, 1118], stands = [0, 37, 75], steps = [31668, 1411] }
+fight_lost = [512, 143, 651, 1315, 695, 557, 794, 888, 847, 1068, 991, 817, 800, 1016]

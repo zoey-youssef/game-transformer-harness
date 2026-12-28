@@ -49,7 +49,8 @@ def scripts(game: str) -> list[Path]:
 
 @every_game
 def test_the_config_has_what_training_needs(game: str):
-    """Needs no ROM: the variables, an episode that ends, a script per variable, a README."""
+    """Needs no ROM: the variables, an episode that ends, a script per variable, a README, and the
+    picture check's numbers for a game with both `scroll` and `boss`."""
     config = _native.GameConfig.load(GAMES_DIR / game / "game.toml")
     needed = {"score", "lives", "game_over", "playing", "stage", "cleared"}
     assert needed <= set(config.ram_names)
@@ -59,6 +60,8 @@ def test_the_config_has_what_training_needs(game: str):
     assert config.terminated(over | {"cleared": 1})
     assert {path.stem for path in scripts(game)} == set(pce_ram.raw_variables(game))
     assert (GAMES_DIR / game / "README.md").is_file()
+    both = {"scroll", "boss"} <= set(config.ram_names)
+    assert [name in GAMES[game] for name in ("scrolling", "fight_lost")] == [both, both]
 
 
 def test_every_hucard_with_ram_variables_is_in_the_table():
@@ -84,6 +87,31 @@ def test_the_picture_shows_the_score_and_the_ships(machine, game: str):
     """On every frame of the random games: the score's digits and the ships in reserve, read off
     the picture, are the variables' (`pce_ram.screen`)."""
     assert pce_ram.screen(machine(game), GAMES[game]) == GAMES[game]["screen"]
+
+
+@pytest.mark.parametrize("game", [game for game in GAMES if "scrolling" in GAMES[game]])
+def test_the_picture_moves_with_the_scroll_and_a_fight_holds_it(machine, game: str):
+    """The whole game against its pictures, whose background's shift is measured without the RAM
+    (`pce_ram.scrolling`): outside the fights the picture moves when `scroll` does, and stands when
+    it doesn't. One fight a stage, over before the stage is, in which `scroll` is 0; each has the
+    WARNING near its start, the same sign on the picture in all of them. The ship's way left or
+    right doesn't move `scroll`. Then the last ship lost in each fight: `boss` stays 1 through
+    GAME OVER and a continue, and goes with the game."""
+    loaded, entry, states = machine(game), GAMES[game], {}
+    assert pce_ram.follows_ship(loaded) == 0
+    found = pce_ram.scrolling(loaded, entry, states)
+    assert found == entry["scrolling"]
+    moved, stood, _ = found["moves"]
+    assert moved > 0.95 * (moved + stood) and moved > 500
+    moved, stood, _ = found["stands"]
+    assert moved <= 1 and stood >= 10
+    assert found["sign"] > 600
+    ends = [*entry["held"]["stages"], entry["held"]["cleared"]]
+    starts = [0, *ends[:-1]]
+    assert len(found["fights"]) == len(ends)
+    for (on, off, _), start, end in zip(found["fights"], starts, ends, strict=True):
+        assert start < on < off < end
+    assert pce_ram.fight_lost(loaded, entry, states) == entry["fight_lost"]
 
 
 @every_game
@@ -361,6 +389,43 @@ def test_a_ship_won_in_play_is_read_too():
         else:
             with pytest.raises(HarnessError, match="screen"):
                 pce_ram.shown_losses(ships)
+
+
+@pytest.mark.parametrize(("down", "across"), [(0, 0), (0, 5), (1, -3), (4, 0), (45, 8)])
+def test_a_shift_is_read_off_two_pictures(down: int, across: int):
+    """A ground of random colors moves; a HUD and a few sprites don't move with it."""
+    rng = np.random.default_rng(0)
+    ground = rng.integers(0, 255, (400, 300, 3), np.uint8)
+    before = ground[60:380, 30:270].copy()
+    after = ground[60 - down : 380 - down, 30 - across : 270 - across].copy()
+    for picture in (before, after):
+        picture[:20] = 0
+        picture[150:200, 60:120] = 255
+    assert pce_ram.shift(before, after) == down
+
+
+def test_no_shift_is_read_where_none_or_two_fit():
+    rng = np.random.default_rng(0)
+    first, other = rng.integers(0, 255, (2, 320, 240, 3), np.uint8)
+    assert pce_ram.shift(first, other) is None  # another scene
+    assert pce_ram.shift(np.zeros_like(first), np.zeros_like(first)) is None  # a dark screen
+    stripes = np.repeat(rng.integers(0, 255, (1, 240, 3), np.uint8), 320, axis=0)
+    assert pce_ram.shift(stripes, stripes) is None
+    halves = first.copy()
+    halves[:, 120:] = np.roll(first, 6, axis=0)[:, 120:]  # half of it moves
+    assert pce_ram.shift(first, halves) is None
+
+
+def test_a_sign_is_what_all_fights_share():
+    rng = np.random.default_rng(0)
+    fights = list(rng.integers(0, 255, (5, 320, 240, 3), np.uint8))
+    assert pce_ram.shared(fights) == 0
+    for picture in fights:
+        picture[:20] = 0  # the HUD
+        picture[100:110, 50:150] = (255, 0, 0)
+    assert pce_ram.shared(fights) == 1000
+    fights[2] = rng.integers(0, 255, (320, 240, 3), np.uint8)  # one starts late
+    assert pce_ram.shared(fights) == 0
 
 
 def bars(*lit: int) -> list[tuple[int, int, int, np.ndarray]]:

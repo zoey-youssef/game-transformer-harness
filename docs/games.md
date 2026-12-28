@@ -301,6 +301,23 @@ differs:
   Version: four rounds of five, four, three and two stages). A `stage` that falls fails the test's whole
   game. Find the byte that counts the rounds among those that only change there, and make `stage` a
   `sum` of the place in the round and what the rounds before it add.
+- **Scroll and bosses**: a stage may scroll on, in a loop, in some of its boss fights and stand in
+  others, so look at every stage's before calling a scroll progress. Name `boss` (1 in a fight) and
+  `scroll` (0 in it). `pin` and the test then compare both with the pictures of the whole game
+  (`scrolling` in the table) and lose a ship in every fight (`fight_lost`).
+- **What the picture check can't see**: a `boss` that starts late, where the background goes on in
+  the fight. `scrolling.sign` is there for that: the pixels all fights share 36 frames after their
+  start, which are the WARNING's. It fails once `boss` is later than the sign lasts (tried: 60
+  frames in DoDonPachi, 200 in Batsugun, where 100 still passes). For less than that, and in a game
+  without such a sign, or with it at another time, compare the start of every fight with the
+  pictures by eye.
+- **Finding them**: the words that count at a steady rate in the first frames of a stage are the
+  candidates for the scroll (Batsugun's script position, DoDonPachi's layers). Lose a ship outside a
+  fight: one of Batsugun's two positions goes back to 0 there. For the flag, compare the bytes in
+  the middle of every fight with those before it, over the whole game.
+- **Which `scroll` a reward may pay for**: only one that is 0 in a fight, so far
+  `games/batsugunsp`. In `games/s1945` it is the raw layer, which runs on at
+  the bosses, and in `games/samesame` the raw position in the course, which has no `boss` beside it.
 - `pin` can't tell whether `held.hold` protects the ship or stops its explosion. Look at the
   pictures of a hit: Same! Same! Same! has the second.
 

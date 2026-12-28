@@ -111,6 +111,8 @@ encoding = "le"
 
 # How far the two layers of the background have scrolled, in pixels, from about 0 at a stage's start.
 # They go on during most bosses, and the background then repeats: movement is not progress (README).
+# They are the raw layers, not 0 in a fight as the `scroll` of games/batsugunsp is: a reward must not
+# pay for their changes during a boss.
 [ram.scroll]
 memory = "system_ram"
 offset = 0x69c8

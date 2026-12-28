@@ -44,6 +44,10 @@ the rounds. Each has a search script in `searches/`.
 | `playing` | | `mode` 7 or 8 |
 | `game_over` | | `mode` 8 with no ship left, before the ending |
 | `cleared` | | `area` 5 in a game |
+| `position` | 0x13a0 | how far the stage's own script has come, a 68k long in 1/65536 of a step; back to 0 at a new stage, once at the start of the first and in the fourth stage's fight |
+| `fight` | 0x5286 | 1 from about the boss's WARNING (below) until it is beaten or leaves |
+| `boss` | | the same in a game, 0 outside it |
+| `scroll` | | `position`, but 0 in a fight, at CONTINUE? and outside a game |
 | `x`, `y` | 0x13fa, 0x13f8 | the ship, in 1/128 of a pixel of the upright screen, x from the left, y from the bottom |
 
 - **Four rounds, each a stage shorter**: the first has five stages, and the next ones begin at the second,
@@ -58,8 +62,8 @@ the rounds. Each has a search script in `searches/`.
 - **A lost ship comes back in place**, a moment later, and the stage goes on: no checkpoints.
 - 0x141f protects the ship while it isn't 0. The test's whole game holds it, and loses no ship.
 - The attract demos have `mode` 0 to 5, and `playing` 0 with it. They score and move `area` all the same,
-  so `score` and `stage` count only in a game: a recording that runs through a demo pays for neither.
-- **Not mapped**: a boss flag and the scroll.
+  so `score` and `stage` count only in a game: a recording that runs through a demo pays for neither. One
+  demo is a boss fight, with `fight` 1.
 
 **Proof.** The test reads the HUD off the picture of five random games, each digit once it has settled
 for 40 frames: 52,780 score digits, none different from the RAM and none left of the number. 440 of them
@@ -67,6 +71,42 @@ can't be read, where the +1 of a bonus drifts over the digit. The ship icons mat
 lost ships that leave some. It loses two ships from each of 105 places around every stage's end, the
 changes of round among them, and `stage` never goes back. By eye, the pictures of 12 lost ships of 4
 games match, the 4 GAME OVERs among them.
+
+## The scroll and the bosses
+
+For rewards and readouts, as all RAM.
+
+- **`scroll` changes in every step of 4 frames while the stage goes on**, in the frames the game
+  drops too, and not in the scenes after a boss, 300 to 550 frames each. What counts is that it
+  changes: the steps are of no fixed length in pixels, and it starts over with every stage.
+- **The background doesn't stand still at the bosses.** It goes on, in a loop, in the fights of the
+  first four stages, at up to 16 pixels a frame in the first (by the video chip's registers), and
+  stands in the fifth's. `position` runs through the fights as well, but for two stops in the fourth
+  stage's. So a moving picture is no progress there, and `scroll` is 0 for as long as `boss` is 1.
+- **Large enemies on the way** stop neither the stage nor `scroll`, and `boss` stays 0.
+- **What doesn't move `scroll`:** the ship, whose way left and right sways the picture (0x13a0 is
+  the same on every frame with the d-pad held to either side), and the bombs.
+- **`boss` stays 1** through a lost ship, GAME OVER and a continue, as the boss is still there, and
+  is 0 once the game is over.
+- The word at 0x13a4 looks the same, but goes back to 0 with a lost ship.
+- The video chips' own scrolls are copied to 0xe8a to 0xeb8, one word along the stage and one across
+  for each layer. Which of them the picture shows changes with the stage, and they run on in the
+  fights.
+
+**Proof.** The test plays the whole game, 14 stages, and measures how far the background went in 8
+frames, every 50 frames, from the pictures alone. Outside the fights and where one shift explains
+the picture, it moved in 1,352 of the 1,412 pairs `scroll` changed between, and in none of the 37 it
+didn't. Most of the 60 others are bombs that fill the screen, or the fifth stage's platform, which
+hovers with the ship over a moving city; a few more are over that city. One is the plain blue sky
+before the second stage's boss, which looks the same for about 120 frames while the stage goes on.
+All fights show the same WARNING 36 frames after `boss` turns 1. The sign comes 101 frames before
+`boss` in the first stage and 147 in the second, where the stage and `scroll` go on until then, and
+within 12 frames of it in the others. 1,193 pairs can't be read: bombs, white screens, layers at
+several speeds. Each of the 14 fights is one stretch of `boss`. The last ship lost in each, and the
+continue after it, leave it at 1. A person's game, watched the same way through five fights, agrees.
+
+A boss that is never shot at leaves: after 7,900 frames in the first two stages, 9,800, 29,700 and
+13,800 in the next three.
 
 ## Credits
 

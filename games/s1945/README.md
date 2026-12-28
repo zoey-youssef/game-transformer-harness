@@ -181,10 +181,11 @@ not by `stage`. The rows are in the order of one game:
   caller would have to keep the flag beside the state. The script's address needs none of
   that.
 
-**The background doesn't stop at a boss**, unlike Gunbird's: at each of loop 1's bosses at
-least one layer goes on, over the same rows again and again. So a moving `scroll` or
-`scroll_back` is no progress there; only the script's address tells it apart. From one whole
-game, from the boss's coming to its fall:
+**The background doesn't stop at a boss**, unlike Gunbird's: at each of loop 1's bosses at least one
+layer goes on, over the same rows again and again. So a moving `scroll` or `scroll_back` is no
+progress there; only the script's address tells it apart. **Both are the raw layers, and a reward
+must not pay for their changes during a boss**. The `scroll` of `games/batsugunsp` is another thing,
+0 in a fight. From one whole game, from the boss's coming to its fall:
 
 | The script's first address | `scroll` (front layer) | `scroll_back` (back layer) |
 |---|---|---|

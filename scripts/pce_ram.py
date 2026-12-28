@@ -714,6 +714,163 @@ def continue_near(
     return found
 
 
+# The scroll against the picture
+
+# Every how many frames of the whole game two pictures are compared, and how far apart they are: a
+# slow layer moves a pixel in 8 frames.
+LOOK, APART = 50, 8
+
+# How far the background is looked for, down and to the sides, in pixels.
+DOWN_BY, ACROSS = range(-2, 49), range(-8, 9)
+
+# Frames a fight goes on for before a ship is lost in it (`fight_lost`).
+INTO_FIGHT = 400
+
+# Frames after `boss` turns 1 at which the WARNING is on the picture, in every fight alike.
+SIGN = 36
+
+
+def shift(before: np.ndarray, after: np.ndarray, points: int = 3000) -> int | None:
+    """How many rows down the background went between two upright pictures, or None where no one
+    shift explains them (bombs, flashes, layers at several speeds). Takes the pixels of `before`
+    that differ from the ones above and beside them, and finds the shift at which most of them have
+    the same color in `after`: at least 40%, and a tenth more of them than at any shift with
+    another number of rows. Knows nothing of the RAM."""
+    old, new = (picture.astype(np.int64) @ (1 << 16, 1 << 8, 1) for picture in (before, after))
+    top, bottom, side = 40, old.shape[0] - 24, -ACROSS[0]
+    detail = np.zeros(old.shape, bool)
+    detail[1:, 1:] = (old[1:, 1:] != old[:-1, 1:]) & (old[1:, 1:] != old[1:, :-1])
+    rows, columns = np.nonzero(detail[top : bottom - DOWN_BY[-1], side:-side])
+    if len(rows) < 500:
+        return None
+    chosen = np.linspace(0, len(rows) - 1, min(points, len(rows))).astype(int)
+    rows, columns = rows[chosen] + top, columns[chosen] + side
+    colors = old[rows, columns]
+    found = {
+        down: max(float((new[rows + down, columns + x] == colors).mean()) for x in ACROSS)
+        for down in DOWN_BY
+    }
+    best, second = sorted(found, key=found.__getitem__, reverse=True)[:2]
+    if found[best] < 0.4 or found[best] < found[second] + 0.1:
+        return None
+    return best
+
+
+def shared(pictures: list[np.ndarray]) -> int:
+    """How many pixels, away from the HUD at the top and bottom, are the same in all pictures."""
+    first, *others = (picture[40:280] for picture in pictures)
+    return int(np.all([(first == other).all(axis=2) for other in others], axis=0).sum())
+
+
+def scrolling(machine: Machine, entry: dict, save: dict[int, bytes] | None = None) -> dict:
+    """The `held` game again, `scroll` and `boss` against its pictures. Returns
+
+    - `fights`: for each time `boss` turns 1, its frame, the frame it turns 0, and the share of the
+      readable pairs of pictures in which the background moved between them, in percent;
+    - `sign`: the pixels all the fights share `SIGN` frames after their start (`shared`). Over
+      other ground each time, only the game's WARNING leaves many: few if `boss` starts later than
+      the sign lasts;
+    - `moves`: outside the fights, the pairs `scroll` changed between, as [the picture moved, it
+      stood, it can't be read], and `stands`, those it stayed the same in, likewise;
+    - `steps`: outside the fights, the steps of 4 frames `scroll` changed in and those it didn't.
+
+    `save` gets a savestate `INTO_FIGHT` frames into each fight."""
+    held = entry["held"]
+    machine.reset()
+    before = machine.ram
+    fights, pairs = [], {"moves": [0, 0, 0], "stands": [0, 0, 0]}
+    steps, inside, signs = [0, 0], [0, 0], []
+    first = step = (before["scroll"], before["boss"])
+    old = machine.picture
+    inputs = machine.random_play(held["seed"], held.get("tap", 0.0))
+    for frame in play(machine, inputs, [tuple(hold) for hold in held["hold"]]):
+        ram = machine.ram
+        if ram["boss"] and ram["scroll"]:
+            raise HarnessError(f"frame {frame}: `scroll` isn't 0 in a fight: {ram}")
+        if ram["boss"] > before["boss"]:
+            fights.append([frame, 0, 0])
+            inside = [0, 0]
+        if ram["boss"] < before["boss"]:
+            fights[-1][1:] = frame, round(100 * inside[0] / max(sum(inside), 1))
+        if fights and frame == fights[-1][0] + SIGN:
+            signs.append(machine.picture)
+        if save is not None and fights and frame == fights[-1][0] + INTO_FIGHT:
+            save[frame] = machine.core.serialize()
+        before = ram
+        if ram["cleared"]:
+            break
+        now = (ram["scroll"], ram["boss"])
+        if frame % 4 == 0:
+            if not (now[1] or step[1]):
+                steps[now[0] == step[0]] += 1
+            step = now
+        if frame % LOOK == LOOK - APART:
+            first, old = now, machine.picture
+        if frame % LOOK == 0 and first[1] == now[1]:
+            moved = shift(old, machine.picture)
+            if now[1]:
+                if moved is not None:
+                    inside[moved == 0] += 1
+            else:
+                kind = "stands" if first[0] == now[0] else "moves"
+                pairs[kind][2 if moved is None else int(moved == 0)] += 1
+    return {"fights": fights, "sign": shared(signs), **pairs, "steps": steps}
+
+
+def fight_lost(machine: Machine, entry: dict, states: dict[int, bytes]) -> list[int]:
+    """From `INTO_FIGHT` frames into each fight, the last ship is lost: `boss` stays 1 to GAME OVER
+    and through the continue script, and without a coin it is 0 as soon as `playing` is. Returns
+    how many frames after the savestate the ship is lost."""
+    found = []
+    for start, state in states.items():
+        machine.core.unserialize(state)
+        let_go(machine, entry["held"])
+        last_ship(machine, entry)
+        for frame in play(machine, itertools.islice(machine.random_play(start), 5000), []):
+            ram = machine.ram
+            if not ram["boss"]:
+                raise HarnessError(f"{frame} frames after frame {start}, no `boss`: {ram}")
+            if ram["game_over"]:
+                break
+        if not ram["game_over"]:
+            raise HarnessError(f"from frame {start} of the held game: no GAME OVER")
+        found.append(frame)
+        over = machine.core.serialize()
+        for buttons, frames in machine.config.continue_inputs:
+            for _ in range(frames):
+                machine.run(buttons)
+                if machine.ram["boss"] != 1:
+                    raise HarnessError(f"from frame {start}, a continue ends `boss`: {machine.ram}")
+        if not machine.ram["playing"] or machine.ram["game_over"]:
+            raise HarnessError(f"from frame {start}: no continue: {machine.ram}")
+        machine.core.unserialize(over)
+        for _ in range(3000):
+            machine.run(0)
+            ram = machine.ram
+            if ram["boss"] and not ram["playing"]:
+                raise HarnessError(f"from frame {start}, `boss` outlives the game: {ram}")
+        if ram["playing"] and ram["boss"]:
+            raise HarnessError(f"from frame {start}: CONTINUE? never ends: {ram}")
+    return found
+
+
+def follows_ship(machine: Machine, frames: int = 600) -> int:
+    """How many of the first `frames` of an episode `scroll` differs on between a ship held to the
+    left and one held to the right, whose pictures differ."""
+    machine.reset()
+    state, runs, pictures = machine.core.serialize(), [], []
+    for direction in (LEFT, RIGHT):
+        machine.core.unserialize(state)
+        runs.append([])
+        for _ in range(frames):
+            machine.run(direction)
+            runs[-1].append(machine.ram["scroll"])
+        pictures.append(machine.picture)
+    if (pictures[0] == pictures[1]).all() or len(set(runs[0])) < 2:
+        raise HarnessError("the ship doesn't answer, or `scroll` never moves")
+    return sum(left != right for left, right in zip(*runs, strict=True))
+
+
 # When a press counts
 
 
@@ -1184,6 +1341,10 @@ def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     if again:
         measured.append(f"near_continued = {continue_near(machine, entry, states)}")
     measured.append(f"demo = {inline(settings | {'falls': demo(machine, settings)})}")
+    if "scroll" in raw_config(game_id)["ram"] and "boss" in raw_config(game_id)["ram"]:
+        fights: dict[int, bytes] = {}
+        measured.append(f"scrolling = {inline(scrolling(machine, entry, fights))}")
+        measured.append(f"fight_lost = {fight_lost(machine, entry, fights)}")
     text = TABLE.read_text(encoding="utf-8")
     TABLE.write_text(replaced(text, game_id, measured), encoding="utf-8", newline="\n")
     print("\n".join(measured))
@@ -1195,7 +1356,7 @@ def replaced(text: str, game_id: str, measured: list[str]) -> str:
     end = rest.find("\n[")
     entry, after = (rest, "") if end < 0 else (rest[:end], rest[end:])
     entry = re.sub(r"^games = \[\n(  .*\n)*\]\n", "", entry, flags=re.MULTILINE)
-    names = "continued|screen|held|near|near_continued|demo"
+    names = "continued|screen|held|near|near_continued|demo|scrolling|fight_lost"
     entry = re.sub(rf"^({names}) = .*\n?", "", entry, flags=re.MULTILINE)
     return (
         before

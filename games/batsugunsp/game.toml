@@ -3,8 +3,7 @@
 # [content], the orientation, the region, [buttons] and [reset] are final. Content: names, sizes and CRC-32s
 # from FBNeo a836e52 (src/burn/drv/toaplan/d_batsugun.cpp, batugnspRomDesc), SHA-1s from MAME
 # 0.289 (src/mame/toaplan/batsugun.cpp), whose CRC-32 matches for every member (docs/roms.md,
-# "Content tables"). Still to do, as a later task: the RAM variables (lives, score, stage), and
-# with them the episode end, the continue, the reward and the players' automatic rewind.
+# "Content tables"). [ram] and [episode] are final too (README.md); there is no [reward] yet.
 
 title = "Batsugun Special Version"
 core = "fbneo"
@@ -118,6 +117,25 @@ sum = [{ when = "mode == 8 && lives == 0 && area < 5" }]
 
 [ram.cleared]             # the last stage of the fourth round is passed: the ending
 sum = [{ when = "area == 5 && mode == 7" }, { when = "area == 5 && mode == 8" }]
+
+[ram.position]            # the stage's own script, in 1/65536 of a step: enemies and the boss come at
+memory = "system_ram"     # set places. It goes on in most boss fights; back to 0 inside some stages
+offset = 0x13a0
+size = 4
+encoding = "be"
+swap16 = true
+
+[ram.fight]
+memory = "system_ram"
+offset = 0x5286
+size = 1                  # 1 from about the boss's WARNING until it is beaten or leaves
+encoding = "le"
+
+[ram.boss]                # the same in a game, 0 outside it
+sum = [{ when = "fight == 1 && mode > 6 && mode < 9" }]
+
+[ram.scroll]              # changes on every frame the stage moves on; 0 in a boss fight, at CONTINUE?
+sum = [{ var = "position", when = "fight == 0 && mode == 7" }]   # and outside a game
 
 # The ship's position, in 1/128 of a pixel of the upright screen (240 wide, 320 tall): x from the
 # left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
