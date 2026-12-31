@@ -19,10 +19,12 @@ script in `searches/`.
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0x496 | the HUD's number, eight BCD digits in a 68k long |
+| `points` | 0x496 | the HUD's number, eight BCD digits in a 68k long |
+| `score` | | `points` from the first launch to the end of the game, `cleared` with it, else 0: the RAM test at power-on writes `points` too |
 | `lives` | 0x4a4 | ships **in reserve**, the HUD's number: 2 at the start, 0 with the last ship out, when the HUD draws nothing |
 | `bombs` | 0x173c | the HUD's; 3 with a new ship |
-| `stage` | 0x4e4 | stages passed: 5 in STAGE 6, 6 in the fight at the castle after it |
+| `area` | 0x4e4 | stages passed: 5 in STAGE 6, 6 in the fight at the castle after it |
+| `stage` | | `area` when `score` is `points`, else 0 |
 | `mode` | 0x4a0 | 7 in play, 8 at CONTINUE?, 13 in the scene after the last fight, others on the title, in the demos and the rankings |
 | `launched` | 0x1748 | 8 or 12 from the launch of a credit's first ship until the last is lost, 0 on the character select and at CONTINUE? |
 | `playing` | | `mode` 7 with `launched`, or `game_over` |

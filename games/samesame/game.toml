@@ -72,13 +72,16 @@ script = [
 
 # The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
 # long is read with `swap16`, a byte sits at its address with the last bit flipped.
-[ram.score]
+[ram.points]              # the RAM test at power-on writes it too
 memory = "system_ram"
 offset = 0x1b0e
 size = 4                  # the score in tens, a 68k long; the HUD draws one 0 behind it
 encoding = "bcd"
 swap16 = true
 scale = 10
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "points", when = "credit == 1 && start_ships == 3" }]
 
 [ram.reserve]
 memory = "system_ram"
@@ -123,19 +126,19 @@ size = 1                  # times the course was finished; the game then starts 
 encoding = "le"
 
 # Areas passed: 0 to 9, and 10 with the course finished. An area has 12 screens, and no checkpoint
-# lies before the area's own first screen, so a lost ship never takes it back.
+# lies before the area's own first screen, so a lost ship never takes it back. 0 outside a game.
 [ram.stage]
 sum = [
-  { when = "screen >= 12" },
-  { when = "screen >= 24" },
-  { when = "screen >= 36" },
-  { when = "screen >= 48" },
-  { when = "screen >= 60" },
-  { when = "screen >= 72" },
-  { when = "screen >= 84" },
-  { when = "screen >= 96" },
-  { when = "screen >= 108" },
-  { var = "pass", times = 10 },
+  { when = "credit == 1 && start_ships == 3 && screen >= 12" },
+  { when = "credit == 1 && start_ships == 3 && screen >= 24" },
+  { when = "credit == 1 && start_ships == 3 && screen >= 36" },
+  { when = "credit == 1 && start_ships == 3 && screen >= 48" },
+  { when = "credit == 1 && start_ships == 3 && screen >= 60" },
+  { when = "credit == 1 && start_ships == 3 && screen >= 72" },
+  { when = "credit == 1 && start_ships == 3 && screen >= 84" },
+  { when = "credit == 1 && start_ships == 3 && screen >= 96" },
+  { when = "credit == 1 && start_ships == 3 && screen >= 108" },
+  { var = "pass", times = 10, when = "credit == 1 && start_ships == 3" },
 ]
 
 [ram.credit]

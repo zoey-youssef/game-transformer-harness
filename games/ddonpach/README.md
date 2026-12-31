@@ -20,14 +20,16 @@ script in `searches/`.
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0x161e | the score in tens, eight BCD digits in a 68k long. The HUD's last digit, which counts the continues, is kept elsewhere and left out |
+| `points` | 0x161e | the score in tens, eight BCD digits in a 68k long. The HUD's last digit, which counts the continues, is kept elsewhere and left out |
+| `score` | | `points` in a game, 0 outside it: the demos score too |
 | `lives` | 0x1964 | ships with the one in play, 3 at the start, 0 from the frame the last is lost; the HUD draws one icon fewer |
 | `bombs` | 0x2cb1 | the HUD's yellow Bs. There are 3 places for them at the start and one more with each lost ship |
-| `stage` | 0x1978 | areas cleared, 0 to 6; 6 once AREA 6 is |
+| `area` | 0x1978 | areas cleared, 0 to 6; 6 once AREA 6 is |
+| `stage` | | `area` in a game, 0 outside it |
 | `mode` | 0x17a6 | 7 in play, 8 at CONTINUE?, others on the title, in the demos and the rankings |
 | `playing` | | `mode` 7 or 8 |
 | `game_over` | | `mode` 8 with no ship left |
-| `cleared` | | `stage` 6 in play |
+| `cleared` | | `area` 6 in play |
 | `layer` | 0x13bc | how far the front layer has moved, in pixels, 0 to 511 over and over; 0x13c8 is a copy |
 | `boss_state` | 0x182f | not 0 from the end of the boss's WARNING until the area's results are over |
 | `boss_down` | 0x182e | not 0 from the boss's fall until then |

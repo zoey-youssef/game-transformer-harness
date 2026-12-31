@@ -80,13 +80,6 @@ offset = 0x16aa
 size = 1                  # ships with the one in play, one more than the HUD shows: 3 at the
 encoding = "le"           # start, 0 from the hit that ends the game
 
-[ram.game_over]
-memory = "system_ram"
-offset = 0x16aa
-size = 1                  # `lives` at 0
-encoding = "le"
-equals = 0
-
 [ram.bombs]
 memory = "system_ram"
 offset = 0x1750
@@ -119,6 +112,9 @@ encoding = "le"
 
 [ram.playing]
 sum = [{ when = "scene == 0 && demo == 0 && stage > 0" }]
+
+[ram.game_over]           # `lives` at 0 in a game: it is 0 on the way to the title too
+sum = [{ when = "scene == 0 && demo == 0 && stage > 0 && lives == 0" }]
 
 [ram.cleared]             # `scene` turns 8 about 150 frames before `story` turns 1
 sum = [{ when = "scene == 8 || story == 1" }]

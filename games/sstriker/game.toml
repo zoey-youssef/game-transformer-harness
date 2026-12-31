@@ -45,7 +45,7 @@ script = [
 
 # The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
 # long is read with `swap16`, a byte sits at its address with the last bit flipped.
-[ram.score]
+[ram.points]              # the RAM test at power-on writes it too
 memory = "system_ram"
 offset = 0x496
 size = 4                  # every digit of the HUD's number, a 68k long
@@ -64,7 +64,7 @@ offset = 0x173c
 size = 1                  # the HUD's; 3 with a new ship
 encoding = "le"
 
-[ram.stage]
+[ram.area]
 memory = "system_ram"
 offset = 0x4e4
 size = 1                  # stages passed: 0 in STAGE 1, 5 in STAGE 6, 6 in the fight at the castle
@@ -96,6 +96,23 @@ sum = [
 sum = [                   # a continue or the end of the countdown
   { when = "launched == 0 && mode == 7 && lives == 0" },
   { when = "launched == 0 && mode == 8" },
+]
+
+# `score` and `stage` are 0 outside a game, but still there in the scene that ends it (`cleared`).
+[ram.score]
+sum = [
+  { var = "points", when = "launched != 0 && mode == 7" },
+  { var = "points", when = "launched == 0 && mode == 7 && lives == 0" },
+  { var = "points", when = "launched == 0 && mode == 8" },
+  { var = "points", when = "launched != 13 && mode == 13" },
+]
+
+[ram.stage]
+sum = [
+  { var = "area", when = "launched != 0 && mode == 7" },
+  { var = "area", when = "launched == 0 && mode == 7 && lives == 0" },
+  { var = "area", when = "launched == 0 && mode == 8" },
+  { var = "area", when = "launched != 13 && mode == 13" },
 ]
 
 [ram.cleared]             # the scene after the last fight; the game goes on with STAGE 7 after it

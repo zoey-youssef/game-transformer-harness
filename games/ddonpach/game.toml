@@ -51,13 +51,19 @@ script = [
 
 # The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
 # long is read with `swap16`, a byte sits at its address with the last bit flipped.
-[ram.score]
+[ram.points]              # the title and the demos change it too
 memory = "system_ram"
 offset = 0x161e
 size = 4                  # the score in tens, a 68k long; the HUD's last digit is kept elsewhere
 encoding = "bcd"
 swap16 = true
 scale = 10
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [
+  { var = "points", when = "mode == 7" },
+  { var = "points", when = "mode == 8" },
+]
 
 [ram.lives]
 memory = "system_ram"
@@ -71,10 +77,10 @@ offset = 0x2cb1
 size = 1                  # the HUD's yellow Bs
 encoding = "le"
 
-[ram.stage]
+[ram.area]
 memory = "system_ram"
 offset = 0x1978
-size = 1                  # stages cleared: 0 in AREA 1, 5 in AREA 6, 6 once that is cleared
+size = 1                  # areas cleared: 0 in AREA 1, 5 in AREA 6, 6 once that is cleared
 encoding = "le"
 
 [ram.mode]
@@ -83,6 +89,9 @@ offset = 0x17a6
 size = 1                  # 7 in play, 8 at CONTINUE?, 0 to 5, 12 and 13 on the title, in the demos
 encoding = "le"           # and the rankings
 
+[ram.stage]               # the same in a game, 0 outside it
+sum = [{ var = "area", when = "mode == 7" }, { var = "area", when = "mode == 8" }]
+
 [ram.playing]             # 1 from the select screens to the end of CONTINUE?
 sum = [{ when = "mode == 7" }, { when = "mode == 8" }]
 
@@ -90,7 +99,7 @@ sum = [{ when = "mode == 7" }, { when = "mode == 8" }]
 sum = [{ when = "mode == 8 && lives == 0" }]
 
 [ram.cleared]
-sum = [{ when = "stage == 6 && mode == 7" }]
+sum = [{ when = "area == 6 && mode == 7" }]
 
 [ram.layer]               # how far the front layer has moved, in pixels: 0 to 511, over and over. It
 memory = "system_ram"     # goes on in the boss fights of AREA 3 and 4

@@ -22,7 +22,8 @@ script in `searches/`.
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0x1b0e | the score in tens, eight BCD digits in a 68k long; the HUD draws a 0 behind it |
+| `points` | 0x1b0e | the score in tens, eight BCD digits in a 68k long; the HUD draws a 0 behind it |
+| `score` | | `points` in a game, 0 outside it |
 | `reserve` | 0x1b16 | the planes at the bottom left, 2 at the start |
 | `alive` | 0x12df | 1 with a plane in play, 0 from its explosion to the next one's start |
 | `lives` | | `reserve` and `alive` added up: 3 at the start, 0 from the explosion of the last plane |
@@ -30,7 +31,7 @@ script in `searches/`.
 | `screen` | 0x1b1c | the 512-pixel screen of the course, 0 to 119. 0x1b1a follows it: a value written there is gone a frame later |
 | `scroll` | 0x1980 | how far the course has scrolled in that screen, in 1/128 of a pixel: 64 a frame, always |
 | `pass` | 0x1b1e | how many times the course was finished |
-| `stage` | | areas passed, 0 to 9: `screen` in twelves, and 10 more for each `pass` |
+| `stage` | | areas passed, 0 to 9: `screen` in twelves, and 10 more for each `pass`; 0 outside a game |
 | `credit`, `start_ships` | 0x1b2a, 0x1b18 | 1 and 3 from a credit's first launch to the end of CONTINUE?, 0 on the title and in the demos |
 | `playing` | | `credit` 1 with `start_ships` 3: the RAM test at power-on writes 1, 2, 4, ... through all of the RAM |
 | `game_over` | | no plane left, in a game |

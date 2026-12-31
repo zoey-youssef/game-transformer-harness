@@ -303,7 +303,10 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   variable fails to read then, and a person's recording, which starts at power-on, can't be exported:
   read the bytes as `le` and take off six for every ten in a `sum` (`games/sonicwi2`).
 - **Outside a game**: rewards pay a rise of `stage` or `score` whatever `playing` says, and attract demos
-  move both. Make them sums with the game's mode in `when`, and name them in `demo.still`.
+  move both, as does the RAM test at power-on, which a person's recording has. Make them sums with
+  the game's mode in `when`, and name them in `demo.still`. Keep them through all that belongs to a
+  game, the scene of `cleared` and those between stages too: a score that falls to 0 there and comes
+  back is paid twice.
 - **An ending random play never reaches**: 1943 Kai's last round repeats until its ship is sunk, and random
   play sinks it only with the byte that marks a round flown again in `held.hold`. A held byte may hide a
   wrong `cleared`, so reach the ending without it too, with a plane that aims (`tests/test_1943kai.py`).

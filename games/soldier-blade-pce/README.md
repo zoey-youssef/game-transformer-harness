@@ -28,7 +28,7 @@ Offsets in the 8 KB work RAM. Each byte but `score_e7` has a search script in `s
 |---|---|---|
 | `score` | 0x15dc to 0x15e1 | a digit a byte, from the hundreds up. No encoding reads the lowest digit first, so `score_e2` to `score_e7` read a digit each and `score` adds them up. The HUD's last two digits are always 0 |
 | `lives` | 0x16aa | the ships with the one in play, one more than the HUD shows: 3 at the start |
-| `game_over` | 0x16aa | `lives` at 0, from the hit that takes the last ship. A ship written into `lives` after that doesn't bring the game back, so the episode can end there |
+| `game_over` | | `lives` at 0 in a game, from the hit that takes the last ship. A ship written into `lives` after that doesn't bring the game back, so the episode can end there |
 | `bombs` | 0x1750 | power-ups in stock, 0 to 3, the icons under the ships |
 | `stage` | 0x456 | the operation, 1 to 7, up by one about 110 frames before the next one's picture. It stays 7 in the ending, so the last clear is `cleared` alone |
 | `scene` | 0x455 | 0 while an operation plays, 1 on the title, 7 in the intro, 8 then 4 in the ending |
