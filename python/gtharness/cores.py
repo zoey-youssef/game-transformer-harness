@@ -13,7 +13,7 @@ import os
 import shutil
 import tempfile
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -64,12 +64,23 @@ def plan(lock: _native.CoresLock) -> dict[str, Any]:
     }
 
 
+def games_by_core(games_dir: Path) -> dict[str, list[str]]:
+    """The ids of the games in ``games_dir`` (``<id>/game.toml``), by the core each runs on."""
+    games: dict[str, list[str]] = {}
+    for path in sorted(games_dir.glob("*/game.toml")):
+        games.setdefault(_native.GameConfig.load(path).core, []).append(path.parent.name)
+    if not games:
+        raise ConfigError(f"{games_dir} has no game (<id>/game.toml)")
+    return games
+
+
 def fetch(
     lock: _native.CoresLock,
     data_dir: Path,
     source: str | None,
     report: Report,
     target: str = TARGET,
+    needed: Mapping[str, Sequence[str]] | None = None,
 ) -> list[str]:
     """Puts ``target``'s build of every core in a directory and checks its SHA-256 against
     the lock. For this platform the directory is ``data_dir/cores``, every core must be
@@ -77,17 +88,25 @@ def fetch(
     reports. Another target's builds (the phone's, for the APK) go in
     ``data_dir/cores/<target>``, where only their hashes are checked, since this machine can't
     load them; there a core the lock doesn't pin for ``target`` (one not yet released for the
-    phone) is skipped, after reporting it. ``source`` is a directory or URL holding the release
-    assets; None is the GitHub release that holds each build. A file already there with the
-    pinned hash isn't fetched again. Returns the cores that failed a check, after reporting
-    why; a build that fails its hash is never put in place. Raises ConfigError if the lock has
-    no build for ``target`` of a core it must have: any, for this platform; all, for another."""
+    phone) is skipped, after reporting it, unless a game in ``needed`` (:func:`games_by_core`)
+    runs on it: that is a ConfigError, before anything is fetched. ``source`` is a
+    directory or URL holding the release assets; None is the GitHub release that holds each
+    build. A file already there with the pinned hash isn't fetched again. Returns the cores
+    that failed a check, after reporting why; a build that fails its hash is never put in place.
+    Raises ConfigError if the lock has no build for ``target`` of a core it must have: any, for
+    this platform; all, for another."""
     native = target == TARGET
     unpinned = [name for name in lock.names if target not in lock.artifacts(name)]
     if unpinned and (native or len(unpinned) == len(lock.names)):
         raise ConfigError(
             f"cores.lock has no {target} build of {', '.join(unpinned)}: the cores release for"
             " this lock may not have been written into it yet (docs/cores.md)"
+        )
+    if missing := [name for name in unpinned if (needed or {}).get(name)]:
+        games = "; ".join(f"{name} (for {_some(needed[name])})" for name in missing)
+        raise ConfigError(
+            f"cores.lock pins no {target} build of {games}: those games couldn't be played."
+            ' Publish and pin the build first (docs/cores.md, "The android releases")'
         )
     cores_dir = data_dir / "cores" if native else data_dir / "cores" / target
     cores_dir.mkdir(parents=True, exist_ok=True)
@@ -205,6 +224,12 @@ def pinned_lock(lock_path: Path, name: str, core_path: Path) -> _native.CoresLoc
         return None
     lock = _native.CoresLock.load(lock_path)
     return lock if lock.pins(name, TARGET, core_path) else None
+
+
+def _some(games: Sequence[str]) -> str:
+    """The first games by name, and how many more there are."""
+    named = ", ".join(games[:3])
+    return named if len(games) <= 3 else f"{named} and {len(games) - 3} more"
 
 
 def _probe(lock: _native.CoresLock, name: str, path: Path, system_dir: Path) -> str:

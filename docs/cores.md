@@ -93,7 +93,9 @@ this machine can't load them. Only the cores the lock pins for that target are f
 others are skipped with a line saying so (a core not yet released for the phone), and it is a
 config error when the lock pins none. That directory is what a core-bundled APK is built from
 (`-Pgth.coresDir=data/cores/aarch64-linux-android`, docs/android.md, "Cores and licences"),
-which then bundles exactly the pinned cores.
+which then bundles exactly the pinned cores. With `--for-games GAMES_DIR` a core isn't skipped if a
+game there (`<id>/game.toml`) runs on it: that is a config error, which names the core and its games,
+and nothing is fetched. `scripts/publish-app.sh` uses it, so no app is published without a game's core.
 
 Builds are for `aarch64-apple-darwin` (macOS arm64), `x86_64-pc-windows-msvc` (Windows x64:
 the cores are MinGW builds, but a DLL's C ABI is the same, and the key is the harness's own
@@ -595,7 +597,8 @@ workflow or its setup actions, and on manual dispatch:
 On other branches the workflow stops after `stage`, so a branch never publishes anything. A
 tag's release is built once: when it already exists, main runs `fetch` on each platform
 instead, which checks the hashes committed in `cores.lock` against the release (and
-`fetch-android`, hashes only, once any android release exists). The android releases have
+`fetch-android`, hashes only, once any android release exists). On main, `app-cores` fails while
+a core that a game needs has no android build pinned ("Bumping a pin"). The android releases have
 jobs of their own, run only by a dispatch (next section).
 
 After a release, check its `cores.lock` asset's hashes against `SHA256SUMS` in the `stage`
@@ -806,11 +809,14 @@ the steps that install, with a notice, except on a tag, where it fails. The hash
 `cores.lock`, which is in that workflow's `paths:`, so its run installs again and is the test of
 the new release. A release that is missing while every hash is there still fails.
 
-CI is green all the way, but **between steps 5 and 6 no app release can be made**. The lock then
-pins no android build of the core; the old build's hash can't stay, since the pins and the
+**Between steps 5 and 6 no app can be made**, and the cores workflow's `app-cores` job is red on main
+to say so ("every core of the phone's app is pinned"); everything else stays green. Its log names the
+core. Only the commit of the android line turns it green: finish step 6, even if nobody asked for an app.
+The lock then pins no android build of the core; the old build's hash can't stay, since the pins and the
 release are both the new commit's. The release workflow's dry runs accept that with a warning
 naming the cores that wait, while a tagged release fails, so none ever ships without a core
-(docs/android.md, "Releases"). An APK built by hand leaves the core out. Testing the branch's
+(docs/android.md, "Releases"). `scripts/publish-app.sh` refuses too; an APK built by hand with
+Gradle leaves the core out. Testing the branch's
 build before the merge makes that window as short as two dispatches; publishing still comes
 after the merge, as only main publishes.
 

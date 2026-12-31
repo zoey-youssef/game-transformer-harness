@@ -449,3 +449,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/harness
       - run: uv run --locked gth cores fetch "$RUNNER_TEMP/gth-data" --target aarch64-linux-android
+
+  # On main: does the lock pin a phone build of every core that a game needs? Between a pin's bump
+  # and its android line it doesn't, no app can be built, and this job is red until that line is
+  # committed (docs/cores.md, "Bumping a pin"). Not on the dispatch that publishes the build, since
+  # the line can only come after it.
+  app-cores:
+    if: github.ref == 'refs/heads/main' && inputs.android_run == ''
+    name: every core of the phone's app is pinned
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/harness
+      - run: |
+          uv run --locked gth cores fetch "$RUNNER_TEMP/gth-data" \
+            --target aarch64-linux-android --for-games games

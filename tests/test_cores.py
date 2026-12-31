@@ -2,8 +2,12 @@
 fabricated around its build, a release laid out from it, and fetches from that directory."""
 
 import json
+import os
 import re
+import shlex
 import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -432,6 +436,86 @@ def test_fetch_of_android_builds_skips_cores_not_yet_pinned_for_android(
     code, text = run(capsys, two, "fetch", str(data), "--from", str(out))
     assert code == 2, text
     assert f"no {cores.TARGET} build of other" in text
+
+
+def test_fetch_for_games_refuses_a_core_that_a_game_needs(
+    android_released: tuple[Path, Path, Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    """What an app is built from: without the core of one of its games, nothing is fetched."""
+    out, lock_path, _ = android_released
+    two = tmp_path / "two.lock"
+    two.write_text(lock_path.read_text(encoding="utf-8") + OTHER, encoding="utf-8")
+    games = tmp_path / "games"
+    config = (GAMES_DIR / "testcore" / "game.toml").read_text(encoding="utf-8")
+    assert config.count(f'core = "{NAME}"') == 1
+    data = tmp_path / "data"
+    args = ["fetch", str(data), "--from", str(out), "--target", ANDROID, "--for-games", str(games)]
+
+    def add(game: str, core: str) -> None:
+        (games / game).mkdir(parents=True)
+        text = config.replace(f'core = "{NAME}"', f'core = "{core}"')
+        (games / game / "game.toml").write_text(text, encoding="utf-8")
+
+    code, text = run(capsys, two, *args)
+    assert code == 2 and "has no game" in text, text
+
+    # No game runs on the core without a build, so it is skipped as before.
+    add("a", NAME)
+    code, text = run(capsys, two, *args)
+    assert code == 0, text
+    assert "other: skipped" in text
+
+    shutil.rmtree(data)
+    for game in ("b", "c", "d", "e"):
+        add(game, "other")
+    code, text = run(capsys, two, *args)
+    assert code == 2, text
+    assert f"cores.lock pins no {ANDROID} build of other (for b, c, d and 1 more)" in text
+    assert NAME not in text
+    assert not data.exists(), "nothing is fetched"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a bash script for the Mac")
+def test_no_app_is_built_without_a_core_that_its_games_need(
+    android_released: tuple[Path, Path, Path], tmp_path: Path
+):
+    """scripts/publish-app.sh on a lock whose second core has no phone build, as a bump of its pin
+    leaves it. Git and Gradle are stand-ins, and so is uv, which runs this Python's `gth`."""
+    _, lock_path, _ = android_released
+    root = tmp_path / "checkout"
+    script = root / "scripts" / "publish-app.sh"
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(cores.LOCK.parent / "scripts" / "publish-app.sh", script)
+    lock = root / "cores.lock"
+    lock.write_text(lock_path.read_text(encoding="utf-8") + OTHER, encoding="utf-8")
+    config = (GAMES_DIR / "testcore" / "game.toml").read_text(encoding="utf-8")
+    (root / "games" / "b").mkdir(parents=True)
+    (root / "games" / "b" / "game.toml").write_text(
+        config.replace(f'core = "{NAME}"', 'core = "other"'), encoding="utf-8"
+    )
+    # uv run --locked gth cores ... -> gth cores --lock <the lock above> ...
+    gth = f'{shlex.quote(sys.executable)} -m gtharness.cli "$1" --lock {shlex.quote(str(lock))}'
+    stubs = {
+        tmp_path / "bin" / "git": "exit 0",
+        tmp_path / "bin" / "uv": f'shift 3\nexec {gth} "${{@:2}}"',
+        root / "android" / "gradlew": f"touch {shlex.quote(str(tmp_path / 'built'))}",
+    }
+    for path, body in stubs.items():
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+        path.chmod(0o755)
+    ran = subprocess.run(
+        ["bash", str(script), "9.9.9", str(tmp_path / "releases")],
+        env={**os.environ, "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert ran.returncode == 2, ran.stdout + ran.stderr
+    assert f"cores.lock pins no {ANDROID} build of other (for b)" in ran.stderr
+    assert not (tmp_path / "built").exists()
 
 
 def test_fetch_of_the_android_builds_defaults_to_each_core_s_release(

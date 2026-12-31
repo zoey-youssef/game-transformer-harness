@@ -6,7 +6,7 @@
 #
 # The checkout must be clean and at a commit of origin/main: what the phone runs is then a
 # build anyone can make again, and its cores.lock and game settings are ones the receiver
-# finds in main's history. Needs JAVA_HOME (a JDK 21), ANDROID_HOME and ANDROID_NDK_HOME, the
+# finds in main's history. Every core that a game needs must have a phone build pinned there. Needs JAVA_HOME (a JDK 21), ANDROID_HOME and ANDROID_NDK_HOME, the
 # Python env, and the signing key's path: gth.debugKeystore in ~/.gradle/gradle.properties or
 # -Pgth.debugKeystore=PATH as a Gradle argument. Only Gradle reads the key. `gth receive
 # publish` then refuses a version that isn't above the published ones, or another signer.
@@ -34,7 +34,8 @@ if ! git merge-base --is-ancestor "$commit" origin/main; then
 fi
 
 cores=android/app/build/phone-cores
-uv run --locked gth cores fetch "$cores" --target aarch64-linux-android
+# Refuses while a game's core has no phone build pinned: without it, the app would lose the game.
+uv run --locked gth cores fetch "$cores" --target aarch64-linux-android --for-games games
 (cd android && ./gradlew assembleDebug "-Pgth.versionName=$version" \
     "-Pgth.coresDir=$PWD/app/build/phone-cores/cores/aarch64-linux-android" "$@")
 uv run --locked gth receive publish android/app/build/outputs/apk/debug/app-debug.apk \

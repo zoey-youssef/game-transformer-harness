@@ -197,6 +197,13 @@ def _add_cores_parser(commands: Any) -> None:
         default=cores.TARGET,
         help=f"the target triple whose builds to fetch (default: this platform's, {cores.TARGET})",
     )
+    fetch.add_argument(
+        "--for-games",
+        type=Path,
+        metavar="GAMES_DIR",
+        help="fetch nothing and fail if a game here runs on a core the lock pins no build of for "
+        "the target, instead of skipping the core",
+    )
     check = actions.add_parser(
         "check",
         help="load each core's library in a directory and check its version",
@@ -245,7 +252,8 @@ def _cores_main(args: argparse.Namespace) -> int:
             print(f"{tag}: {args.out}")
             return 0
         if args.action == "fetch":
-            failed = cores.fetch(lock, args.data_dir, args.source, report, args.target)
+            needed = cores.games_by_core(args.for_games) if args.for_games else None
+            failed = cores.fetch(lock, args.data_dir, args.source, report, args.target, needed)
         else:
             failed = cores.check(lock, args.cores_dir, report)
     except (ConfigError, OSError) as error:

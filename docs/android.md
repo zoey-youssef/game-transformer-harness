@@ -463,7 +463,8 @@ the android core builds, named as the release assets
 (`<name>_libretro.aarch64-linux-android.so`, docs/cores.md) or as in a data directory
 (`<name>_libretro.so`): `gth cores fetch data --target aarch64-linux-android` lays out the
 android builds the lock pins in `data/cores/aarch64-linux-android/` (docs/cores.md,
-"Fetching"), so a core not yet pinned for the phone is left out of the APK.
+"Fetching"), so a core not yet pinned for the phone is left out of the APK. Add `--for-games games`
+to fail instead when a game needs it, as `scripts/publish-app.sh` does.
 `checkCores` refuses it unless it holds exactly one file for each
 core `cores.lock` pins for `aarch64-linux-android`, each with the pinned SHA-256, and
 nothing else; `bundleCores` then packages them as `lib<name>_libretro.so`. The installer
@@ -702,8 +703,8 @@ On the Mac, from a clean checkout of main with the Python env and what
 scripts/publish-app.sh 0.2.1 <releases dir> -Pgth.debugKeystore=$HOME/.config/gth/android-debug.keystore
 ```
 
-It refuses a commit that isn't on origin/main, fetches the cores `cores.lock` pins for the phone, builds
-the signed APK with that version, and has `gth receive publish` check it and put it in the folder.
+It refuses a commit that isn't on origin/main, fetches the cores `cores.lock` pins for the
+phone (and stops if a game's core has no build pinned there), builds the signed APK with that version, and has `gth receive publish` check it and put it in the folder.
 The receiver offers it from the next request on, and the phone takes it when its app is next
 opened.
 
