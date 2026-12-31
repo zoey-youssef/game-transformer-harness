@@ -4,7 +4,7 @@
 # espgalRomDesc and the BIOS table it adds), SHA-1s from MAME 0.289 (src/mame/igs/pgm.cpp),
 # whose CRC-32 matches for every member (docs/roms.md, "Content tables").
 # Not listed: espgal_igs027a.bin, never dumped (NODUMP in both drivers).
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+# RAM variables and continue: README.md here.
 
 title = "Espgaluda"
 core = "fbneo"
@@ -45,5 +45,93 @@ script = [
   { press = [], frames = 347 },          # the opening scene, then the stage comes up
 ]
 
+[ram.points]
+memory = "system_ram"
+offset = 0x1b582
+size = 4                  # the score in tens, a binary 68k long. The demos change it too
+encoding = "be"
+swap16 = true
+scale = 10                # -1 (42949672950 here) from the character select to the end of the
+                          # opening, where the hearts are set up twice: `playing` is 0 there
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "points", when = "started == 1 && begun == 1 && demo == 255 && points != 42949672950" }]
+
+[ram.reserve]
+memory = "system_ram"
+offset = 0x139d6
+size = 1                  # the HUD's hearts less one: 2 at the start, 255 from the frame the last
+encoding = "le"           # is lost until a continue's character is chosen
+
+[ram.lives]               # hearts left: 3 at the start, 0 from GAME OVER
+sum = [{ var = "reserve", when = "reserve != 255" }, { when = "reserve != 255" }]
+
+[ram.started]
+memory = "system_ram"
+offset = 0x1354f
+size = 1                  # 1 from the start of a game to the end of GAME OVER or the ending, also at
+encoding = "le"           # the character select; 0 in the demos and on every other screen
+
+[ram.begun]
+memory = "system_ram"
+offset = 0x1399c
+size = 1                  # 1 once a game is set up: 0 from the character select before it. A
+encoding = "le"           # demo sets it too, and leaves it so
+
+[ram.demo]
+memory = "system_ram"
+offset = 0x136d0
+size = 1                  # which demo ran last, 0 to 2; 255 in a game. For 2 frames of a start
+encoding = "le"           # after a demo the other two are 1 and the rest is still what it left
+
+[ram.playing]
+sum = [{ when = "started == 1 && begun == 1 && demo == 255 && points != 42949672950" }]
+
+[ram.game_over]           # from the frame the last heart is lost, until a continue
+sum = [{ when = "started == 1 && begun == 1 && demo == 255 && points != 42949672950 && reserve == 255" }]
+
+[ram.area]
+memory = "system_ram"
+offset = 0x1399e
+size = 1                  # the stage less one, 0 to 5, and 6 from the start of the ending. It goes
+encoding = "le"           # up after the scene at a boss's fall
+
+[ram.cleared]             # the ending has started
+sum = [{ when = "started == 1 && begun == 1 && demo == 255 && area == 6" }]
+
+[ram.stage]               # stages cleared: 0 to 6, 0 outside a game
+sum = [{ var = "area", when = "started == 1 && begun == 1 && demo == 255 && points != 42949672950" }]
+
+# The ship's position, in 1/64 of a pixel of the upright screen (224 wide, 448 tall): x from the
+# left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0xee9a
+size = 2
+encoding = "sle"
+
+[ram.y]
+memory = "system_ram"
+offset = 0xee98
+size = 2
+encoding = "sle"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the character select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first one
+  { press = [], frames = 120 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A stage is +1 with its boss
+# beaten, each heart lost -1 (the last through `game_over`, once), and a point 0.0000004, so a
+# typical stage's points (a median of 2400000 over 30 stages of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000004

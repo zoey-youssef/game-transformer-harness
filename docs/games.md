@@ -254,7 +254,7 @@ Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 #### Arcade games
 
 The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`,
-`games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/sstriker`,
+`games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/espgal`, `games/sstriker`,
 `games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`, `games/gunbird2`,
 `games/tengai`, `games/s1945ii`, `games/s1945iii`). What differs:
 
@@ -292,10 +292,13 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   differs fails the test, wherever the variable changes, and so does one left of the number. The
   other keys of `hud`, in the table's header, are for a HUD that comes late, moves, or draws ships
   that turn; `torn` is for a score that a frame may end in the middle of adding to.
-- **IGS PGM** (Ketsui, DoDonPachi III): the two programs share a layout. The ships in reserve, the
-  stage (one word, then its double and its fourfold) and the mode are in one block, a boss's state
-  has bit 7 on from its fall, and the ship's timer counts down from 240. The HUD comes a moment
-  after the ship (`hud.start`), and Ketsui draws no score of 0 (`hud.blank`).
+- **IGS PGM** (Ketsui, DoDonPachi III, Espgaluda): the programs share a layout. The ships in
+  reserve, the stage (one word, then its double and its fourfold) and the mode are in one block. Five
+  bytes after the mode one is 1 only in a real game, but on the ship select too, and for 2 or 3
+  frames of a start after a demo it is 1 with all else still the demo's: `playing` takes three flags
+  (`started`, `begun` and `demo` or `setup` in `games/ket`, `games/ddp3` and `games/espgal`). A
+  boss's state has bit 7 on from its fall, and the ship's timer counts down from 240. The HUD comes
+  a moment after the ship (`hud.start`), and Ketsui draws no score of 0 (`hud.blank`).
 - **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
   may hold `lives` too. The run then loses ships, which its `lost` counts.
 - **One plane with an energy bar** (1943 Kai): `lives` is 1 until it is lost, and `hud.bar` instead of
