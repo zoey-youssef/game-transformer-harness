@@ -414,6 +414,14 @@ def test_teal_icons_are_counted_by_slot():
     assert pce_ram.filled(patch, 16, 8) == 2
 
 
+def test_a_flickering_icon_is_read_from_two_frames():
+    ground, icon = np.full((2, 2, 3), 90, np.uint8), np.full((2, 2, 3), 90, np.uint8)
+    icon[0] = (0, 80, 250)
+    for pair in ((ground, icon), (icon, ground), (icon, icon)):
+        assert np.array_equal(pce_ram.flickering(*pair), icon)
+    assert np.array_equal(pce_ram.flickering(ground, ground), ground)
+
+
 def test_ships_are_lost_around_the_end_of_every_stage():
     frames = pce_ram.boundary_frames({"held": {"stages": [5000], "cleared": 9000}})
     assert frames == [[3500, 4600, 4900, 5020, 5100, 5300, 5700, 6500], [7500, 8600, 8900]]

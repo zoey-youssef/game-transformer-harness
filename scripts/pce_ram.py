@@ -532,23 +532,31 @@ def filled(patch: np.ndarray, width: int, least: int) -> int:
     return int((slots.sum(axis=(0, 2)) >= least).sum())
 
 
+def flickering(patch: np.ndarray, before: np.ndarray) -> np.ndarray:
+    """Two frames as one: of each pixel, the stronger color. For icons that are drawn every other
+    frame only."""
+    strength = [np.ptp(p.astype(int), axis=2) for p in (patch, before)]
+    return np.where((strength[0] >= strength[1])[..., None], patch, before)
+
+
 def screen(machine: Machine, entry: dict) -> dict[str, int]:
     """Reads the score's digits and the ships in reserve off the picture of every frame of the
     entry's random games and compares them with the variables, whatever frames those change at.
     A digit is read once it has settled, and the place left of the number has to show none then.
-    `hud.digits`: top, left, height and width of the ones digit; `hud.ships`: top, left, height and
-    width of the ships, or, in a game of one ship, `hud.bar`: of its energy (`lit_bars`);
-    `hud.zeros`: the number is filled up with zeros, to that many places, so the place left of its
-    first digit has to show one; `hud.after`: frames after a lost ship in which it may be gone or
-    behind, and isn't read (without it the digits are, and the ships after `FOLLOWS`); `hud.start`:
-    frames of a game before the HUD is there, which aren't read; `hud.blank`: a score of 0 isn't
-    drawn, so its digit isn't read; `hud.pushed`: a byte of the work RAM and how many rows lower the
-    ships are while it isn't 0, for the bar of a boss (they aren't read while they move);
-    `hud.share`: how much of a digit's shape has to be there; `hud.teal`: the ships are teal icons
-    that turn, counted by `filled` (its width and least), the fewest in 30 frames, as teal shots
-    pass behind the empty places; `hud.lead`: frames the picture loses a ship before `lives`.
-    Returns the digits compared, how many of them the picture didn't show clearly, how often the
-    place left of the number was looked at, and the ships whose loss the picture shows too."""
+    `hud.digits`: top, left, height and width of the ones digit; `hud.ships`: top, left, height
+    and width of the ships, or, in a game of one ship, `hud.bar`: of its energy (`lit_bars`);
+    `hud.zeros`: the number is filled up with zeros, to that many places, so the place left of
+    its first digit has to show one; `hud.after`: frames after a lost ship in which it may be
+    gone or behind, and isn't read (without it the digits are, and the ships after `FOLLOWS`);
+    `hud.start`: frames of a game before the HUD is there, which aren't read; `hud.blank`: a
+    score of 0 isn't drawn, so its digit isn't read; `hud.pushed`: a byte of the work RAM and how
+    many rows lower the ships are while it isn't 0, for the bar of a boss (they aren't read while
+    they move); `hud.share`: how much of a digit's shape has to be there; `hud.teal`: the ships
+    are teal icons that turn, counted by `filled` (its width and least), the fewest in 30 frames,
+    as teal shots pass behind the empty places; `hud.flicker`: they are drawn every other frame
+    at times (`flickering`); `hud.lead`: frames the picture loses a ship before `lives`. Returns
+    the digits compared, how many of them the picture didn't show clearly, how often the place
+    left of the number was looked at, and the ships whose loss the picture shows too."""
     top, left, height, width = entry["hud"]["digits"]
     # Without ships in reserve, the bar of the one ship's energy.
     y, x, tall, wide = entry["hud"].get("ships") or entry["hud"]["bar"]
@@ -559,7 +567,7 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
     for number, game in enumerate(entry["games"]):
         machine.reset()
         last, since, same = "", np.zeros(12, int), 0
-        pushed, moving = False, 0
+        pushed, moving, drawn = False, 0, None
         fell = {frame + gap for frame, *_ in game["losses"] for gap in range(quiet)}
         inputs = itertools.islice(machine.random_play(game["seed"], tap=0.1), game["losses"][-1][0])
         for frame in play(machine, inputs, []):
@@ -586,6 +594,8 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
                 continue
             at = y + lower * pushed
             patch = picture[at : at + tall, x : x + wide]
+            if entry["hud"].get("flicker"):
+                patch, drawn = flickering(patch, patch if drawn is None else drawn), patch
             ships.append((number, frame, ram["lives"], patch))
             energy.append(ram.get("energy", 0))
     values = np.array([value for value, _ in digits])
@@ -642,7 +652,8 @@ def shown_losses(
     """Compares the ships in reserve on the picture with `lives` over whole games: the picture has
     to lose one where `lives` does, at most `after` frames later, and nowhere else. `shown`: the
     ships each picture shows, where they are counted (`filled`) and not told by their shapes;
-    `lead`: how many frames before `lives` the picture may lose one."""
+    `lead`: how many frames before `lives` the picture may lose one. Returns the losses it could
+    tell."""
     games, frames, lives = (np.array([row[i] for row in ships]) for i in range(3))
     patches = np.array([row[3] for row in ships])
     # Each stretch between lost and won ships, less the time the HUD takes to follow, shows one
@@ -669,7 +680,9 @@ def shown_losses(
             raise HarnessError(
                 f"game {game}, frames {start} to {end}: `lives` {value}, screen {reading}"
             )
-        compared += lost
+        # Without a shape for the ships before or after, the picture says nothing of this one.
+        told = shown is not None or max(sizes[value], sizes.get(value + 1, 0)) >= LEAST
+        compared += lost and told
     return {"ships": compared}
 
 

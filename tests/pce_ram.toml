@@ -23,7 +23,7 @@
 #              the ships are then; `share`, how much of a digit's shape has to be there, 0.95 without
 #              it; `teal`, for teal icons that turn: how wide a ship's place is, and the least teal
 #              pixels in a full one; `lead`, how many frames before `lives` the picture loses a
-#              ship)
+#              ship; `flicker`, true where the ships are at times drawn every other frame only)
 #   continued  the variables after three continues in a row, the first in the second stage
 #   held       a whole game: the frames `stage` goes up at and `cleared` turns 1 at; for a game with
 #              `boss` and no `scroll`, `fights` too, each as [frame `boss` turns 1, frame it turns 0],
@@ -291,7 +291,7 @@ demo = { frames = 12000, falls = [0, 0] }
 
 [batsugunsp]
 fire = [2, 6]
-hud = { digits = [8, 64, 8, 8], ships = [16, 0, 16, 32] }
+hud = { digits = [8, 64, 8, 8], ships = [16, 0, 16, 32], flicker = true }
 games = [
   { seed = 1, losses = [[560, 2, 0], [1182, 1, 0], [2778, 0, 1]], score = 20480, stage = 0 },
   { seed = 2, losses = [[576, 2, 0], [2090, 1, 0], [2504, 0, 1]], score = 16930, stage = 0 },
