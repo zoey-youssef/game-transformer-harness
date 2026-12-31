@@ -1,10 +1,10 @@
 # DoDonPachi III (World, 2002.05.15 Master Ver), Cave (IGS PGM); the parent set of ddpdojblk.
-# [content] and the orientation are final. Content: names, sizes and CRC-32s from FBNeo a836e52
+# Content: names, sizes and CRC-32s from FBNeo a836e52
 # (src/burn/drv/pgm/d_pgm.cpp, ddp3RomDesc and the BIOS table it adds), SHA-1s from MAME
 # 0.289 (src/mame/igs/pgm.cpp), whose CRC-32 matches for every member (docs/roms.md, "Content
 # tables"). Not listed: ddp3_igs027a.bin, never dumped (NODUMP in both drivers, so no set
-# holds it). The rest is a stub, so the config parses and the ROM audit can check the
-# content, until G5 sets the buttons, reset and RAM variables.
+# holds it).
+# RAM variables and continue: README.md here.
 
 title = "DoDonPachi III"
 core = "fbneo"
@@ -28,10 +28,128 @@ members = [
 ]
 
 [buttons]
-a = "shot"                # stub until G5
+b = "shot"                # button A: tapped, the shot; held, the laser
+a = "bomb"                # button B
+y = "aux1"                # button C: held, keeps firing the shot
 
 [reset]
-script = [{ press = [], frames = 1 }]   # stub until G5
+script = [
+  { press = [], frames = 600 },          # the notice, the ranking
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the ship select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first ship
+  { press = [], frames = 120 },          # the doll select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first doll
+  { press = [], frames = 406 },          # the launch
+]
+
+# The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+[ram.points]
+memory = "system_ram"
+offset = 0x1b436
+size = 4                  # the score in tens, a 68k long; the HUD's last digit is kept elsewhere. The
+encoding = "bcd"          # title and the demos change it too
+swap16 = true
+scale = 10
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "points", when = "started == 1 && begun == 1 && setup != 16" }]
+
+[ram.reserve]
+memory = "system_ram"
+offset = 0x13270
+size = 1                  # the ships the HUD draws: 2 at the start, 255 from the frame the last ship is
+encoding = "le"           # lost, on the title and while a credit's ship is chosen
+
+[ram.lives]               # ships with the one in play: 3 at the start, 0 from GAME OVER
+sum = [{ var = "reserve", when = "reserve != 255" }, { when = "reserve != 255" }]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x105c9
+size = 1                  # the Bs at the bottom of the screen
+encoding = "le"
+
+[ram.started]
+memory = "system_ram"
+offset = 0x13019
+size = 1                  # 1 from the start of a game to the end of GAME OVER or the ending, also at
+encoding = "le"           # the ship select; 0 in the demos and on every other screen
+
+[ram.begun]
+memory = "system_ram"
+offset = 0x13242
+size = 1                  # 1 once a game is set up: 0 from the ship select before it. A
+encoding = "le"           # demo sets it too, and leaves it so
+
+[ram.setup]
+memory = "system_ram"
+offset = 0x132bd
+size = 1                  # 16 in the demos and the ship select before a game, 17 in one. For 3 frames of
+encoding = "le"           # a start after a demo the other two are 1 and the rest is still what it left
+
+[ram.playing]
+sum = [{ when = "started == 1 && begun == 1 && setup != 16" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue's ship is chosen
+sum = [{ when = "started == 1 && begun == 1 && setup != 16 && reserve == 255" }]
+
+[ram.boss_state]
+memory = "system_ram"
+offset = 0x132ab
+size = 1                  # 0 on the way, 5 as the boss comes, 23 in its fight, 215 as it falls, 207 under
+encoding = "le"           # the scene after it
+
+[ram.area]
+memory = "system_ram"
+offset = 0x13244
+size = 1                  # the stage less one: 0 to 4. It goes up once the scene after a boss is over
+encoding = "le"
+
+[ram.cleared]             # the first loop, once the boss of stage 5 is down
+sum = [{ when = "started == 1 && begun == 1 && setup != 16 && area == 4 && boss_state > 127 && reserve != 255" }]
+
+[ram.stage]               # stages cleared: 0 to 5, 0 outside a game
+sum = [
+  { var = "area", when = "started == 1 && begun == 1 && setup != 16" },
+  { when = "started == 1 && begun == 1 && setup != 16 && area == 4 && boss_state > 127 && reserve != 255" },
+]
+
+# The ship's position, in 1/64 of a pixel of the upright screen (224 wide, 448 tall): x from the
+# left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x105a8
+size = 2
+encoding = "sle"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x105a6
+size = 2
+encoding = "sle"
 
 [episode]
-terminate = "0"           # stub until G5: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the ship select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first ship
+  { press = [], frames = 60 },           # the doll select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first doll
+  { press = [], frames = 120 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A stage is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.0000002, so a
+# typical stage's points (a median of 5400000 over 25 stages of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000002

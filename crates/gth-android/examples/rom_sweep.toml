@@ -289,11 +289,13 @@ answers = ["up", "down", "left", "right", "b", "a"]
 
 [ddp3]
 seed = 1
-deaths = []
+deaths = [2546, 3558, 4350]
+game_over = 4350
+first_playing = 1304
 shown = [224, 448]
 aspect = 0.75
-auto_rewind = false
-answers = []
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "y", "a"]
 
 [ddpdojblk]
 seed = 1
