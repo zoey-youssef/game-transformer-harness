@@ -17,7 +17,8 @@
 #              digit and the ships in reserve are, as [top, left, height, width]; `after`, frames
 #              after a lost ship in which neither is read; `zeros`, how many places zeros fill
 #              up, so that a zero has to stand left of the number; `bar`, instead of `ships`,
-#              the energy bar of a game with one ship, read on every frame)
+#              the energy bar of a game with one ship, read on every frame; `start`, frames of a
+#              game before the HUD is there; `blank`, true where a score of 0 isn't drawn)
 #   continued  the variables after three continues in a row, the first in the second stage
 #   held       a whole game: the frames `stage` goes up at and `cleared` turns 1 at; for a game with
 #              `boss` and no `scroll`, `fights` too, each as [frame `boss` turns 1, frame it turns 0],

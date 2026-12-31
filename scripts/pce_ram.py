@@ -520,16 +520,18 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
     A digit is read once it has settled, and the place left of the number has to show none then.
     `hud.digits`: top, left, height and width of the ones digit; `hud.ships`: top, left, height and
     width of the ships, or, in a game of one ship, `hud.bar`: of its energy (`lit_bars`);
-    `hud.zeros`: the number is filled up with zeros, to that many places, so the
-    place left of its first digit has to show one; `hud.after`: frames after a lost ship in which it
-    may be gone or behind, and isn't read (without it the digits are, and the ships after
-    `FOLLOWS`). Returns the digits compared, how many of them the picture didn't show clearly, how
-    often the place left of the number was looked at, and the ships whose loss the picture shows
-    too."""
+    `hud.zeros`: the number is filled up with zeros, to that many places, so the place left of its
+    first digit has to show one; `hud.after`: frames after a lost ship in which it may be gone or
+    behind, and isn't read (without it the digits are, and the ships after `FOLLOWS`); `hud.start`:
+    frames of a game before the HUD is there, which aren't read; `hud.blank`: a score of 0 isn't
+    drawn, so its digit isn't read. Returns the digits compared, how many of them the picture didn't
+    show clearly, how often the place left of the number was looked at, and the ships whose loss the
+    picture shows too."""
     top, left, height, width = entry["hud"]["digits"]
     # Without ships in reserve, the bar of the one ship's energy.
     y, x, tall, wide = entry["hud"].get("ships") or entry["hud"]["bar"]
     quiet, places = entry["hud"].get("after", 0), entry["hud"].get("zeros", 0)
+    start, blank = entry["hud"].get("start", 0), entry["hud"].get("blank", False)
     digits, left_of, ships, energy = [], [], [], []
     for number, game in enumerate(entry["games"]):
         machine.reset()
@@ -537,11 +539,14 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
         fell = {frame + gap for frame, *_ in game["losses"] for gap in range(quiet)}
         inputs = itertools.islice(machine.random_play(game["seed"], tap=0.1), game["losses"][-1][0])
         for frame in play(machine, inputs, []):
+            if frame <= start:
+                continue
             ram, picture = machine.ram, machine.picture
             text = str(ram["score"])[::-1]
             for place, digit in enumerate(text):
                 since[place] = since[place] + 1 if last[place : place + 1] == digit else 0
-                if since[place] >= SETTLED and frame not in fell:
+                hidden = blank and not ram["score"]
+                if since[place] >= SETTLED and frame not in fell and not hidden:
                     at = left - place * width
                     digits.append((int(digit), picture[top : top + height, at : at + width]))
             # Not before the first points: the HUD may write a score of 0 with two digits.
