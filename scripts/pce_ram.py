@@ -971,7 +971,8 @@ def viewed(dump: np.ndarray, variable: dict) -> np.ndarray:
 def moments(entry: dict) -> dict[str, list[int]]:
     """The frames whose savestates the search scripts may load, by run: those the test plays."""
     lost = [frame for frame, *_ in entry["games"][0]["losses"]]
-    ends = [frame + 400 for frame in entry["held"]["stages"]]
+    # A few frames into the scene after a stage, which may last only 16, and in the next stage.
+    ends = [frame + after for frame in entry["held"]["stages"] for after in (5, 400)]
     last = tested_until(entry) or entry["held"]["cleared"]
     held = {*range(500, last, max(500, last // 40)), *(f for f in ends if f < last)}
     return {
