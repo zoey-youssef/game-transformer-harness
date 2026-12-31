@@ -40,6 +40,8 @@ plain variable has a search script in `searches/`.
 | `clears` | 0x7cac3 | stages cleared: 7 once the first loop is, 14 at the ending. It stays on the title until a demo starts |
 | `mode` | 0x7c944 | 10 in play, 8 under the scenes between stages, 3 at both endings, 4 for the name entry, 2 on the title and in the demos, 5 and 9 before the launch |
 | `demo` | 0x7c948 | 1 in the attract demos |
+| `music` | 0x7c832 | the tune: 4, 9 and 11 a boss's, 14 from its fall, 1 to 3, 5 to 8 and 10 a stage's, 16, 17 and 22 the first ending's, 255 none |
+| `boss` | | 1 in play while a boss's tune is on |
 | `stage` | | `clears` in a game, 0 outside one |
 | `playing` | | `demo` 0 and `mode` 10, 8 or 3: from the launch, through the scenes, GAME OVER and the endings |
 | `game_over` | | `playing` with no ship left |
@@ -56,9 +58,12 @@ plain variable has a search script in `searches/`.
   ships filled up. Another word (0x7c9bc) counts the stages too, but goes up some 160 frames after
   `clears`, and not at the ending.
 
-**What `game.toml` can't hold: whether a boss is there.** Over the 14 stages of a whole game no byte
-from 0x7c900 to 0x85900, where the variables are, takes one value when the boss comes and keeps it
-until its fall, in every stage. There is no `scroll` either.
+- **`boss` follows the music**: in a whole game a boss's tune came on once in each of the 14 stages
+  (in the 7th and 14th, two one after the other), as the boss arrives, and stayed until its fall.
+
+**What `game.toml` can't hold: `scroll`.** From 0x7c800 to 0x85900, where the variables are, the
+only words that go steadily one way through the first three stages count frames, and go on in the
+boss fights.
 
 **Proof.** `pin` played it all; the test, to stay near 5 minutes, plays the whole game only up to
 the second stage's end (`tested`). It reads the HUD off the picture of five random games, each digit
