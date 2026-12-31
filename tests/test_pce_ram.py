@@ -339,6 +339,30 @@ def test_the_playing_filter_keeps_the_game_and_nothing_before_it(
     pays_the_game(game, samples, first)
 
 
+RESTAGED = {"soldier-blade-pce"}
+"""Games whose continue goes through the title, where `stage` is 0: it then rises again."""
+
+
+@pytest.mark.parametrize("game", [*(game for game in GAMES if "continued" in GAMES[game]), *PSIKYO])
+def test_a_continue_pays_for_nothing_but_play(machine, game: str):
+    """Each frame of the continue script, twice: a recording of a person who continues has them. No
+    step pays more than a few enemies, whatever the RAM holds while the next credit is set up, and
+    no stage is paid."""
+    loaded = machine(game)
+    loaded.reset()
+    for seed in (1, 2):
+        plays = itertools.islice(loaded.random_play(seed), 60000)
+        was = next(ram for _ in pce_ram.play(loaded, plays, []) if (ram := loaded.ram)["game_over"])
+        for buttons, frames in loaded.config.continue_inputs:
+            for _ in range(frames):
+                loaded.run(buttons)
+                now = loaded.ram
+                assert points_gained(was, now) <= 2000, (was, now)
+                assert game in RESTAGED or not stages_cleared(was, now), (was, now)
+                was = now
+        assert was["playing"] and not was["game_over"]
+
+
 def power_on_recording(loaded, game: str, tmp_path: Path) -> tuple[Path, int, dict[str, int]]:
     """A recording as a person makes it: from power-on, with the d-pad pressed on the title, which
     is an input to the "playing" filter, then the reset script's presses and 600 frames of random

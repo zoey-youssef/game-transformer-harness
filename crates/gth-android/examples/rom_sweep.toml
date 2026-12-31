@@ -555,11 +555,13 @@ answers = ["up", "down", "left", "right", "b", "a"]
 
 [ket]
 seed = 1
-deaths = []
+deaths = [1895, 2603, 3371]
+game_over = 3371
+first_playing = 1206
 shown = [224, 448]
 aspect = 0.75
-auto_rewind = false
-answers = []
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "y", "a"]
 
 [kyuukyoku-tiger-pce]
 seed = 1
