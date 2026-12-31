@@ -615,8 +615,12 @@ recording again but the `desynced` ones, which are settled: those still to send,
 when a copy verified meanwhile is deleted. "Starts" is whenever Home comes back, at most every
 10 minutes.
 
-**When it runs.** Only on an unmetered network, with exponential backoff from 30 s. A
-connection that fails, a 5xx, a response that isn't a status, or a status this build doesn't
+**When it runs.** Only on an unmetered network, with exponential backoff from 30 s. So never over
+mobile data, at home or away. A VPN says itself whether it is metered: Tailscale's app passes on
+what the network under it is, so it changes nothing here. The app opens ordinary connections, which
+Android sends through the VPN unless the app is excluded there.
+
+A connection that fails, a 5xx, a response that isn't a status, or a status this build doesn't
 know is a retry. Any status from `stored` on ends the work: nobody waits for the check. A
 refusal of the phone rather than the recording (`401`, `403`, `404`: a token rotated by
 pairing again, a phone off the LAN, a receiver without this API) is retried as well, and Home
@@ -640,9 +644,11 @@ pinned certificate: the address typed in Settings, if any; the addresses adverti
 `_gthrec._tcp` with `v=1` (an NsdManager browse of 2 s in all, then up to 2 s to resolve each
 of at most four services, IPv4 only); the address that last accepted a request; the ones the
 receiver said it can also be found at (`also_at`, "Updates and games"); and the pairing's own.
-A refused connection or another certificate moves on to the next address; the token is sent
-only after the pinned handshake. The pin is the whole identity: the certificate's host name
-and validity dates are not checked.
+A refused connection or another certificate moves on to the next address, and so does a `403`: the
+receiver may see the phone come from elsewhere at another of its addresses (a forwarder's, "From a
+tailnet"). Only if no other address accepts it is the phone refused. The token is sent only after
+the pinned handshake. The pin is the whole identity: the certificate's host name and validity dates
+are not checked.
 
 **What the player sees.** Home shows how many recordings wait for the Mac and how many are safe on
 it (the ones the phone has deleted too), and how many it refused, if any, with a button saying

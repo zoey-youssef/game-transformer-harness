@@ -127,6 +127,78 @@ class HttpsUploadClientTest {
     }
 
     @Test
+    fun anAddressThatRefusesTheWayThePhoneCameFallsThroughToTheNext() {
+        val offLan = mac(right)
+        offLan.failWith = 403
+        val impostor = mac(wrong)
+        val mac = mac(right)
+        val reached = mutableListOf<Address>()
+        var looked = 0
+        val client = HttpsUploadClient(
+            Pairing("127.0.0.1", 1, TOKEN, right.pin, "Test Mac"),
+            addresses = {
+                looked++
+                listOf(offLan.address, impostor.address, mac.address)
+            },
+            onReached = { reached += it },
+        )
+        val outcome = UploadWorker.step(UploadFixtures.copyRecording(temp.root), client)
+        assertTrue("$outcome", outcome is UploadWorker.Outcome.Done)
+        assertEquals("asked once, then left alone", 1, offLan.requests.size)
+        assertEquals("looked for once", 1, looked)
+        assertEquals(listOf(mac.address), reached)
+        assertTrue("the token never reached the impostor", impostor.requests.isEmpty())
+    }
+
+    @Test
+    fun aDownloadGoesOnAtTheNextAddressToo() {
+        val offLan = mac(right)
+        offLan.failWith = 403
+        val mac = mac(right)
+        val part = File(temp.root, "x.part")
+        part.writeBytes(OFFERED.copyOf(1000))
+        val path = "app/${mac.offeredSha256}"
+        val size = OFFERED.size.toLong()
+        assertTrue(
+            client(offLan.address, mac.address)
+                .download(path, mac.offeredSha256, size, part) { false },
+        )
+        assertArrayEquals(OFFERED, part.readBytes())
+        assertEquals("bytes=1000-", mac.requests.single().range)
+    }
+
+    @Test
+    fun aPhoneRefusedEverywhereIsToldSo() {
+        val offLan = mac(right)
+        offLan.failWith = 403
+        val closed = ServerSocket(0).use { Address("127.0.0.1", it.localPort) }
+        val client = client(offLan.address, closed)
+        repeat(2) { // the next request of the pass says the same
+            try {
+                client.status(UploadFixtures.KEY)
+                fail("a 403 everywhere must be a refusal")
+            } catch (refused: UploadRefused) {
+                assertEquals(403, refused.httpStatus)
+            }
+        }
+        assertEquals(1, offLan.requests.size)
+    }
+
+    @Test
+    fun anotherRefusalIsNotTakenElsewhere() {
+        val first = mac(right)
+        first.failWith = 401
+        val second = mac(right)
+        try {
+            client(first.address, second.address).status(UploadFixtures.KEY)
+            fail("a 401 must be a refusal")
+        } catch (refused: UploadRefused) {
+            assertEquals(401, refused.httpStatus)
+        }
+        assertTrue(second.requests.isEmpty())
+    }
+
+    @Test
     fun nobodyAnsweringIsARetry() {
         val closed = ServerSocket(0).use { Address("127.0.0.1", it.localPort) }
         try {

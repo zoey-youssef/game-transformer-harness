@@ -54,7 +54,9 @@ class UploadRefused(val httpStatus: Int, val code: String, message: String) : Ex
  *   host.
  * - **Where**: the first request tries [addresses] in order
  *   ([UploadState.candidates]) until one completes the TLS handshake, and the client keeps
- *   that one. A refused connection or another certificate moves on to the next.
+ *   that one. A refused connection or another certificate moves on to the next, and so does a
+ *   403: the receiver refuses the way the phone came (`forbidden-peer`), and may see it come
+ *   from elsewhere at another of its addresses. If none is better, the 403 is the answer.
  * - **The token** goes in `Authorization: Bearer` and nowhere else: never in a log or an
  *   exception's message.
  * - **PUT streams** the file with a fixed length, never reading it whole.
@@ -70,6 +72,13 @@ class HttpsUploadClient(
         .apply { init(null, arrayOf(PinnedTrustManager(pairing.certSha256)), null) }
         .socketFactory
     private var reached: Address? = null
+
+    /** What [addresses] gave, until a connection fails. */
+    private var candidates: List<Address>? = null
+
+    /** The addresses that answered 403, which this pass doesn't try again, and the first answer. */
+    private val refusedAt = mutableSetOf<Address>()
+    private var refusal: UploadRefused? = null
 
     /** [onReached] is called once, on the first 2xx: a 401 is no sign of a working pairing. */
     private var accepted = false
@@ -128,8 +137,7 @@ class HttpsUploadClient(
     /** Appends what [part] lacks of the [size] bytes at [path]. False when [stopped]. */
     private fun append(path: String, size: Long, part: File, stopped: () -> Boolean): Boolean {
         val from = part.length()
-        val connection = connect("GET", path, if (from > 0) Body.Rest(from) else null)
-        try {
+        return send("GET", path, if (from > 0) Body.Rest(from) else null) { connection ->
             val code = connection.responseCode
             if (code in 400..499) throw refusal(code, readCapped(connection.errorStream, MAX_RESPONSE_BYTES))
             // A 200 to a Range starts over; a 206 must go on exactly where the part ends.
@@ -144,7 +152,7 @@ class HttpsUploadClient(
                     val block = ByteArray(256 * 1024)
                     var held = if (goesOn) from else 0L
                     while (held < size) {
-                        if (stopped()) return false
+                        if (stopped()) return@send false
                         val read = input.read(block, 0, minOf(block.size.toLong(), size - held).toInt())
                         if (read < 0) throw IOException("the download ended early")
                         output.write(block, 0, read)
@@ -153,9 +161,7 @@ class HttpsUploadClient(
                     output.fd.sync() // whole on disk before anyone renames it
                 }
             }
-            return true
-        } finally {
-            connection.disconnect()
+            true
         }
     }
 
@@ -178,9 +184,8 @@ class HttpsUploadClient(
         path: String,
         body: Body?,
         cap: Int = MAX_RESPONSE_BYTES,
-    ): String {
-        val connection = connect(method, path, body)
-        try {
+    ): String =
+        send(method, path, body) { connection ->
             when (body) {
                 is Body.OfFile -> connection.outputStream.use { output ->
                     body.file.inputStream().use { it.copyTo(output, 64 * 1024) }
@@ -191,7 +196,7 @@ class HttpsUploadClient(
             val code = connection.responseCode
             val stream = if (code < 400) connection.inputStream else connection.errorStream
             val text = readCapped(stream, cap)
-            return when (code) {
+            when (code) {
                 in 200..299 -> {
                     noteAccepted()
                     text
@@ -199,14 +204,38 @@ class HttpsUploadClient(
                 in 400..499 -> throw refusal(code, text)
                 else -> throw IOException("the Mac answered HTTP $code to $method $path")
             }
-        } finally {
-            connection.disconnect()
+        }
+
+    /**
+     * What [exchange] makes of a connection for the request, once connected. After a 403 it is
+     * asked again with a connection to the next address, as long as there is one.
+     */
+    private fun <T> send(
+        method: String,
+        path: String,
+        body: Body?,
+        exchange: (HttpsURLConnection) -> T,
+    ): T {
+        while (true) {
+            val connection = connect(method, path, body)
+            try {
+                return exchange(connection)
+            } catch (refused: UploadRefused) {
+                if (refused.httpStatus != 403) throw refused
+                refusal = refusal ?: refused
+                reached?.let { refusedAt += it }
+                reached = null
+                accepted = false // whoever accepts next is where the Mac is reached now
+            } finally {
+                connection.disconnect()
+            }
         }
     }
 
     /**
      * A connection for [method] [path], connected (TCP and TLS) to the address in use, or to
-     * the first of [addresses] that completes a handshake with the pinned certificate.
+     * the first of [addresses] that completes a handshake with the pinned certificate and
+     * hasn't answered 403. Throws that refusal if there is no other.
      */
     private fun connect(method: String, path: String, body: Body?): HttpsURLConnection {
         reached?.let { address ->
@@ -216,12 +245,14 @@ class HttpsUploadClient(
                 return connection
             } catch (error: IOException) {
                 reached = null // the next pass looks again
+                candidates = null
                 throw error
             }
         }
-        val candidates = addresses()
+        val found = candidates ?: addresses().also { candidates = it }
         var last: IOException? = null
-        for (address in candidates) {
+        for (address in found) {
+            if (address in refusedAt) continue
             val connection = open(address, method, path, body)
             try {
                 connection.connect()
@@ -232,7 +263,9 @@ class HttpsUploadClient(
             reached = address
             return connection
         }
-        throw IOException("the paired Mac isn't at any of ${candidates.size} addresses", last)
+        candidates = null
+        refusal?.let { throw it }
+        throw IOException("the paired Mac isn't at any of ${found.size} addresses", last)
     }
 
     private fun open(
