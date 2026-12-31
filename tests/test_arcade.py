@@ -39,6 +39,7 @@ GAMES = {
     "samuraia": (320, 224),
     "sonicwi2": (224, 320),
     "sstriker": (320, 240),
+    "tengai": (224, 320),
     "truxton2": (320, 240),
     "vfive": (320, 240),
 }

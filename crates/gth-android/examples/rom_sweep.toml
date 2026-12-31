@@ -851,6 +851,16 @@ aspect = 1.2
 auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[tengai]
+seed = 1
+deaths = [2137, 4593, 5365]
+game_over = 5365
+first_playing = 1131
+shown = [320, 224]
+aspect = 1.3333
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [tenseiryuu-saint-dragon-pce]
 seed = 1
 deaths = []

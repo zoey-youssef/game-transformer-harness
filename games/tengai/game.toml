@@ -1,0 +1,157 @@
+# Tengai (World), Psikyo, on the board of Strikers 1945.
+# Content: names, sizes and CRC-32s from FBNeo (src/burn/drv/psikyo/d_psikyo.cpp, tengaiRomDesc),
+# SHA-1s from MAME 0.289 (src/mame/psikyo/psikyo.cpp), whose CRC-32 matches for every member
+# (docs/roms.md, "Content tables"). Not listed: 4.u59, the protection chip's program (README.md).
+# Buttons, reset, RAM variables, episode and reward: README.md here.
+
+title = "Tengai"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 0           # a horizontal shooter, on an upright screen
+
+[content]
+file = "tengai.zip"
+members = [
+  { name = "1-u63.bin", size = 131072, crc32 = "2025e387", sha1 = "334b0eb3b416d46ccaadff3eee6f1abba63285fb" },
+  { name = "4-u41.bin", size = 524288, crc32 = "0d53196c", sha1 = "454bb4695b13ce44ca5dac7c6d4142a8b9afa798" },
+  { name = "5-u40.bin", size = 524288, crc32 = "90088195", sha1 = "8ec48d581ecd14b3dad36edc65d5a273324cf3c1" },
+  { name = "u1.bin", size = 262144, crc32 = "681d7d55", sha1 = "b0b28471440d747adbc4d22d1918f89f6ede1615" },
+  { name = "u20.bin", size = 2097152, crc32 = "ed42ef73", sha1 = "74693fcc83a2654ddb18fd513d528033863d6116" },
+  { name = "u21.bin", size = 2097152, crc32 = "efe34eed", sha1 = "7891495b443a5acc7b2f17fe694584f6cb0afacc" },
+  { name = "u22.bin", size = 2097152, crc32 = "8d21caee", sha1 = "2a68af8b2be2158dcb152c434e91a75871478d41" },
+  { name = "u34.bin", size = 4194304, crc32 = "2a2e2eeb", sha1 = "f1d99353c0affc5c908985e6f2a5724e5223cccc" },
+  { name = "u61.bin", size = 2097152, crc32 = "a63633c5", sha1 = "89e75a40518926ebcc7d88dea86c01ba0bb496e5" },
+  { name = "u62.bin", size = 2097152, crc32 = "3ad0c357", sha1 = "35f78cfa2eafa93ab96b24e336f569ee84af06b6" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires once a press, so it has to be tapped;
+                          # held and let go, a charge shot
+a = "bomb"                # FBNeo's button 2: bombs
+
+[reset]
+# One player and the first character. The end is where the d-pad and both buttons first answer.
+script = [
+  { press = [], frames = 900 },          # boot and the title sequence
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 90 },           # the character select comes up
+  { press = ["b"], frames = 8 },         # shot: take the character under the cursor
+  { press = [], frames = 290 },          # the launch
+]
+
+# The 68EC020's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+[ram.points]              # the first player's score, a 68k long, in the attract demos too
+memory = "system_ram"
+offset = 0x344c
+size = 4
+encoding = "be"
+swap16 = true
+
+[ram.score]               # 0 outside a game
+sum = [{ var = "points", when = "(phase == 1 || phase == 2 || phase == 64 || phase == 512)" }]
+
+[ram.ships]
+memory = "system_ram"
+offset = 0x3470
+size = 1                  # ships with the one in play: 3 at the start, 0 from GAME OVER. A lost
+encoding = "le"           # ship that isn't the last comes off only 89 frames after the hit
+
+[ram.ship_state]
+memory = "system_ram"
+offset = 0x346e
+size = 1                  # 17 in play, 1 from a hit to the next ship and under the scenes, 65 as a
+encoding = "le"           # new ship flies in, 69 and 5 once the last is lost
+
+[ram.lives]               # `ships`, but a lost one comes off on the frame it is hit. `x` is -16
+sum = [                   # until the next; one that leaves a beaten stage flies off to the right
+  { var = "ships" },
+  { when = "ships > 0 && ship_state == 1 && x < 0 && phase == 1 && scene == 0", times = -1 },
+]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x3474
+size = 1                  # the HUD's bombs: 2 for a new ship
+encoding = "le"
+
+[ram.power]
+memory = "system_ram"
+offset = 0x3496
+size = 1                  # the shot's level: 0 for a new ship, one more for each P
+encoding = "le"
+
+[ram.area]
+memory = "system_ram"
+offset = 0x45b0
+size = 1                  # stages cleared, 13 in the last. In the first loop it goes up as the
+encoding = "le"           # scene after the stage ends, in the second as the boss's fall does
+
+[ram.phase]
+memory = "system_ram"
+offset = 0x45b4
+size = 2                  # 1 in play, 2 under the scenes between stages, 64 at the first loop's
+encoding = "le"           # ending, 512 at the second's, 256 in the rankings, 4 on the title, 8 in
+                          # the demos, 16 and 32 from the start to the launch
+
+[ram.scene]
+memory = "system_ram"
+offset = 0x4674
+size = 2                  # 0 in play, 65535 while the screen shows something else, 5 as CONTINUE?
+encoding = "le"           # counts, 1 on the title
+
+[ram.stage_state]
+memory = "system_ram"
+offset = 0x45bc
+size = 2                  # 1 in play, 2048 as the character flies off once the boss has fallen, 0
+encoding = "le"           # under the scene after it, 1024 as the next stage begins
+
+[ram.stage]               # stages cleared: 7 as the first loop is, 14 at the ending; 0 outside a
+sum = [                   # game
+  { var = "area", when = "(phase == 1 || phase == 2 || phase == 64 || phase == 512)" },
+  { when = "phase == 2 || phase == 512", times = 1 },
+  { when = "phase == 64 && area == 6", times = 1 },
+]
+
+[ram.playing]             # 1 from the launch to the end of the continue screen or of the ending
+sum = [{ when = "(phase == 1 || phase == 2 || phase == 64 || phase == 512)" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [{ when = "(phase == 1 || phase == 2 || phase == 64 || phase == 512) && ships == 0" }]
+
+[ram.cleared]             # the second loop is cleared: the ending
+sum = [{ when = "phase == 512" }]
+
+# The ship's position, in pixels of the screen (320 wide, 224 tall): x from the left, y from the
+# top. -16 and 64 from a hit until the next one flies in. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x3434
+size = 2
+encoding = "sle"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x3430
+size = 2
+encoding = "sle"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 187 },          # the character flies in
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md here, "Reward"): a typical stage of random
+# play pays 86,000 points, so about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000012
