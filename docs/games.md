@@ -273,6 +273,9 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 - **A credit's first launch** may take one off the reserve, as Tatsujin's does. Where a byte says
   that a ship is alive, `lives` as the reserve plus that byte needs no exception (Same! Same!
   Same!).
+- **A lost ship** may come off the game's count only when the next one arrives, 91 frames after the
+  hit in Gunbird 2. `lives` should fall on the hit, or `life_loss` comes late: keep the game's count
+  as `ships`, and take one off it while the wait for the next ship runs (`respawn` there).
 - **Stages** may be nothing but the scroll. The ranking often prints the stage a game ended in,
   which says what the game itself counts.
 - **Position**: `ship GAME` prints the words that follow the d-pad; the ones an axis moves both ways

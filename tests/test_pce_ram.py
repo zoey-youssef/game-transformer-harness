@@ -10,6 +10,7 @@ import itertools
 import shutil
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -455,6 +456,17 @@ def test_the_offsets_of_lives_are_those_it_sums():
     assert pce_ram.lives_offsets(ram) == {5}
     ram["lives"] = {"sum": [{"var": "reserve", "when": "mode == 1"}, {"when": "mode == 1"}]}
     assert pce_ram.lives_offsets(ram) == {7}
+
+
+@pytest.mark.parametrize(("lives", "written"), [(3, 1), (2, 2)])  # in play; just hit
+def test_the_last_ship_allows_for_one_the_game_has_still_to_take_off(monkeypatch, lives, written):
+    monkeypatch.setattr(pce_ram, "raw_variables", lambda game: {"ships": {"offset": 7}})
+    writes = []
+    machine = SimpleNamespace(
+        game_id="a", ram={"ships": 3, "lives": lives}, write=lambda *args: writes.append(args)
+    )
+    pce_ram.last_ship(machine, {"games": [{"losses": [[5, 2, 0], [9, 1, 0], [12, 0, 1]]}]})
+    assert writes == [(7, written)]
 
 
 def test_random_play_presses_the_shot_it_is_given():

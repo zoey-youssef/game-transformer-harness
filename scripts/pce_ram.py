@@ -671,6 +671,9 @@ def last_ship(machine: Machine, entry: dict) -> None:
     counted = entry["games"][0]["losses"][-2][1]
     if "lives" in variables:
         machine.write(variables["lives"]["offset"], counted)
+    elif "ships" in variables:  # a sum that takes a lost ship off before the game does
+        ram = machine.ram
+        machine.write(variables["ships"]["offset"], counted + ram["ships"] - ram["lives"])
     else:  # a sum with the ship in play as a term of its own
         machine.write(variables["reserve"]["offset"], 0)
 
