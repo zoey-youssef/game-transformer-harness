@@ -1,0 +1,21 @@
+# Finds `boss_down` (0x2409) again, by its value in savestates of the
+# runs tests/test_pce_ram.py makes (`play-`: random play, `held-`: the ship kept
+# alive, `demo-`: power-on without input; the number is the frame). Written by
+# scripts/pce_ram.py searches.
+space = "system_ram"
+views = ["le1"]
+
+[[step]]
+state = "states/held-75342.state"
+expect = "equals"
+value = 3
+
+[[step]]
+state = "states/held-120898.state"
+expect = "equals"
+value = 0
+
+[[step]]
+state = "states/held-130190.state"
+expect = "equals"
+value = 1

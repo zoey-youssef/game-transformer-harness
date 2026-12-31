@@ -21,6 +21,7 @@ from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.errors import HarnessError
 from gtharness.rewards import (
     GameReward,
+    SteadyScore,
     lost_a_life,
     points_gained,
     score_delta,
@@ -428,6 +429,24 @@ def exported(rom, core, game: str, recording: Path, out: Path, keep: str) -> lis
     assert result.error is None
     shard = Shard(result.shard)
     return [dict(zip(shard.meta["ram_names"], map(int, row), strict=True)) for row in shard.ram]
+
+
+@pytest.mark.parametrize("game", [game for game in GAMES if GAMES[game].get("torn")])
+def test_a_score_read_in_mid_addition_is_paid_once(machine, game: str):
+    """A long game paid frame by frame, so that each frame that ends in the middle of an addition is
+    a step: it dips at least twice, and the reward's points still add up to the score."""
+    loaded, held = machine(game), GAMES[game]["held"]
+    reward, hold = GameReward(loaded.config), [tuple(hold) for hold in held["hold"]]
+    loaded.reset()
+    steady, last, dips, total = SteadyScore(reward), loaded.ram, 0, 0
+    steady.start(last)
+    inputs = itertools.islice(loaded.random_play(11, held["tap"]), 80000)
+    for _ in pce_ram.play(loaded, inputs, hold):
+        ram = loaded.ram
+        dips += ram["score"] < last["score"]
+        total += reward.terms(*steady.step(ram))["score"]
+        last = ram
+    assert dips >= 2 and total == last["score"] > 0
 
 
 # The tool itself, without a ROM.

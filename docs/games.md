@@ -254,9 +254,9 @@ Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 #### Arcade games
 
 The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`,
-`games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/espgal`, `games/sstriker`,
-`games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`, `games/gunbird2`,
-`games/tengai`, `games/s1945ii`, `games/s1945iii`). What differs:
+`games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/esprade`, `games/espgal`,
+`games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`,
+`games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`). What differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
