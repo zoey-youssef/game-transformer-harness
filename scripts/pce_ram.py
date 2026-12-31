@@ -49,6 +49,7 @@ from gtharness import _native, cores
 from gtharness._args import add_rom_dir
 from gtharness.env import GAMES_DIR
 from gtharness.errors import HarnessError
+from gtharness.rewards import lost_a_life, points_gained, stages_cleared
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "tests" / "pce_ram.toml"
@@ -693,16 +694,18 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     from eight places in the first, with `playing` 1. `settings`: the `frames` of each, and for a
     menu after GAME OVER that waits for good, how many times `down` leads to its way out, and the
     `seed` of a game that gets there without a name entry (1 otherwise); `still`, the variables
-    that are 0 whenever `playing` is."""
+    that are 0 whenever `playing` is; `stale`, why the first frames of a game started from a demo
+    may still show what the demo left (a known fault)."""
     frames = settings["frames"]
     machine.power_on()
     scripted(machine, machine.config.reset_inputs)
+    first = machine.ram["stage"]
     machine.power_on()
     states: dict[int, bytes | None] = {frames * part // 8: None for part in range(1, 9)}
     still = settings.get("still", [])
     falls = [idle(machine, frames, states, over=False, still=still)]
     for frame, state in states.items():
-        if not starts_a_game(machine, state):
+        if not starts_a_game(machine, state, first, "stale" in settings):
             raise HarnessError(f"frame {frame} of the demo: no game starts (`playing` 0)")
     random_game(machine, settings.get("seed", 1))
     if down := settings.get("down"):
@@ -711,16 +714,45 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     return [*falls, idle(machine, frames, {}, over=True, still=still)]
 
 
-def starts_a_game(machine: Machine, state: bytes) -> bool:
+class Start:
+    """The rules from power-on, or from a demo, to a game's first frames, which a person's recording
+    has too: what a demo or the RAM test left never reads as play, points or a lost ship. `playing`
+    turns 1 once and stays 1, `game_over` is 0 with it, and the reward's terms count nothing.
+    `first`: the `stage` a game starts with, 1 where it isn't a count of stages cleared."""
+
+    def __init__(self, ram: dict[str, int], first: int):
+        self.ram, self.first = ram, first
+
+    def step(self, ram: dict[str, int]) -> None:
+        """Checks one frame against the one before."""
+        before, self.ram = self.ram, ram
+        for wrong, what in (
+            (ram["playing"] and ram["game_over"], "`playing` with `game_over`"),
+            (before["playing"] and not ram["playing"], "`playing` back to 0"),
+            (lost_a_life(before, ram), "a lost ship"),
+            (stages_cleared(before, ram) and ram["stage"] > self.first, "a cleared stage"),
+            (not before["playing"] and points_gained(before, ram), "points outside play"),
+        ):
+            if wrong:
+                raise HarnessError(f"{what} before the game: {before}, then {ram}")
+
+
+def starts_a_game(machine: Machine, state: bytes, first: int, stale: bool) -> bool:
     """Whether the reset script's presses (Run; a coin first in an arcade game), now and then from
-    an attract mode's `state`, turn `playing` to 1."""
+    an attract mode's `state`, turn `playing` to 1, by the rules of `Start` to 60 frames later.
+    `first`: the `stage` it starts with. `stale`: without the rules once `playing` is 1."""
     machine.core.unserialize(state)
+    machine.run(0)
+    start = Start(machine.ram, first)
     for _ in range(10):
         for buttons in filter(None, (pressed for pressed, _ in machine.config.reset_inputs)):
-            machine.run(buttons, 6)
-            for _ in range(300):
-                machine.run(0)
-                if machine.ram["playing"]:
+            for pressed in [buttons] * 6 + [0] * 300:
+                machine.run(pressed)
+                start.step(machine.ram)
+                if start.ram["playing"]:
+                    for _ in range(0 if stale else 60):
+                        machine.run(0)
+                        start.step(machine.ram)
                     return True
     return False
 

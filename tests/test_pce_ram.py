@@ -19,7 +19,13 @@ import pytest
 from gtharness import _native
 from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.errors import HarnessError
-from gtharness.rewards import GameReward, score_delta, stages_cleared
+from gtharness.rewards import (
+    GameReward,
+    lost_a_life,
+    points_gained,
+    score_delta,
+    stages_cleared,
+)
 from gtharness.shards import Shard, ShardOptions, export_shards
 
 ROOT = Path(__file__).parent.parent
@@ -172,16 +178,19 @@ def test_continues_get_back_to_the_same_stage(machine, game: str):
 def test_the_attract_demo_is_not_play(machine, game: str):
     """Without input from power-on, and again after a game, past its menu, through demos that lose
     ships (the table says how often): `playing` is 0 on every frame, and 1 again once Run starts
-    a game. It turns 1 in the reset script and stays 1."""
+    a game. It turns 1 in the reset script and stays 1, by the rules of `pce_ram.Start`, as in the
+    starts from the demo."""
     loaded, pinned = machine(game), GAMES[game]["demo"]
     assert pce_ram.demo(loaded, pinned) == pinned["falls"]
+    loaded.reset()
+    first = loaded.ram["stage"]
     loaded.power_on()
-    playing = []
+    start = pce_ram.Start(loaded.ram, first)
     for buttons, frames in loaded.config.reset_inputs:
         for _ in range(frames):
             loaded.run(buttons)
-            playing.append(loaded.ram["playing"])
-    assert playing == sorted(playing) and playing[-1] == 1
+            start.step(loaded.ram)
+    assert start.ram["playing"] == 1
 
 
 @every_game
@@ -284,30 +293,74 @@ def test_an_episode_of_the_env_ends_at_game_over(rom, core, game: str):
         env.close()
 
 
-@every_game
+JUNK = (
+    "the boot RAM test's junk is read as `score` and `stage`, for 0 only where `playing` is: that \
+is 0 between the stages too, where a score of 0 would be paid again after it"
+)
+"""What is wrong with the Psikyo games, whose own tests are in tests/test_psikyo.py."""
+
+
+@pytest.mark.parametrize(
+    "game",
+    [
+        *GAMES,
+        *(
+            pytest.param(game, marks=pytest.mark.xfail(strict=True, reason=JUNK))
+            for game in ("gunbird", "s1945")
+        ),
+    ],
+)
 def test_a_recording_from_power_on_exports(machine, rom, core, game: str, tmp_path: Path):
-    """As a person's recording starts: every variable can be read on every frame of the boot,
-    its RAM test included. Where `demo.still` names them, the rewards of all of its samples add
-    up to the game's own score and no stage."""
+    """As a person's recording starts, with the d-pad pressed on the title, which is an input to
+    the "playing" filter: every variable can be read on every frame of the boot, its RAM test
+    included, and `playing` and `game_over` are never both 1 before a ship is lost. The reward's
+    score term adds up to the game's own score, so nothing before the game is paid as points, nor
+    is a score that reads wrong for a while, up or down; no stage is paid. The filter keeps the
+    play to its last sample."""
     loaded = machine(game)
+    loaded.reset()
+    first = loaded.ram["stage"]
     recording = tmp_path / f"{game}.gthrec"
     loaded.power_on()
     loaded.core.start_recording(
         recording, loaded.config, game, None, "human", "player", "CC0-1.0", 60
     )
-    play = itertools.islice(loaded.random_play(1), GAMES[game].get("recorded", 600))
+    (_, title), *script = loaded.config.reset_inputs
+    play = itertools.islice(loaded.random_play(1), GAMES.get(game, {}).get("recorded", 600))
     for buttons in itertools.chain(
-        *([buttons] * frames for buttons, frames in loaded.config.reset_inputs), play
+        [0] * (title - 40),
+        [pce_ram.LEFT] * 20,
+        [0] * 20,
+        *([buttons] * frames for buttons, frames in script),
+        play,
     ):
         loaded.core.step(1, buttons, 0.0)
     loaded.core.finish_recording()
     ram = loaded.ram
+    loaded.core.close()
+    everything = exported(rom, core, game, recording, tmp_path / "all", "all")
+    assert everything[-1]["playing"] == 1 and everything[0]["playing"] == 0
+    assert ram["score"] >= everything[-1]["score"] > 0
+    pairs = list(itertools.pairwise(everything))
+    opening = GAMES.get(game, {"demo": {}})["demo"].get("opening", 0)
+    assert sum(points_gained(*pair) for pair in pairs) == everything[-1]["score"] + opening
+    assert not [now for was, now in pairs if stages_cleared(was, now) and now["stage"] > first]
+    lost = [bool(lost_a_life(*pair)) for pair in pairs]
+    alive = everything[1 : 1 + (lost.index(True) if any(lost) else len(lost))]
+    assert not [now for now in alive if now["playing"] and now["game_over"]]
+    playing = exported(rom, core, game, recording, tmp_path / "playing", "playing")
+    kept = sum(sample["playing"] for sample in everything)
+    assert len(playing) >= kept and playing[-1] == everything[-1]
+
+
+def exported(rom, core, game: str, recording: Path, out: Path, keep: str) -> list[dict[str, int]]:
+    """The RAM variables of each sample `recording` exports with the filter `keep`."""
     options = ShardOptions(
         obs_size=(16, 16),
         crop=None,
         orientation="game",
         frameskip=4,
-        filter="all",
+        filter=keep,
         chunk_samples=64,
         interpolation="area",
         maxpool=False,
@@ -316,25 +369,18 @@ def test_a_recording_from_power_on_exports(machine, rom, core, game: str, tmp_pa
         sprite_masks=False,
     )
     library = core(game)
-    rom_path = rom(game)
     (result,) = export_shards(
         [recording],
-        tmp_path / "shards",
+        out,
         library.parent.parent,
         options,
         jobs=1,
-        rom_dir=rom_path.parent,
+        rom_dir=rom(game).parent,
         core_path=library,
     )
     assert result.error is None
     shard = Shard(result.shard)
-    samples = [dict(zip(shard.meta["ram_names"], map(int, row), strict=True)) for row in shard.ram]
-    assert samples[-1]["playing"] == 1 and samples[0]["playing"] == 0
-    if {"score", "stage"} <= set(GAMES[game]["demo"].get("still", [])):
-        pairs = list(itertools.pairwise(samples))
-        assert sum(stages_cleared(before, after) for before, after in pairs) == 0
-        assert sum(score_delta(before, after) for before, after in pairs) == samples[-1]["score"]
-        assert ram["score"] >= samples[-1]["score"] > 0
+    return [dict(zip(shard.meta["ram_names"], map(int, row), strict=True)) for row in shard.ram]
 
 
 # The tool itself, without a ROM.
