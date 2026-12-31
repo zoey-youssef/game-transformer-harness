@@ -38,6 +38,8 @@
 #              between (`moves`) or not (`stands`), as [the picture moved, stood, can't be read];
 #              `steps` of 4 frames `scroll` changed in, and those it didn't
 #   fight_lost  the last ship lost from 400 frames into each fight: after how many frames
+#   points     what each stage pays in whole games like `held`, a seed each, the first with its own,
+#              for a game with a `[reward]`: `scripts/pce_ram.py points GAME` writes it
 #   demo       without input, from power-on and after a game: how often `lives` or `game_over`
 #              says a ship is lost in each
 #

@@ -22,6 +22,7 @@ Checking them, once game.toml has them:
   losses GAME OUT   a picture after each lost ship, and the `lives` to compare it with
   searches GAME     writes games/<id>/searches/: per variable, savestates that single it out
   pin GAME          measures the numbers tests/test_pce_ram.py checks, into tests/pce_ram.toml
+  points GAME       the points of each stage in whole games, for `[reward]`, into the same table
 
 Pictures and dumps come from the user's ROM: never commit them.
 """
@@ -33,6 +34,7 @@ import itertools
 import json
 import random
 import re
+import statistics
 import struct
 import sys
 import tomllib
@@ -262,6 +264,7 @@ class Game:
         self.losses: list[list[int]] = []  # [frame, lives, game_over] after each lost ship
         self.extends: list[int] = []
         self.stages: list[int] = []
+        self.scores: list[int] = [ram["score"]]  # at the start and as each stage ends
         self.check(0, ram["playing"] == 1 and not ram["game_over"] and not ram["cleared"], ram)
 
     def check(self, frame: int, right: bool, ram: dict[str, int]) -> None:
@@ -283,6 +286,7 @@ class Game:
             self.extends.append(frame)
         if ram["stage"] > was["stage"]:
             self.stages.append(frame)
+            self.scores.append(ram["score"])
         self.before = ram
 
 
@@ -372,6 +376,7 @@ def held_game(
         "score": ending["score"],
         "lives": ending["lives"],
         "lost": len(game.losses),
+        "points": points(game.scores, ending["score"]),
     }
 
 
@@ -395,6 +400,13 @@ def boss_of(text: str, values: dict[str, int]) -> int:
 def fought(fights: list[list[int]], stages: int) -> bool:
     """Whether each of the `stages` cleared so far had one fight, all of them over."""
     return len(fights) == stages and all(len(fight) == 2 for fight in fights)
+
+
+def points(scores: list[int], end: int) -> list[int]:
+    """What each stage paid, from the score as the game starts and at each rise of `stage`, and at
+    the ending. The last clear may raise `stage` too: what comes after it is no stage of its own."""
+    paid = [after - before for before, after in itertools.pairwise([*scores, end])]
+    return paid if paid[-1] else paid[:-1]
 
 
 # Frames from a boundary: in the boss fight, before the end of the stage and after it.
@@ -1395,7 +1407,11 @@ def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     if "hud" in entry:
         shown = screen(machine, {"hud": entry["hud"], "games": games})
         measured.append(f"screen = {inline(shown)}")
-    entry |= {"games": games, "continued": again, "held": kept | held_game(machine, held, {})}
+    whole = held_game(machine, held, {})
+    paid = whole.pop("points")
+    if "points" in entry and entry["points"][0] != paid:
+        print(f"`points` of the held game are {paid} now: run `points` again", file=sys.stderr)
+    entry |= {"games": games, "continued": again, "held": kept | whole}
     measured.append(f"held = {inline(entry['held'])}")
     states: dict[int, bytes | None] = dict.fromkeys(itertools.chain(*boundary_frames(entry)))
     held_game(machine, held, states)
@@ -1412,13 +1428,32 @@ def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     print("\n".join(measured))
 
 
-def replaced(text: str, game_id: str, measured: list[str]) -> str:
-    """The table's `text` with `measured` in place of the entry's measured lines."""
+def show_points(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
+    """Plays the entry's whole game with `--games` seeds, from its own on, and writes what each
+    stage paid to the table. Prints the weight that makes a typical stage's points 1."""
+    held = table()[game_id]["held"]
+    rows = []
+    for seed in range(held["seed"], held["seed"] + args.games):
+        rows.append(held_game(machine, held | {"seed": seed}, {})["points"])
+        print(f"seed {seed}: {rows[-1]}", flush=True)
+    text = TABLE.read_text(encoding="utf-8")
+    text = replaced(text, game_id, [f"points = {rows}"], "points")
+    TABLE.write_text(text, encoding="utf-8", newline="\n")
+    middle = statistics.median(itertools.chain(*rows))
+    print(f"median {middle:.0f} points a stage: a weight of {1 / middle:.2g}")
+
+
+MEASURED = "continued|screen|held|near|near_continued|demo|scrolling|fight_lost"
+
+
+def replaced(text: str, game_id: str, measured: list[str], names: str = MEASURED) -> str:
+    """The table's `text` with `measured` in place of the entry's lines of `names`, and of its
+    `games` with `pin`'s."""
     before, header, rest = text.partition(f"[{game_id}]\n")
     end = rest.find("\n[")
     entry, after = (rest, "") if end < 0 else (rest[:end], rest[end:])
-    entry = re.sub(r"^games = \[\n(  .*\n)*\]\n", "", entry, flags=re.MULTILINE)
-    names = "continued|screen|held|near|near_continued|demo|scrolling|fight_lost"
+    if names == MEASURED:
+        entry = re.sub(r"^games = \[\n(  .*\n)*\]\n", "", entry, flags=re.MULTILINE)
     entry = re.sub(rf"^({names}) = .*\n?", "", entry, flags=re.MULTILINE)
     return (
         before
@@ -1514,6 +1549,7 @@ def parser() -> argparse.ArgumentParser:
     losing.add_argument("--after", type=int, default=150)
     command("searches", out=False)
     command("pin", out=False).add_argument("--games", type=int, default=5)
+    command("points", out=False).add_argument("--games", type=int, default=3)
     return top
 
 
@@ -1533,6 +1569,8 @@ def main(argv: list[str] | None = None) -> int:
         with Machine(args.game, content, core_path) as machine:
             if args.command == "pin":
                 pin(machine, args.game, args)
+            elif args.command == "points":
+                show_points(machine, args.game, args)
             elif args.command == "searches":
                 for name, offsets in write_searches(machine, args.game, table()[args.game]).items():
                     print(name, *(f"{offset:#x}" for offset in offsets))

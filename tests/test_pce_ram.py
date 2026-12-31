@@ -8,6 +8,7 @@ ROMs or the core, as on CI (docs/testing.md)."""
 import importlib.util
 import itertools
 import shutil
+import statistics
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,7 +19,7 @@ import pytest
 from gtharness import _native
 from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.errors import HarnessError
-from gtharness.rewards import score_delta, stages_cleared
+from gtharness.rewards import GameReward, score_delta, stages_cleared
 from gtharness.shards import Shard, ShardOptions, export_shards
 
 ROOT = Path(__file__).parent.parent
@@ -81,6 +82,30 @@ def test_boss_is_on_where_the_pinned_game_had_a_fight(game: str):
         for values in seen:
             ram = dict(zip(held["names"], values, strict=True))
             assert pce_ram.boss_of(text, ram) == boss, ram
+
+
+@pytest.mark.parametrize("game", [game for game in GAMES if "points" in GAMES[game]])
+def test_a_stages_points_weigh_as_much_as_its_clear(game: str):
+    """Needs no ROM: `[reward]` pays 1 for a stage, takes 1 for a ship, and its score weight makes
+    the median stage of the whole games in `points` come to about 1."""
+    weights = _native.GameConfig.load(GAMES_DIR / game / "game.toml").reward_weights
+    assert (weights["stage_clear"], weights["life_loss"]) == (1.0, -1.0)
+    stages = len(GAMES[game]["held"]["stages"])
+    assert len(GAMES[game]["points"]) >= 3
+    assert all(len(row) in (stages, stages + 1) for row in GAMES[game]["points"])
+    typical = statistics.median(itertools.chain(*GAMES[game]["points"]))
+    assert 0.75 <= weights["score"] * typical <= 1.33
+
+
+def test_every_game_with_a_reward_has_its_points():
+    """Needs no ROM. Five games have theirs only in their README's "Reward"."""
+    elsewhere = {"samuraia", "gunbird2", "tengai", "s1945ii", "s1945iii"}
+    paid = {g for g in GAMES if raw_reward(g)} - elsewhere
+    assert paid == {game for game in GAMES if "points" in GAMES[game]}
+
+
+def raw_reward(game: str) -> dict | None:
+    return pce_ram.raw_config(game).get("reward")
 
 
 def test_every_hucard_with_ram_variables_is_in_the_table():
@@ -177,12 +202,15 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
     settings = {key: entry["held"][key] for key in ("seed", "hold", "tap") if key in entry["held"]}
     ends, stop = entry.get("tested"), pce_ram.tested_until(entry)
     whole = pce_ram.held_game(loaded, settings, held, stop=stop)
+    paid = whole.pop("points", None)
     if ends:
         assert whole == {
             key: entry["held"][key][:ends] for key in ("stages", "fights") if key in entry["held"]
         }
     else:
         assert settings | whole == entry["held"]
+        if "points" in entry:
+            assert paid == entry["points"][0]
     assert pce_ram.lose_near(loaded, entry, held) == entry["near"][:ends]
     if "continued" in entry:
         assert pce_ram.continue_near(loaded, entry, held) == entry["near_continued"][:ends]
@@ -205,8 +233,11 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
 @every_game
 def test_an_episode_of_the_env_ends_at_game_over(rom, core, game: str):
     """Through `RetroEnv`, idle: one credit ends at GAME OVER with the last ship counted, and
-    with a second the episode goes on, if the game has a continue."""
+    with a second the episode goes on, if the game has a continue. Where the game has a
+    `[reward]`, it takes 1 for each ship, once, and pays the points."""
     rom(game)
+    config = _native.GameConfig.load(GAMES_DIR / game / "game.toml")
+    reward = GameReward(config) if config.reward_weights else score_delta
     core_path = core(game)
     credits = 2 if "continued" in GAMES[game] else 1
     env = RetroEnv.from_game(
@@ -215,7 +246,7 @@ def test_an_episode_of_the_env_ends_at_game_over(rom, core, game: str):
         frameskip=4,
         obs_size=(16, 16),
         action_format="flat",
-        reward=score_delta,
+        reward=reward,
         sticky_prob=0.0,
         max_episode_frames=None,
         noop_max=0,
@@ -227,11 +258,15 @@ def test_an_episode_of_the_env_ends_at_game_over(rom, core, game: str):
     )
     try:
         _, info = env.reset()
-        first, resumed = info["ram"], []
+        first, resumed, lost, total = info["ram"], [], 0, 0.0
         assert first["playing"] == 1 and first["score"] == 0 and first["stage"] in (0, 1)
         for _ in range(20000):
             credit = info["credit"]
-            _, _, terminated, truncated, info = env.step(0)
+            _, step_reward, terminated, truncated, info = env.step(0)
+            if reward is not score_delta:
+                terms = info["reward_terms"]
+                assert step_reward == pytest.approx(reward.total(terms))
+                lost, total = lost + terms["life_loss"], total + step_reward
             if info["credit"] > credit:
                 resumed.append(info["ram"])
             if terminated or truncated:
@@ -239,6 +274,12 @@ def test_an_episode_of_the_env_ends_at_game_over(rom, core, game: str):
         assert terminated and info["ram"]["game_over"] == 1 and info["credit"] == credits
         assert [ram["lives"] for ram in resumed] == [first["lives"]] * (credits - 1)
         assert all(ram["game_over"] == 0 and ram["playing"] == 1 for ram in resumed)
+        if reward is not score_delta:
+            # `lives` counts the ship in play where it is 1 before the last loss.
+            losses = GAMES[game]["games"][0]["losses"]
+            in_play = losses[-2][1] if len(losses) > 1 else 1
+            assert lost == (first["lives"] + 1 - in_play) * credits
+            assert -lost <= total < 0
     finally:
         env.close()
 

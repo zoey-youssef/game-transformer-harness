@@ -247,7 +247,7 @@ game:
    5 minutes: `tested = N` in a slow one's entry has it play the held game only up to the Nth stage
    end. `pin` still plays it whole, so after a core bump run it again: no change is the full check.
 10. **README**, the row in docs/roms.md, the test and the ROM sweep ("Adding a game", steps 7 to
-    10). The `[reward]` table can wait until the game joins training.
+    10). The `[reward]` table can wait until the game joins training (below, "Reward").
 
 Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 
@@ -962,6 +962,13 @@ within one step's frames (a drop of two) count none.
 
 Pick the score weight so a step's score term stays small next to a stage clear or a lost
 life: score is the densest term, and a large weight lets it drown the other two.
+
+The weights in use are 1 for a stage, -1 for a ship, and a score weight that makes a typical
+stage's points come to about 1. `scripts/pce_ram.py points GAME` measures them for a game in
+`tests/pce_ram.toml`: what each stage pays in whole games of random play with the ship kept alive,
+into the entry's `points`. The test holds the weight to their median (0.75 to 1.33 a stage) and
+plays the first of the games again. Such a ship doesn't chain or graze on purpose, so a good player
+earns more: name what multiplies a game's points in its README.
 
 ## RAM search
 
