@@ -2,10 +2,7 @@
 (docs/games.md, "Discs"): the audit, a random-play capture through the reset into stage 1
 that replays, and savestates taken while the drive reads, which a fresh core continues with
 the same frames, RAM and CD state.
-Skips without the disc, the BIOS or the pinned core, as on CI (docs/testing.md).
-
-Robo Aleste is held out of every training set (games/robo-aleste/README.md): these tests only
-check that the harness runs it."""
+Skips without the disc, the BIOS or the pinned core, as on CI (docs/testing.md)."""
 
 import hashlib
 

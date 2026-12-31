@@ -5,10 +5,8 @@ release of *Dennin Aleste*. It runs on `genesis_plus_gx` from its disc: a cue sh
 tracks (docs/games.md, "Discs"). `game.toml` here is the config; this file says where each
 part of it comes from, so it can be checked again (for example after a core bump).
 
-**Held out.** Robo Aleste is an Aleste-series game by Compile, the series of Power Strike,
-which JOWA-8bit holds out. It may serve rendering work (ppu), dumps, labels and held-out
-evaluation, but never the training data of JOWA-8bit, its 16-bit successors or any model
-whose weights those reuse. A plan that trains on the game pool lists it as excluded.
+It may be trained on like any other game: none is held out of training (decided by Zoey,
+2026-12-27).
 
 The config is a stub past the reset: `[content]`, `[[bios]]`, the region and the reset are
 final; the buttons are provisional; there are no RAM variables, no `[reward]`, and episodes

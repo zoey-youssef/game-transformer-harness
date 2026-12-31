@@ -1,10 +1,10 @@
 # M.U.S.H.A.
 
-Compile's vertical shooter (Genesis, USA, 1990), on Genesis Plus GX. **Held out**: an Aleste-series
-game, never in any training set. This file says where each part of `game.toml` comes from. The runs
-that check it are those of every game in `tests/pce_ram.toml` (docs/games.md, "RAM variables of a PC
-Engine game", and "Mega Drive games" there): `tests/test_pce_ram.py`, with this game's numbers in
-that table.
+Compile's vertical shooter (Genesis, USA, 1990), on Genesis Plus GX. It may be trained on
+like any other game: none is held out of training (decided by Zoey, 2026-12-27). This file says where
+each part of `game.toml` comes from. The runs that check it are those of every game in
+`tests/pce_ram.toml` (docs/games.md, "RAM variables of a PC Engine game", and "Mega Drive games"
+there): `tests/test_pce_ram.py`, with this game's numbers in that table.
 
 ## Buttons
 

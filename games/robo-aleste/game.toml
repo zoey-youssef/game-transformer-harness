@@ -1,5 +1,4 @@
 # Robo Aleste (Sega CD, USA), Compile / Tengen, 1992: a disc (docs/games.md, "Discs").
-# HELD OUT: an Aleste-series game (Compile), never in any training set (README.md).
 # Final: [content] (the tracks of Redump disc 59313, which the user's dump matches), [[bios]],
 # the region and the reset to stage 1. The rest is a stub until the game's RAM work: the
 # buttons are provisional, there are no RAM variables, and episodes never end.
