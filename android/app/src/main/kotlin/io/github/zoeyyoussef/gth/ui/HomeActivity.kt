@@ -272,10 +272,10 @@ class HomeActivity : Activity() {
         show(views)
     }
 
-    /** Each recording the Mac won't take, with its reason. */
+    /** Each recording the server won't take, with its reason. */
     private fun showRefused(refused: List<UploadState.Problem>) {
         AlertDialog.Builder(this)
-            .setTitle("Refused by the Mac")
+            .setTitle(UploadText.problemsTitle(onServer = false))
             .setMessage(UploadText.problems(refused))
             .setPositiveButton("OK", null)
             .show()

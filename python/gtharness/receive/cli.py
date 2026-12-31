@@ -26,7 +26,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     parser = commands.add_parser(
         "receive",
         help="receive recordings from the phone over the LAN and verify them",
-        description="The Mac's receiver for the Android app's uploads (docs/upload.md). "
+        description="The receiver of the Android app's uploads (docs/upload.md). "
         "Exit status: 0 on success, 1 when check finds a recording that isn't verified, 2 on a "
         "usage or config error.",
     )

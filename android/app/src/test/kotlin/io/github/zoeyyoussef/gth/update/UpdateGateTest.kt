@@ -60,7 +60,7 @@ class UpdateGateTest {
             home(0, Blocker.Space(380_000_000)).line,
         )
         assertEquals(
-            "Update 0.2.1 is ready. It installs once 2 recordings are safe on the Mac.",
+            "Update 0.2.1 is ready. It installs once 2 recordings are safe on the server.",
             home(whole, Blocker.Recordings(2)).line,
         )
         assertEquals(null, home(whole, Blocker.GameOpen).button)

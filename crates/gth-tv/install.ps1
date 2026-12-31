@@ -230,7 +230,7 @@ $pairing = Join-Path $Data 'pairing.json'
 if (Test-Path -LiteralPath $pairing) {
     Copy-Item -LiteralPath $pairing -Destination (Join-Path $Root 'pairing.json') -Force
     Remove-Item -LiteralPath $pairing
-    Write-Host 'Paired with the Mac.'
+    Write-Host 'Paired with the server.'
 }
 
 if (-not $NoShortcuts) {

@@ -64,7 +64,7 @@ fn a_run_and_a_try_arrive_and_are_checked() {
     let uploads = start(&dir.join("other.json"));
     until(&uploads, "refused the certificate", |lines| {
         // Not just a receiver that isn't listening yet.
-        lines.iter().any(|line| line.contains("isn't the Mac"))
+        lines.iter().any(|line| line.contains("isn't the server"))
     });
     drop(uploads);
     assert!(!inbox.join(".staging").exists());

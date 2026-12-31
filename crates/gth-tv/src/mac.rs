@@ -35,7 +35,7 @@ pub struct Pairing {
     port: u16,
     token: String,
     cert_sha256: String,
-    /// The Mac's name.
+    /// The Mac's name: where it may be found (`<name>.local`), not shown.
     pub name: String,
 }
 
@@ -147,14 +147,14 @@ impl Mac {
                         .and_then(|error| error.downcast_ref::<rustls::Error>())
                         .is_some_and(|error| matches!(error, rustls::Error::InvalidCertificate(_)));
                     why.get_or_insert(if wrong {
-                        format!("{address} isn't the Mac this player is paired with")
+                        format!("{address} isn't the server this player is paired with")
                     } else {
                         format!("{address}: {error}")
                     });
                 }
             }
         }
-        Err(why.unwrap_or(format!("{} isn't on the network", self.pairing.name)))
+        Err(why.unwrap_or("the server isn't on the network".into()))
     }
 
     fn connect_to(

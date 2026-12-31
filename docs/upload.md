@@ -6,6 +6,10 @@ checks it later, apart from any request ("Checking"). The phone's job ends when 
 stored: it is then safe on the Mac. One that replays on the pinned desktop core with no desync is
 `verified` and may feed `gth export-shards`. Only then does the phone delete its copy.
 
+**Words.** "The Mac" in this document and in the code's comments is the machine the receiver runs
+on, whichever it is. The app and the TV player say "the server" in every text, also where a machine
+was a Mac when they were paired.
+
 **State of this document.** The protocol below is the contract between the upload
 clients, the app's (`android/.../upload/`) and the TV player's (`crates/gth-tv`, docs/tv.md,
 "Upload"), and the receiver (`python/gtharness/receive/`). "The phone" below is either, unless
@@ -78,7 +82,7 @@ fingerprint is always printed. The pairing:
   "port": 47873,
   "token": "<64 hex digits: 32 random bytes>",
   "cert_sha256": "<64 hex digits: SHA-256 of the certificate in DER>",
-  "name": "<the Mac's name, shown in the app's Settings>"
+  "name": "<the machine's name, under which the TV player also looks for it (<name>.local)>"
 }
 ```
 
@@ -418,7 +422,7 @@ move to another machine without pairing again:
    known) and its releases folder.
 4. Start the new one with them. One receiver at a time: two would split the inbox.
 
-If the phone missed step 2, type the new address in the app's Settings ("Receiver's address").
+If the phone missed step 2, type the new address in the app's Settings ("Server's address").
 
 ## App releases
 
@@ -650,10 +654,10 @@ tailnet"). Only if no other address accepts it is the phone refused. The token i
 the pinned handshake. The pin is the whole identity: the certificate's host name and validity dates
 are not checked.
 
-**What the player sees.** Home shows how many recordings wait for the Mac and how many are safe on
+**What the player sees.** Home shows how many recordings wait for the server and how many are safe on
 it (the ones the phone has deleted too), and how many it refused, if any, with a button saying
-why; and why the Mac refuses the phone if it does. Settings shows the same, when the Mac last
-accepted a request, "Retry uploads now" (re-enqueues everything not running, restarting the
+why; and why the server refuses the phone if it does. Settings shows the same, when and where the
+server last accepted a request, "Retry uploads now" (re-enqueues everything not running, restarting the
 backoff), and, if some are safe but `desynced` or `unverifiable`, one button that lists them with
 the Mac's detail. The phone's copies of those and of the refused ones can be deleted there, after a
 confirmation.

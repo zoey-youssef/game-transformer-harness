@@ -121,7 +121,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
             val files = Protocol.recordingFiles(dir)
                 ?: return Outcome.Refused("${dir.name} is incomplete")
             if (!Protocol.isDirName(dir.name)) {
-                return Outcome.Refused("${dir.name} isn't a name the Mac accepts")
+                return Outcome.Refused("${dir.name} isn't a name the server accepts")
             }
             return try {
                 val hashes = files.mapValues { (_, file) -> Protocol.sha256(file) }
@@ -131,7 +131,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : Worker(context,
                 if (report.status == RecordingStatus.UPLOADING) {
                     val unknown = report.missingFiles - Protocol.FILE_NAMES.toSet()
                     if (unknown.isNotEmpty()) {
-                        return Outcome.Refused("the Mac asked for unknown files: $unknown")
+                        return Outcome.Refused("the server asked for unknown files: $unknown")
                     }
                     for (name in Protocol.FILE_NAMES) {
                         if (name !in report.missingFiles) continue

@@ -619,7 +619,8 @@ retries, discovery, what Home and Settings show) is in its "Client" section. In 
   whenever `resumeAll` runs. `desynced`, `unverifiable` and refused recordings stay until then or
   until the user clears them in Settings.
 - `UploadWorker.step` (one pass), `UploadState` (the files below), `HttpsUploadClient` and
-  `PinnedTrustManager`, `UploadText` (Home's and Settings' strings) and `Protocol.kt` are
+  `PinnedTrustManager`, `UploadText` (Home's and Settings' strings, which call the receiver "the
+  server"; `UploadTextTest` looks through the sources for one that says "Mac") and `Protocol.kt` are
   pure Kotlin, tested on the JVM. `Discovery` (NsdManager) and the WorkManager glue are
   tested on the phone.
 - `Protocol.kt` holds the client's constants and checks: hand-written copies of Rust's
@@ -704,7 +705,15 @@ scripts/publish-app.sh 0.2.1 <releases dir> -Pgth.debugKeystore=$HOME/.config/gt
 It refuses a commit that isn't on origin/main, fetches the cores `cores.lock` pins for the phone, builds
 the signed APK with that version, and has `gth receive publish` check it and put it in the folder.
 The receiver offers it from the next request on, and the phone takes it when its app is next
-opened. A bad release is replaced by a higher version: the phone refuses a lower one.
+opened.
+
+For a receiver on another machine, `<releases dir>` is a folder on the Mac that holds the releases
+so far, since `publish` compares the version and the signer with the newest one there. Then copy the
+new `<versionCode>` folder into the receiver's own releases folder, over a network share for
+example. It ignores a copy that isn't whole yet, and needs no restart. The signing key stays on the
+Mac.
+
+A bad release is replaced by a higher version: the phone refuses a lower one.
 
 ### Games from the receiver
 

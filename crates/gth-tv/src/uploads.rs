@@ -77,7 +77,7 @@ fn send(mac: &mut dyn Ask, dir: &Path) -> Result<Known, Failure> {
         for missing in &answer.missing_files {
             let Some((name, bytes, sha256)) = files.iter().find(|(name, ..)| name == missing)
             else {
-                let why = format!("the Mac asks for {missing:?}");
+                let why = format!("the server asks for {missing:?}");
                 return Err(Failure::Recording(why));
             };
             let path = format!("{key}/files/{name}");
@@ -107,7 +107,9 @@ fn send(mac: &mut dyn Ask, dir: &Path) -> Result<Known, Failure> {
             )
         }
         "unverifiable" => known(Outcome::Unverifiable, answer.reason),
-        "uploading" => Err(Failure::Recording("the Mac is still missing files".into())),
+        "uploading" => Err(Failure::Recording(
+            "the server is still missing files".into(),
+        )),
         // Stored, being replayed, or something newer than this build: it has the recording.
         _ => known(Outcome::Stored, String::new()),
     }
@@ -138,17 +140,18 @@ fn ask(
         (200, Some(answer)) => Ok(Ok(answer)),
         // These say nothing about the recording (docs/upload.md, "Refusals").
         (401, _) => Err(Failure::Mac(
-            "the Mac doesn't know this player: pair it again".into(),
+            "the server doesn't know this player: pair it again".into(),
         )),
-        (403 | 404, Some(answer)) => {
-            Err(Failure::Mac(format!("the Mac answered: {}", answer.error)))
-        }
+        (403 | 404, Some(answer)) => Err(Failure::Mac(format!(
+            "the server answered: {}",
+            answer.error
+        ))),
         (400..500, Some(answer)) => Ok(Err(Known {
             outcome: Outcome::Refused,
             detail: answer.error,
         })),
         _ => Err(Failure::Recording(format!(
-            "the Mac answered with an error ({status})"
+            "the server answered with an error ({status})"
         ))),
     }
 }
@@ -241,8 +244,6 @@ impl Shared {
 /// The thread that sends recordings, and what it knows.
 pub struct Uploads {
     shared: Arc<Shared>,
-    /// The Mac's name.
-    mac: String,
     /// As told last, so that play never waits for the thread.
     playing: bool,
 }
@@ -250,14 +251,12 @@ pub struct Uploads {
 impl Uploads {
     /// Sends what is and will be in `recordings`; outcomes are kept in `path`.
     pub fn start(pairing: Pairing, recordings: PathBuf, path: PathBuf) -> Result<Uploads, String> {
-        let name = pairing.name.clone();
-        Uploads::with(Mac::new(pairing)?, name, recordings, path)
+        Uploads::with(Mac::new(pairing)?, recordings, path)
     }
 
     /// [`start`](Self::start) with whoever answers as `mac`.
     pub fn with(
         mut mac: impl Ask + Send + 'static,
-        name: String,
         recordings: PathBuf,
         path: PathBuf,
     ) -> Result<Uploads, String> {
@@ -267,7 +266,6 @@ impl Uploads {
         shared.board().known = toml::from_str(&text).unwrap_or_default();
         let uploads = Uploads {
             shared: shared.clone(),
-            mac: name,
             playing: false,
         };
         (std::thread::Builder::new().name("uploads".into()))
@@ -314,7 +312,7 @@ impl Uploads {
         .collect();
         let mut lines = Vec::new();
         if !counts.is_empty() {
-            lines.push(format!("{}: {}", self.mac, counts.join(", ")));
+            lines.push(format!("The server: {}", counts.join(", ")));
         }
         for (outcome, what) in [
             (Outcome::Desynced, "played back differently there"),
@@ -661,7 +659,7 @@ mod tests {
                 requests: requests.clone(),
                 ..Fake::default()
             };
-            Uploads::with(mac, "mac".into(), recordings.clone(), path.clone()).unwrap()
+            Uploads::with(mac, recordings.clone(), path.clone()).unwrap()
         };
         let mut uploads = start(r#"{"status": "verified"}"#);
         uploads.set_playing(true);
@@ -672,7 +670,7 @@ mod tests {
         assert!(requests.lock().unwrap().is_empty(), "sent during play");
         uploads.set_playing(false);
         until("checked", || {
-            uploads.lines(&["gunbird/"]) == ["mac: 1 checked"]
+            uploads.lines(&["gunbird/"]) == ["The server: 1 checked"]
         });
         assert_eq!(uploads.lines(&["s1945/"]), [""; 0]);
         drop(uploads);
@@ -680,7 +678,7 @@ mod tests {
         // Another start knows it, and asks nothing.
         requests.lock().unwrap().clear();
         let uploads = start("");
-        assert_eq!(uploads.lines(&[""]), ["mac: 1 checked"]);
+        assert_eq!(uploads.lines(&[""]), ["The server: 1 checked"]);
         std::thread::sleep(Duration::from_millis(50));
         assert!(requests.lock().unwrap().is_empty());
         drop(uploads);
@@ -688,10 +686,14 @@ mod tests {
         // Safe there is safe, and asked about again at the next start at the latest.
         std::fs::remove_file(&path).unwrap();
         let uploads = start(r#"{"status": "stored"}"#);
-        until("stored", || uploads.lines(&[""]) == ["mac: 1 safe there"]);
+        until("stored", || {
+            uploads.lines(&[""]) == ["The server: 1 safe there"]
+        });
         drop(uploads);
         let uploads = start(r#"{"status": "verified"}"#);
-        until("checked", || uploads.lines(&[""]) == ["mac: 1 checked"]);
+        until("checked", || {
+            uploads.lines(&[""]) == ["The server: 1 checked"]
+        });
         drop(uploads);
 
         // What couldn't be checked is asked about again at the next start.
@@ -702,7 +704,9 @@ mod tests {
         });
         drop(uploads);
         let uploads = start(r#"{"status": "verified"}"#);
-        until("checked", || uploads.lines(&[""]) == ["mac: 1 checked"]);
+        until("checked", || {
+            uploads.lines(&[""]) == ["The server: 1 checked"]
+        });
     }
 
     /// A Mac that verifies what it's asked about, after `before` has had its say with the number
@@ -722,7 +726,7 @@ mod tests {
         before: impl FnMut(u32, &str) -> Result<u16, String> + Send + 'static,
     ) -> Uploads {
         let (recordings, path) = (dir.join("recordings"), dir.join("uploads.toml"));
-        Uploads::with(Scripted(0, before), "mac".into(), recordings, path).unwrap()
+        Uploads::with(Scripted(0, before), recordings, path).unwrap()
     }
 
     fn key(dir: &Path) -> String {
@@ -761,8 +765,8 @@ mod tests {
         until("the good ones", || {
             uploads.lines(&[""])
                 == [
-                    "mac: 2 checked",
-                    "2 can't be sent now: b.gthrec: the Mac answered with an error (500)",
+                    "The server: 2 checked",
+                    "2 can't be sent now: b.gthrec: the server answered with an error (500)",
                 ]
         });
         let lines = uploads.lines(&["gunbird/a"]);
@@ -770,13 +774,13 @@ mod tests {
             lines[0].starts_with("1 can't be sent now: a.gthrec: cannot read start.state"),
             "{lines:?}"
         );
-        assert_eq!(uploads.lines(&["s1945/"]), ["mac: 1 checked"]);
+        assert_eq!(uploads.lines(&["s1945/"]), ["The server: 1 checked"]);
         // Tried again later, at the latest after play.
         std::fs::write(&state, bytes).unwrap();
         *well.lock().unwrap() = true;
         uploads.set_playing(true);
         uploads.set_playing(false);
-        until("all", || uploads.lines(&[""]) == ["mac: 4 checked"]);
+        until("all", || uploads.lines(&[""]) == ["The server: 4 checked"]);
     }
 
     /// A Mac that gives no answer to one recording looks as if it were away.
@@ -796,7 +800,7 @@ mod tests {
         until("the other", || {
             uploads.lines(&[""])
                 == [
-                    "mac: 1 checked, 1 on the way",
+                    "The server: 1 checked, 1 on the way",
                     "They wait here for now: no answer",
                 ]
         });
@@ -809,7 +813,10 @@ mod tests {
         let recordings = dir.join("recordings");
         recording(&recordings, "gunbird/a.gthrec");
         let mut uploads = scripted(&dir, |_, _| Ok(200));
-        for (name, checked) in [("b", "mac: 2 checked"), ("c", "mac: 3 checked")] {
+        for (name, checked) in [
+            ("b", "The server: 2 checked"),
+            ("c", "The server: 3 checked"),
+        ] {
             until("checked", || uploads.lines(&[""]).len() == 1);
             std::thread::sleep(Duration::from_millis(20)); // it's waiting by now
             uploads.set_playing(true);
@@ -855,7 +862,7 @@ mod tests {
         let new = key(&recording(&recordings, "gunbird/b.gthrec"));
         uploads.set_playing(false);
         answer.send(()).unwrap();
-        until("all", || uploads.lines(&[""]) == ["mac: 3 checked"]);
+        until("all", || uploads.lines(&[""]) == ["The server: 3 checked"]);
         // It looks again at once, not after the ones it knew of.
         assert_eq!(*requests.lock().unwrap(), [first, new, last]);
     }
@@ -871,12 +878,12 @@ mod tests {
         uploads.set_playing(true);
         answer.send(()).unwrap();
         until("the first's answer", || {
-            uploads.lines(&[""]) == ["mac: 1 checked, 2 on the way"]
+            uploads.lines(&[""]) == ["The server: 1 checked, 2 on the way"]
         });
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(requests.lock().unwrap().len(), 1, "sent during play");
         uploads.set_playing(false);
-        until("all", || uploads.lines(&[""]) == ["mac: 3 checked"]);
+        until("all", || uploads.lines(&[""]) == ["The server: 3 checked"]);
     }
 
     /// Between the requests for one recording too.
@@ -904,21 +911,15 @@ mod tests {
         let dir = TempDir::new("tv-uploads");
         recording(&dir, "gunbird/a.gthrec");
         let mac = Fake {
-            refuse: Some((0, "mac isn't on the network")),
+            refuse: Some((0, "the server isn't on the network")),
             ..Fake::default()
         };
-        let uploads = Uploads::with(
-            mac,
-            "mac".into(),
-            dir.to_path_buf(),
-            dir.join("uploads.toml"),
-        )
-        .unwrap();
+        let uploads = Uploads::with(mac, dir.to_path_buf(), dir.join("uploads.toml")).unwrap();
         until("blocked", || {
             uploads.lines(&["gunbird/"])
                 == [
-                    "mac: 1 on the way",
-                    "They wait here for now: mac isn't on the network",
+                    "The server: 1 on the way",
+                    "They wait here for now: the server isn't on the network",
                 ]
         });
     }

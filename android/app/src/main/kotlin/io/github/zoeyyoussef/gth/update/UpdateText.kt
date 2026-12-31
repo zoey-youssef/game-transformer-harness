@@ -35,7 +35,7 @@ object UpdateText {
         is UpdateGate.Blocker.Recordings ->
             "It installs once " +
                 (if (blocker.count == 1) "1 recording is" else "${blocker.count} recordings are") +
-                " safe on the Mac."
+                " safe on the server."
         else -> "It installs once no game is open."
     }
 
@@ -47,9 +47,9 @@ object UpdateText {
         )
         is GamesState.Note.Large -> Shown(null, "Get $title (${megabytes(note.bytes)})")
         is GamesState.Note.Space ->
-            Shown("$title can come from the Mac with ${megabytes(note.bytes)} of free space.", null)
+            Shown("$title can come from the server with ${megabytes(note.bytes)} of free space.", null)
         is GamesState.Note.Taken -> Shown(
-            "$title can't come from the Mac: ${note.file} on the phone is another file, which the " +
+            "$title can't come from the server: ${note.file} on the phone is another file, which the " +
                 "app leaves alone. Rename or delete it.",
             null,
         )

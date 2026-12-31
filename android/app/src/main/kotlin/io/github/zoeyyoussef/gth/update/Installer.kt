@@ -132,7 +132,7 @@ object Installer {
             info == null -> "the download isn't an app"
             info.packageName != context.packageName -> "it is another app (${info.packageName})"
             versionCode(info) != release.versionCode ->
-                "it isn't the version the receiver named"
+                "it isn't the version the server named"
             else -> null
         }
     }

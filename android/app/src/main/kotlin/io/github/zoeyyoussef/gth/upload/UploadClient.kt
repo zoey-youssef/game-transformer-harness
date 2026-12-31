@@ -105,7 +105,7 @@ class HttpsUploadClient(
         try {
             return AppOffer.parse(text)
         } catch (error: JSONException) {
-            throw IOException("the receiver's answer isn't an offer", error)
+            throw IOException("the server's answer isn't an offer", error)
         }
     }
 
@@ -114,7 +114,7 @@ class HttpsUploadClient(
         try {
             return GameOffer.parse(text)
         } catch (error: JSONException) {
-            throw IOException("the receiver's answer isn't a list of games", error)
+            throw IOException("the server's answer isn't a list of games", error)
         }
     }
 
@@ -144,7 +144,7 @@ class HttpsUploadClient(
             val goesOn = code == 206 &&
                 connection.getHeaderField("Content-Range") == "bytes $from-${size - 1}/$size"
             if (code != 200 && !goesOn) {
-                throw IOException("the receiver answered HTTP $code to a download")
+                throw IOException("the server answered HTTP $code to a download")
             }
             noteAccepted()
             connection.inputStream.use { input ->
@@ -202,7 +202,7 @@ class HttpsUploadClient(
                     text
                 }
                 in 400..499 -> throw refusal(code, text)
-                else -> throw IOException("the Mac answered HTTP $code to $method $path")
+                else -> throw IOException("the server answered HTTP $code to $method $path")
             }
         }
 
@@ -265,7 +265,7 @@ class HttpsUploadClient(
         }
         candidates = null
         refusal?.let { throw it }
-        throw IOException("the paired Mac isn't at any of ${found.size} addresses", last)
+        throw IOException("the paired server isn't at any of ${found.size} addresses", last)
     }
 
     private fun open(
@@ -342,7 +342,7 @@ class HttpsUploadClient(
             try {
                 StatusReport.parse(text)
             } catch (error: JSONException) {
-                throw IOException("the Mac's answer isn't a status", error)
+                throw IOException("the server's answer isn't a status", error)
             }
 
         fun refusal(code: Int, text: String): UploadRefused =
@@ -351,7 +351,7 @@ class HttpsUploadClient(
                 val slug = json.optString("code", "http-$code")
                 UploadRefused(code, slug, json.optString("error", ""))
             } catch (_: JSONException) {
-                UploadRefused(code, "http-$code", "the Mac refused the request")
+                UploadRefused(code, "http-$code", "the server refused the request")
             }
     }
 }
@@ -375,7 +375,7 @@ class PinnedTrustManager(certSha256: String) : X509ExtendedTrustManager() {
         val leaf = chain?.firstOrNull() ?: throw CertificateException("no certificate")
         val digest = MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
         if (!MessageDigest.isEqual(digest, pin)) {
-            throw CertificateException("not the paired Mac's certificate")
+            throw CertificateException("not the paired server's certificate")
         }
     }
 

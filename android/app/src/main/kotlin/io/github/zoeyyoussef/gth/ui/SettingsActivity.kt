@@ -69,19 +69,9 @@ class SettingsActivity : Activity() {
             ),
         )
         val pairing = Pairing.load(storage.pairingFile)
-        column.addView(
-            label(
-                if (pairing == null) {
-                    "Not paired with a Mac. With the phone on USB, run on the Mac: " +
-                        "gth receive pair --adb"
-                } else {
-                    "Paired with ${pairing.name} (${pairing.host}:${pairing.port})"
-                },
-            ),
-        )
-        if (pairing != null) {
-            column.addView(addressButton(UploadState(storage.recordingsDir), pairing))
-        }
+        val state = UploadState(storage.recordingsDir)
+        column.addView(label(UploadText.paired(pairing != null, state.lastAddress())))
+        if (pairing != null) column.addView(addressButton(state, pairing))
         column.addView(label("Per game (changes here are kept at once)"))
         column.addView(perGame, MATCH_PARENT, WRAP_CONTENT)
         showPerGame()
@@ -106,7 +96,7 @@ class SettingsActivity : Activity() {
     }
 
     /**
-     * The receiver's address, to set by hand when it moved to where nothing finds it. It
+     * The server's address, to set by hand when it moved to where nothing finds it. It
      * changes only where the phone looks: the pairing's certificate still decides who it is.
      */
     private fun addressButton(state: UploadState, pairing: Pairing): Button {
@@ -114,7 +104,7 @@ class SettingsActivity : Activity() {
         view = button(UploadText.addressButton(state.manualAddress())) {
             val typed = field("host or host:port", state.manualAddress()?.toString().orEmpty())
             val dialog = AlertDialog.Builder(this)
-                .setTitle("Receiver's address")
+                .setTitle(UploadText.ADDRESS_TITLE)
                 .setMessage(UploadText.ADDRESS_HELP)
                 .setView(typed)
                 .setPositiveButton("Save", null) // set below: a bad address keeps it open
@@ -208,33 +198,33 @@ class SettingsActivity : Activity() {
         val refused = summary.refused
         if (refused.isNotEmpty()) {
             val title = UploadText.refusedButton(refused.size)
-            uploads.addView(button(title) { explain(refused, onMac = false) })
+            uploads.addView(button(title) { explain(refused, onServer = false) })
         }
         val unverified = summary.unverified
         if (unverified.isNotEmpty()) {
             val title = UploadText.unverifiedButton(unverified.size)
-            uploads.addView(button(title) { explain(unverified, onMac = true) })
+            uploads.addView(button(title) { explain(unverified, onServer = true) })
         }
     }
 
-    /** Why each of [recordings] is refused, or ([onMac]) not verified, and deleting them. */
-    private fun explain(recordings: List<UploadState.Problem>, onMac: Boolean) {
+    /** Why each of [recordings] is refused, or ([onServer]) not verified, and deleting them. */
+    private fun explain(recordings: List<UploadState.Problem>, onServer: Boolean) {
         AlertDialog.Builder(this)
-            .setTitle(if (onMac) "Safe on the Mac, not verified" else "Refused by the Mac")
+            .setTitle(UploadText.problemsTitle(onServer))
             .setMessage(UploadText.problems(recordings))
             .setPositiveButton("OK", null)
             .setNeutralButton("Delete from the phone…") { _, _ ->
-                confirmClear(recordings.map { it.name }.toSet(), onMac)
+                confirmClear(recordings.map { it.name }.toSet(), onServer)
             }
             .show()
     }
 
     /** Deletes the phone's copies of the recordings [names], after asking. */
-    private fun confirmClear(names: Set<String>, onMac: Boolean) {
-        val statuses = if (onMac) UploadState.UNVERIFIED else setOf(UploadState.REFUSED)
+    private fun confirmClear(names: Set<String>, onServer: Boolean) {
+        val statuses = if (onServer) UploadState.UNVERIFIED else setOf(UploadState.REFUSED)
         AlertDialog.Builder(this)
             .setTitle(UploadText.clearTitle(names.size))
-            .setMessage(UploadText.clearWarning(onMac))
+            .setMessage(UploadText.clearWarning(onServer))
             .setPositiveButton("Delete") { _, _ ->
                 val recordings = storage.recordingsDir
                 worker.execute {

@@ -510,7 +510,6 @@ fn uploads_wait_for_the_end_of_a_run() {
     let (answer, wait) = channel();
     let uploads = Uploads::with(
         Slow(requests.clone(), wait),
-        "mac".into(),
         home.setup.recordings.clone(),
         home.dir.join("uploads.toml"),
     );
@@ -536,7 +535,7 @@ fn uploads_wait_for_the_end_of_a_run() {
     player.press(BACK);
     player.choose("End the run");
     player.until("all are checked", 0, |player| {
-        (player.menu().lines.iter()).any(|line| line == "mac: 3 checked")
+        (player.menu().lines.iter()).any(|line| line == "The server: 3 checked")
     });
     assert!(sent(3));
 }

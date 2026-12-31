@@ -233,7 +233,8 @@ class Pairing:
     cert_sha256: str
     """SHA-256 of the receiver's certificate in DER, 64 hex digits: what the app pins."""
     name: str
-    """The Mac's name, shown in the app's Settings."""
+    """The name of the machine it was paired on. The TV player also looks for ``<name>.local``; the
+    app shows none, since the receiver may have moved."""
 
     def to_json(self) -> str:
         return json.dumps(

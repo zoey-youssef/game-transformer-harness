@@ -245,7 +245,8 @@ read.
 Paired with the Mac, the player sends each finished recording to `gth receive`, which replays it
 there (docs/upload.md has the protocol, and the same client as the phone's app). A game's page and
 Settings say how many are checked, safe there but not checked yet, on the way or in trouble, and
-why they wait. Without a pairing recordings just stay.
+why they wait. These texts call the Mac "the server", wherever the receiver runs. Without a pairing
+recordings just stay.
 
 - **Nothing is sent during play**, from a run's start to its end, the pause menu included: a thread
   of its own (`uploads.rs`) works in the other menus. Once a run begins it makes no new request;

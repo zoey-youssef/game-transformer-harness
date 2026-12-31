@@ -18,7 +18,7 @@ data class Pairing(
     /** 32 random bytes as 64 hex digits, sent as `Authorization: Bearer`. Never logged. */
     val token: String,
     val certSha256: String,
-    /** The Mac's name, shown in Settings. */
+    /** The name of the machine it was paired on. Not shown: the receiver may have moved. */
     val name: String,
 ) {
     /**
