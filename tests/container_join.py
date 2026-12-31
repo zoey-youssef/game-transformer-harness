@@ -2,8 +2,10 @@
 serves, takes a made-up recording, replays it and offers an app and a game's files. CI's
 `receiver-image` job runs it on the image it built. Not a pytest test.
 
-    python tests/container_join.py --image IMAGE WORK    # the container; needs Docker, on Linux
+    python tests/container_join.py --image IMAGE WORK    # the container
     python tests/container_join.py --gth PATH WORK       # an installed gth, without a container
+
+The container needs Docker and sudo, on Linux.
 
 WORK is a directory, empty or missing. The recording, content and core are the test core's, made
 here: no ROM (docs/libretro.md, "Test core").
@@ -13,9 +15,14 @@ read-only root file system, no capabilities, the host's network, and the content
 mounted read-only. The receiver binds the machine's LAN address and is asked from the machine
 itself. That is also how a forwarder on the server reaches it (`tailscale serve`), so the refusals
 checked here are what such a connection gets.
+
+With the image, the machine also gets two more addresses on its loopback interface for a while
+(`sudo ip addr`), and connects from them: one as a tailnet's devices have, and one that is neither
+the LAN's nor a tailnet's.
 """
 
 import argparse
+import contextlib
 import hashlib
 import http.client
 import json
@@ -24,7 +31,8 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 from gtharness import _native, cores, receive
@@ -35,6 +43,8 @@ from upload_join import free_port, lock_text, record, release
 
 USER = "99:100"
 NAME = "gth-receiver-join"
+TAILNET_PEER = "100.64.0.1"
+OTHER_PEER = "192.0.2.1"  # for documentation: nobody's
 HEALTHY = ROOT / "docker" / "receiver" / "healthy.py"
 
 
@@ -213,6 +223,38 @@ def check_refusals(client: Client, key: str) -> None:
             assert (status, answer["code"]) == (404, "not-found"), (method, path, status)
 
 
+@contextlib.contextmanager
+def own_addresses(*addresses: str) -> Iterator[None]:
+    """Gives this machine ``addresses`` meanwhile, to connect from."""
+    change = ("sudo", "-n", "ip", "addr")
+    added = []
+    try:
+        for address in addresses:
+            subprocess.run([*change, "add", f"{address}/32", "dev", "lo"], check=True)
+            added.append(address)
+        yield
+    finally:
+        for address in added:
+            subprocess.run([*change, "del", f"{address}/32", "dev", "lo"], check=True)
+
+
+def check_peers(client: Client, accepted: bool) -> None:
+    """Whether a tailnet's device may ask, as ``accepted`` says: with the token only. One from
+    anywhere else never may."""
+    with own_addresses(TAILNET_PEER, OTHER_PEER):
+        for source in (TAILNET_PEER, OTHER_PEER):
+            peer = replace(client, source=source)
+            if accepted and source == TAILNET_PEER:
+                assert peer.request("GET", "/app")[0] == 200, source
+                expected = (401, "unauthorized")
+            else:
+                status, answer = peer.request("GET", "/app")
+                assert (status, answer["code"]) == (403, "forbidden-peer"), source
+                expected = (403, "forbidden-peer")
+            status, answer = peer.request("GET", "/app", token="0" * 64)
+            assert (status, answer["code"]) == expected, source
+
+
 def check(gth: Installed | Container, work: Path, recording: Path, apk: Path) -> None:
     host, port = receive.lan_address(), free_port()
     credentials = gth.state / "credentials"
@@ -237,6 +279,8 @@ def check(gth: Installed | Container, work: Path, recording: Path, apk: Path) ->
 
     key = key_of(recording)
     check_refusals(client, key)
+    if isinstance(gth, Container):
+        check_peers(client, accepted=True)
     assert send(client, recording) == key
 
     def verified() -> bool:
@@ -258,10 +302,13 @@ def check(gth: Installed | Container, work: Path, recording: Path, apk: Path) ->
         data = download(client, f"/games/files/{file['sha256']}")
         assert hashlib.sha256(data).hexdigest() == file["sha256"], file["name"]
 
-    # A new container on the same folders, as after an update.
+    # A new container on the same folders, as after an update, for the LAN alone.
     assert gth.stop() == 0
-    gth.start(*serve)
+    gth.start(*serve, "--lan-only")
     wait_for("the receiver again", 60, lambda: gth.healthy(host, port))
+    check_refusals(client, key)
+    if isinstance(gth, Container):
+        check_peers(client, accepted=False)
     assert client.request("GET", f"/recordings/{key}") == (200, {"status": "verified"})
     assert gth.stop() == 0
     assert client.token not in gth.logs(), "the token is in the log"

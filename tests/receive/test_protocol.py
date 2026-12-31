@@ -115,12 +115,25 @@ def test_only_lan_peers_may_connect():
         "8.8.8.8",
         "172.32.0.1",
         "192.169.0.1",
-        "100.64.0.1",  # carrier-grade NAT: not the home LAN
+        "100.64.0.1",  # a tailnet or a provider's NAT: not the LAN
         "2001:4860:4860::8888",
         "::ffff:8.8.8.8",
         "not-an-address",
         "",
     ]:
+        assert not receive.is_lan_peer(address), address
+
+
+def test_a_tailnet_is_its_range_and_not_the_lan():
+    for address in ["100.64.0.0", "100.101.102.103", "100.127.255.255", "::ffff:100.64.0.1"]:
+        assert receive.is_tailnet_peer(address), address
+        assert not receive.is_lan_peer(address), address
+    # Its neighbours, other public addresses, IPv6 forms that only hold one, and no address.
+    for address in [
+        *("100.63.255.255", "100.128.0.0", "8.8.8.8", "0.0.0.0", "::ffff:100.128.0.0"),
+        *("::100.64.0.1", "2002:6440:1::1", "64:ff9b::100.64.0.1", "2001:4860:4860::8888", ""),
+    ]:
+        assert not receive.is_tailnet_peer(address), address
         assert not receive.is_lan_peer(address), address
 
 

@@ -19,9 +19,13 @@ What is still to be checked on one is in docs/android.md, "Device checklist".
 
 The receiver takes files from the network and then runs an emulator on them, so:
 
-- **Who may connect.** It binds the LAN interface's address only, never `0.0.0.0`, and
-  refuses any peer that isn't private (RFC 1918), link-local, unique-local or loopback
-  (`is_lan_peer`), before looking at anything else.
+- **Who may connect.** It binds the LAN interface's address only, never `0.0.0.0`. Before looking at
+  anything else it refuses any peer that is neither on the LAN (private (RFC 1918), link-local,
+  unique-local or loopback: `is_lan_peer`) nor at a tailnet's address (100.64.0.0/10:
+  `is_tailnet_peer`), so the phone also gets through with Tailscale on. `--lan-only` refuses the
+  tailnet too. Internet providers use that range as well: ["From a tailnet"](#from-a-tailnet) says
+  what keeps their other customers out, and that where it doesn't, the certificate and the token are
+  what protects. The start's log says what is accepted.
 - **Who is trusted.** Every request carries `Authorization: Bearer <token>`, 32 random
   bytes shared once over USB (below), compared in constant time.
 - **Confidentiality.** HTTPS with a self-signed certificate. The phone pins the
@@ -182,7 +186,7 @@ reads it.
 | 400 | `bad-hash` | the body's SHA-256 isn't `X-Sha256` |
 | 400 | `bad-manifest` | the commit body isn't `{dir_name, files}` with exactly the five files and hex hashes |
 | 401 | `unauthorized` | a missing or wrong token |
-| 403 | `forbidden-peer` | the peer isn't on the LAN |
+| 403 | `forbidden-peer` | the peer is neither on the LAN nor in a tailnet, or with `--lan-only` not on the LAN |
 | 404 | `not-found` | no such request (method and path) |
 | 404 | `not-offered` | no file with that hash is offered (any more) |
 | 416 | `bad-range` | a `Range` that starts at or past the file's end |
@@ -449,7 +453,8 @@ at the result.
 
 ```sh
 gth receive serve --inbox ~/gth-inbox --data-dir data [--rom-dir ~/roms] [--port 47873] [--bind ADDR] \
-    [--releases-dir DIR] [--offer-games] [--also-at HOST[:PORT]] [--credentials-dir DIR] \
+    [--releases-dir DIR] [--offer-games] [--also-at HOST[:PORT]] [--lan-only] \
+    [--credentials-dir DIR] \
     [--games-dir DIR] [--lock FILE]
 ```
 
@@ -528,14 +533,7 @@ docker run -d --network host --user UID:GID --read-only --tmpfs /tmp \
   published port. Behind that, a connection can appear to come from the bridge's own private address
   wherever it started, and the check for LAN peers ("Security model") would let every one through,
   leaving the token as the only lock.
-- **From a tailnet.** A forwarder on the server that only the tailnet reaches can pass connections
-  on to the LAN address, such as `tailscale serve --tcp=47873 tcp://LAN_ADDRESS:47873`. It passes
-  the bytes on as they are, so the phone still checks the pinned certificate. To the receiver such a
-  connection comes from the server itself. That gets it past the check for LAN peers, as any device
-  on the LAN does, and no further: every request needs the token, and no request pairs, which only
-  `gth receive pair` does. Known limit: the log shows the server's own address for all of them, not
-  which device it was. Never put a forwarder the internet can reach (`tailscale funnel`, a router's
-  port) in front of it.
+- **Devices in a tailnet** are accepted too, unless `--lan-only`: ["From a tailnet"](#from-a-tailnet).
 - **No mDNS advert:** give the phone the addresses with `--also-at`, once per address, before the
   move ("Moving the receiver") and on the new receiver too.
 - **Health:** `python3 /usr/share/gth/healthy.py ADDRESS [PORT]` in the container ends with 0 if the
@@ -554,9 +552,54 @@ public once, in the package's settings.
 The checks look through every file in every layer (`tests/image_files.py`), then run it as above
 (`tests/container_join.py`): it pairs, refuses requests without the token, takes a test-core
 recording until it is `verified`, hands out a release and a game's files, starts again on the same
-folders, and `gth receive check` finds the recording verified. Then they load every pinned core in
-it. What that leaves out: real games on Linux (docs/cores.md, "Cross-platform replay"), so check
-copies of your own recordings there before you move the receiver ("Moving the receiver").
+folders, refuses a tailnet's address with `--lan-only` only, and `gth receive check` finds the
+recording verified. Then they load every pinned core in it. What that leaves out: real games on
+Linux (docs/cores.md, "Cross-platform replay"), so check copies of your own recordings there before
+you move the receiver ("Moving the receiver").
+
+## From a tailnet
+
+A phone with Tailscale on can reach the receiver's LAN address through the tailnet, at home and
+away, if the server is a subnet router for that address
+(`tailscale set --advertise-routes=LAN_ADDRESS/32`, allowed in the admin console). Its connections
+then come from its tailnet address, in 100.64.0.0/10 (RFC 6598), which isn't the LAN's. The receiver
+accepts that range by default, or uploads would stop whenever Tailscale is on. Nothing else changes:
+the phone checks the pinned certificate, and every request needs the token.
+
+```sh
+gth receive serve ... --lan-only    # refuses the range: 403 forbidden-peer
+```
+
+A tailnet's IPv6 addresses (`fd7a:115c:a1e0::/48`) are unique-local, so a receiver bound to an IPv6
+address takes them for the LAN's, also with `--lan-only`. An IPv4-mapped peer
+(`::ffff:100.64.0.1`) counts as its IPv4 address.
+
+**Can a device outside the tailnet come from such an address?** The receiver sees only the address,
+so it relies on the server's firewall:
+
+- Tailscale on Linux drops what comes from 100.64.0.0/10 on any interface but its own (`ts-input`;
+  `iptables -S ts-input` shows it, or `nft list ruleset`), before it reaches the receiver. That
+  holds for the host's network, not for a container with an address of its own on the LAN: use
+  `--lan-only` there.
+- It lets through 100.115.92.0/23, which ChromeOS uses inside a machine and Tailscale gives to no
+  device.
+- The rule is missing with `--netfilter-mode=off`, while Tailscale isn't running, where the
+  tailnet's policy sets `disable-linux-cgnat-drop-rule`, and on systems other than Linux.
+- Internet providers use the same range between their routers and their customers (carrier-grade
+  NAT). Without the rule, a neighbour there could reach the receiver if the server were connected to
+  the provider's network directly. Behind a home router it isn't: only someone on the LAN could make
+  up such an address, who is accepted anyway.
+
+In each of these cases the certificate and the token are what protects: use `--lan-only` where no
+tailnet is used and the server isn't behind a router. Every device of the tailnet passes this check,
+shared ones too, unless the tailnet's own rules keep it from the port.
+
+**Without a subnet route,** a forwarder on the server that only the tailnet reaches can pass
+connections on, such as `tailscale serve --tcp=47873 tcp://LAN_ADDRESS:47873`, with the server's
+tailnet name in `--also-at`. It passes the bytes on as they are, so the pin and the token work as
+always. To the receiver such a connection comes from the server itself, so it gets through with
+`--lan-only` too, and the log can't say which device it was. Never put a forwarder the internet can
+reach (`tailscale funnel`, a router's port) in front of the receiver.
 
 ## Client
 

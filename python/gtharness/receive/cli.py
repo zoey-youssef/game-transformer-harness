@@ -73,6 +73,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="another address the phone should try for this receiver, such as the one it is"
         " about to move to (repeatable)",
     )
+    serving.add_argument(
+        "--lan-only",
+        action="store_true",
+        help="refuse a tailnet's devices (100.64.0.0/10), which are accepted like the LAN's"
+        " otherwise",
+    )
     checking = actions.add_parser(
         "check",
         help="replay every recording in a folder, and say which are verified",
@@ -176,7 +182,7 @@ def main(args: argparse.Namespace) -> int:
             games = GameFiles(releases, args.games_dir, args.rom_dir, system)
         offers = Offers(releases, games, also_at)
         directory = credentials_dir(args.credentials_dir)
-        return serve(receiver, directory, args.bind, args.port, stop, offers)
+        return serve(receiver, directory, args.bind, args.port, stop, offers, args.lan_only)
     except (ConfigError, OSError) as error:
         print(f"gth receive {args.action}: {error}", file=sys.stderr)
         return 2

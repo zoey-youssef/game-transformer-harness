@@ -29,10 +29,12 @@ from gtharness.receive.protocol import (
     MAX_FILE_BYTES,
     PROTOCOL_VERSION,
     SERVICE_TYPE,
+    TAILNET,
     Manifest,
     Refused,
     check_key,
     is_lan_peer,
+    is_tailnet_peer,
 )
 
 
@@ -118,8 +120,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _handle(self, method: str) -> None:
         body: _Body | None = None
         try:
-            if not is_lan_peer(str(self.client_address[0])):
-                raise Refused(403, "forbidden-peer", "only peers on the LAN may connect")
+            self._check_peer(str(self.client_address[0]))
             given = self.headers.get("Authorization", "").encode("latin-1", "replace")
             expected = f"Bearer {self.server.token}".encode()
             if not hmac.compare_digest(given, expected):
@@ -143,6 +144,14 @@ class _Handler(BaseHTTPRequestHandler):
         if method != "GET" and (status == 403 or body is None or body.left):
             self.close_connection = True
         self._respond(status, answer)
+
+    def _check_peer(self, address: str) -> None:
+        """Refuses a peer that is neither on the LAN nor, unless ``--lan-only``, in a tailnet."""
+        lan_only = self.server.lan_only
+        if is_lan_peer(address) or (not lan_only and is_tailnet_peer(address)):
+            return
+        who = "on the LAN" if lan_only else f"on the LAN or in a tailnet ({TAILNET})"
+        raise Refused(403, "forbidden-peer", f"only peers {who} may connect")
 
     def _file(self) -> tuple[BinaryIO, int] | None:
         """The open file and its size that a GET of an offered file's bytes answers, None for
@@ -271,7 +280,8 @@ class _Stopped(Exception):
 class ReceiverServer(ThreadingHTTPServer):
     """The HTTPS server in front of a :class:`Receiver`, and its verify worker: one thread
     that replays one recording at a time (the receiver's lock serialises it with the
-    requests). Bound to ``bind``, which may not be an unspecified address (``0.0.0.0``)."""
+    requests). Bound to ``bind``, which may not be an unspecified address (``0.0.0.0``).
+    Peers on the LAN may connect and, unless ``lan_only``, those of a tailnet."""
 
     daemon_threads = True
 
@@ -285,6 +295,7 @@ class ReceiverServer(ThreadingHTTPServer):
         bind: str,
         port: int,
         offers: Offers | None = None,
+        lan_only: bool = False,
     ) -> None:
         try:
             address = ipaddress.ip_address(bind)
@@ -295,6 +306,7 @@ class ReceiverServer(ThreadingHTTPServer):
         self.address_family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
         self.receiver = receiver
         self.offers = offers or Offers()
+        self.lan_only = lan_only
         self.token = made.token
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -396,12 +408,13 @@ def serve(
     port: int,
     stop: Stop,
     offers: Offers | None = None,
+    lan_only: bool = False,
 ) -> int:
     """``gth receive serve``: the HTTPS server and its verify worker, until ``stop`` is asked,
     also before it serves."""
     made = credentials(credentials_dir, create=False)
     bind = bind or lan_address()
-    server = ReceiverServer(receiver, made, bind, port, offers)
+    server = ReceiverServer(receiver, made, bind, port, offers, lan_only)
     server.stop = stop
     advert = None
     try:
@@ -411,6 +424,8 @@ def serve(
             f"gth receive: https://{bind}:{server.server_address[1]}/v1, inbox {receiver.inbox},"
             f" certificate SHA-256 {made.cert_sha256}"
         )
+        tailnet = "" if lan_only else f" and from a tailnet ({TAILNET}; --lan-only refuses it)"
+        print(f"gth receive: accepts connections from the LAN{tailnet}")
         server.start_worker()
         server.offers.start()
         server.serve_forever()

@@ -202,13 +202,18 @@ class Client:
     token: str
     cert_sha256: str
     host: str = "127.0.0.1"
+    source: str | None = None
+    """This machine's address to connect from, the receiver's peer; None leaves it to the system."""
 
     def connection(self) -> http.client.HTTPSConnection:
         """A connection that trusts only the pinned certificate, as the phone does."""
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        connection = http.client.HTTPSConnection(self.host, self.port, context=context, timeout=60)
+        source = None if self.source is None else (self.source, 0)
+        connection = http.client.HTTPSConnection(
+            self.host, self.port, context=context, timeout=60, source_address=source
+        )
         connection.connect()
         assert connection.sock is not None
         der = connection.sock.getpeercert(binary_form=True)  # type: ignore[union-attr]

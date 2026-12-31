@@ -19,7 +19,7 @@ from gtharness import receive
 from gtharness.cores import LOCK
 from gtharness.env import GAMES_DIR
 from gtharness.receive import Manifest
-from receive_support import _ABC_SHA256, Setup, key_of, manifest_of, upload
+from receive_support import _ABC_SHA256, Client, Setup, key_of, manifest_of, upload
 
 
 def test_a_full_upload_over_https_verifies(server, setup: Setup):
@@ -209,7 +209,7 @@ def test_a_refusal_that_closes_still_arrives(server, monkeypatch):
                 connection.close()
 
 
-def test_the_server_refuses_a_peer_off_the_lan(server, monkeypatch):
+def test_the_server_refuses_any_other_peer(server, monkeypatch):
     client, _ = server
     seen = []
 
@@ -220,9 +220,47 @@ def test_the_server_refuses_a_peer_off_the_lan(server, monkeypatch):
     monkeypatch.setattr("gtharness.receive.server.is_lan_peer", off_lan)
     assert client.request("GET", f"/recordings/{_ABC_SHA256}", token="0" * 64) == (
         403,
-        {"error": "only peers on the LAN may connect", "code": "forbidden-peer"},
+        {
+            "error": "only peers on the LAN or in a tailnet (100.64.0.0/10) may connect",
+            "code": "forbidden-peer",
+        },
     ), "before the token"
     assert seen == ["127.0.0.1"]
+
+
+def test_a_tailnet_peer_needs_the_token_and_lan_only_refuses_it(
+    setup: Setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Over loopback, with the peer's address as the socket would give it."""
+    made = receive.credentials(tmp_path / "config", create=True)
+    peer = ""
+    accept = receive.ReceiverServer.get_request
+
+    def from_peer(self: receive.ReceiverServer):
+        connection, (_, port) = accept(self)
+        return connection, (peer, port)
+
+    monkeypatch.setattr(receive.ReceiverServer, "get_request", from_peer)
+    path = f"/recordings/{_ABC_SHA256}"
+    for options in ({}, {"lan_only": True}):
+        running = receive.ReceiverServer(setup.receiver(), made, "127.0.0.1", 0, **options)
+        thread = threading.Thread(target=running.serve_forever, daemon=True)
+        thread.start()
+        client = Client(running.server_address[1], made.token, made.cert_sha256)
+        try:
+            for peer in ("192.168.1.20", "100.101.102.103", "100.63.255.255", "100.128.0.0"):
+                status, answer = client.request("GET", path)
+                if peer.startswith("192.") or (not options and peer == "100.101.102.103"):
+                    assert (status, answer["status"]) == (200, "uploading"), peer
+                    status, answer = client.request("GET", path, token="0" * 64)
+                    assert (status, answer["code"]) == (401, "unauthorized"), peer
+                else:
+                    assert (status, answer["code"]) == (403, "forbidden-peer"), peer
+                    assert ("tailnet" in answer["error"]) == (not options), answer["error"]
+        finally:
+            running.shutdown()
+            running.server_close()
+            thread.join()
 
 
 def test_the_server_binds_no_wildcard_address(setup: Setup, tmp_path: Path):
@@ -269,7 +307,8 @@ def test_a_signal_while_it_starts_ends_it_cleanly(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="SIGTERM is POSIX")
-def test_serve_needs_no_home_or_checkout_paths_and_stops_on_sigterm(tmp_path: Path):
+@pytest.mark.parametrize("lan_only", [False, True])
+def test_serve_needs_no_home_or_checkout_paths_and_stops_on_sigterm(tmp_path: Path, lan_only: bool):
     """As a container runs it: every path an option, no home directory or config file, and
     SIGTERM ending it as Ctrl-C does."""
     made = receive.credentials(tmp_path / "credentials", create=True)
@@ -291,7 +330,7 @@ def test_serve_needs_no_home_or_checkout_paths_and_stops_on_sigterm(tmp_path: Pa
     }
     command = [sys.executable, "-u", "-m", "gtharness.cli", "receive", "serve", *options]
     running = subprocess.Popen(
-        [*command, "--bind", "127.0.0.1", "--port", "0"],
+        [*command, "--bind", "127.0.0.1", "--port", "0", *(["--lan-only"] if lan_only else [])],
         env=environment,
         stdout=subprocess.PIPE,
         text=True,
@@ -300,6 +339,9 @@ def test_serve_needs_no_home_or_checkout_paths_and_stops_on_sigterm(tmp_path: Pa
         assert running.stdout is not None
         line = running.stdout.readline()
         assert made.cert_sha256 in line and str(tmp_path / "inbox") in line
+        line = running.stdout.readline()
+        assert line.startswith("gth receive: accepts connections from the LAN")
+        assert ("a tailnet (100.64.0.0/10; --lan-only refuses it)" in line) == (not lan_only)
         running.send_signal(signal.SIGTERM)
         assert running.wait(timeout=30) == 0
     finally:

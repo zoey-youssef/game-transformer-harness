@@ -5,9 +5,9 @@
 The protocol is code both sides are held to: the names, sizes and patterns
 (:data:`FILE_NAMES`, :data:`MAX_FILE_BYTES`, :func:`check_key`, :func:`check_dir_name`), the
 wire types (:class:`Manifest`, :class:`StatusReport`, :class:`Pairing`) and who may connect
-(:func:`is_lan_peer`). :class:`Receiver` keeps the inbox: it stores every complete upload, and
-files it once :class:`Checker` has replayed it; :class:`ReceiverServer` puts it behind HTTPS;
-:func:`pair` makes the credentials.
+(:func:`is_lan_peer`, :func:`is_tailnet_peer`). :class:`Receiver` keeps the inbox: it stores
+every complete upload, and files it once :class:`Checker` has replayed it;
+:class:`ReceiverServer` puts it behind HTTPS; :func:`pair` makes the credentials.
 
 Python only orchestrates here: a recording is opened and replayed in Rust
 (``_native.Replayer``), one spawned process per recording (one core per process).
@@ -54,6 +54,7 @@ from gtharness.receive.protocol import (
     check_file_name,
     check_key,
     is_lan_peer,
+    is_tailnet_peer,
     recording_key,
 )
 from gtharness.receive.published import Builds, Published
@@ -99,6 +100,7 @@ __all__ = [
     "credentials",
     "credentials_dir",
     "is_lan_peer",
+    "is_tailnet_peer",
     "lan_address",
     "main",
     "pair",

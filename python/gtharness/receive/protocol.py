@@ -111,25 +111,46 @@ def check_dir_name(name: str) -> str:
     return name
 
 
-def is_lan_peer(address: str) -> bool:
-    """Whether a peer at ``address`` may talk to the receiver: private (RFC 1918), link-local
-    or unique-local (IPv6 ULA) addresses and loopback only. Anything else is refused before
-    the token is even looked at, so a receiver that ends up reachable from outside the LAN
-    answers nothing useful there."""
+_LAN = tuple(
+    ipaddress.ip_network(net)
+    for net in (
+        *("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"),  # private (RFC 1918)
+        *("127.0.0.0/8", "169.254.0.0/16"),  # loopback, link-local
+        *("::1/128", "fe80::/10", "fc00::/7"),  # the same, and unique-local (ULA)
+    )
+)
+
+TAILNET = ipaddress.ip_network("100.64.0.0/10")
+"""Where a tailnet's devices have their IPv4 addresses: shared address space (RFC 6598), which
+internet providers also use for their own NAT."""
+
+
+def _peer(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """The IP address of a peer as its socket gives it: without an IPv6 zone, and as IPv4 if it
+    is an IPv4-mapped one. None if it is none."""
     try:
         ip = ipaddress.ip_address(address.split("%", 1)[0])
     except ValueError:
-        return False
+        return None
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    if ip.is_loopback or ip.is_link_local:
-        return True
-    if isinstance(ip, ipaddress.IPv4Address):
-        return any(
-            ip in ipaddress.ip_network(net)
-            for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
-        )
-    return ip in ipaddress.ip_network("fc00::/7")
+        return ip.ipv4_mapped
+    return ip
+
+
+def is_lan_peer(address: str) -> bool:
+    """Whether ``address`` is on the LAN: private (RFC 1918), link-local or unique-local (IPv6
+    ULA) addresses and loopback only. The receiver refuses any peer that is neither this nor
+    :func:`is_tailnet_peer` before the token is even looked at, so one that ends up reachable
+    from the internet answers nothing useful there."""
+    ip = _peer(address)
+    return ip is not None and any(ip in network for network in _LAN)
+
+
+def is_tailnet_peer(address: str) -> bool:
+    """Whether ``address`` is in :data:`TAILNET`. The receiver accepts these too, unless it runs
+    with ``--lan-only`` (docs/upload.md, "From a tailnet")."""
+    ip = _peer(address)
+    return ip is not None and ip in TAILNET
 
 
 class Status(StrEnum):
