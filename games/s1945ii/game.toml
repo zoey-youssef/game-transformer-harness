@@ -1,0 +1,153 @@
+# Strikers 1945 II, Psikyo, on its SH-2 board.
+# Content: names, sizes and CRC-32s from FBNeo (src/burn/drv/psikyo/d_psikyosh.cpp,
+# s1945iiRomDesc), SHA-1s from MAME 0.289 (src/mame/psikyo/psikyosh.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables"). FBNeo's default region, World.
+# Buttons, reset, RAM variables, episode and reward: README.md here.
+
+title = "Strikers 1945 II"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "s1945ii.zip"
+members = [
+  { name = "0h.u13", size = 4194304, crc32 = "1266f67c", sha1 = "cf93423a827aa92aa54afbbecf8509d2590edc9b" },
+  { name = "0l.u4", size = 4194304, crc32 = "bfacf98d", sha1 = "19954f12881e6e95e808bd1f2c2f5a425786727f" },
+  { name = "1_prog_h.u17", size = 524288, crc32 = "4c0fe85e", sha1 = "74f810a1c3e9d629c8b190f68d73ce07b11f77b7" },
+  { name = "1h.u12", size = 4194304, crc32 = "27b32c3e", sha1 = "17a80b3c919d8a282169c019ede8a22d2079c018" },
+  { name = "1l.u3", size = 4194304, crc32 = "2d3332c9", sha1 = "f2e54100a48061bfd589e8765f59ca051176a38b" },
+  { name = "2_prog_l.u18", size = 524288, crc32 = "20a911b8", sha1 = "82ba7b93bd621fc45a4dc2722752077b59a0a233" },
+  { name = "2h.u20", size = 4194304, crc32 = "fabf4334", sha1 = "f8ec43e083b674700f532575f0d067bd49c5aaf7" },
+  { name = "2l.u2", size = 4194304, crc32 = "91ba6d23", sha1 = "fd016a90204b2de43bb709971f7cd891f839de1a" },
+  { name = "3h.u19", size = 4194304, crc32 = "4cd3ca70", sha1 = "5b0a6ea4fe0e821cebe6e840596f648e24dded51" },
+  { name = "3l.u1", size = 4194304, crc32 = "a6c3704e", sha1 = "cb9881e4235cc8e4bcca4c6ccbd8d8d8634e3624" },
+  { name = "eeprom-s1945ii.bin", size = 256, crc32 = "7ac38846", sha1 = "c5f4b05a94211f3c96b8c472adbe634f2e77d753" },
+  { name = "sound.u32", size = 4194304, crc32 = "ba680ca7", sha1 = "b645896e297aad426784aa656bff738e1b33c2a2" },
+]
+[buttons]
+b = "shot"                # FBNeo's button 1: fires
+a = "bomb"                # FBNeo's button 2: bombs
+
+[reset]
+# One player and the first plane. The end is where the d-pad and the buttons answer.
+script = [
+  { press = [], frames = 900 },          # boot and the title sequence
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 90 },           # the ship select comes up
+  { press = ["b"], frames = 8 },         # shot: take the plane under the cursor
+  { press = [], frames = 278 },          # the launch, which any press before 210 cuts short
+]
+
+# The SH-2's work RAM comes as host-endian 32-bit words: a long is `le` at its address, a word `le`
+# at its address with the bit of 2 flipped, a byte at its address with the last two bits flipped.
+[ram.points]              # the first player's score, a long, in the attract demos too
+memory = "system_ram"
+offset = 0x405c4
+size = 4
+encoding = "le"
+
+[ram.score]               # 0 outside a game
+sum = [{ var = "points", when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.ships]
+memory = "system_ram"
+offset = 0x405c2
+size = 1                  # ships with the one in play: 3 at the start, 0 from GAME OVER. A lost
+encoding = "le"           # ship that isn't the last comes off only 91 frames after the hit
+
+[ram.respawn]
+memory = "system_ram"
+offset = 0x406ea
+size = 2                  # counts down from 90 to 0 between a lost ship and the next, 65535
+encoding = "le"           # otherwise
+
+[ram.lives]               # `ships`, but a lost one comes off on the frame it is hit
+sum = [{ var = "ships" }, { when = "ships > 0 && respawn < 65535", times = -1 }]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x405c0
+size = 1                  # the HUD's bombs: 2 for a new ship
+encoding = "le"
+
+[ram.power]
+memory = "system_ram"
+offset = 0x405e4
+size = 1                  # the shot's level: 0 to 3
+encoding = "le"
+
+[ram.clears]
+memory = "system_ram"
+offset = 0x3c877
+size = 1                  # stages cleared: goes up as a stage's results end, 16 at the ending;
+encoding = "le"           # the demos set it too
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x3c6d8
+size = 1                  # 10 in play, 8 between stages, 3 at the endings, 4 name entry, 5 and 9
+encoding = "le"           # before the launch, 0 or 2 on the title and in the demos
+
+[ram.demo]
+memory = "system_ram"
+offset = 0x3c6dc
+size = 1                  # 1 in the attract demos
+encoding = "le"
+
+[ram.music]
+memory = "system_ram"
+offset = 0x3c5c1
+size = 1                  # the tune: 1 to 8 a stage's, 9 to 11 a boss's, 12 from its fall, 13 the
+encoding = "le"           # first ending's, 255 none
+
+[ram.boss]                # 1 from the start of a boss's music to the boss's fall
+sum = [{ when = "demo == 0 && mode == 10 && (music == 9 || music == 10 || music == 11)" }]
+
+[ram.stage]               # stages cleared: 0 in the first, 8 as the second loop starts; 0 outside
+sum = [{ var = "clears", when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.playing]             # 1 from the launch to the end of the continue screen or of the ending
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3) && ships == 0" }]
+
+[ram.cleared]             # the second loop is cleared: the ending
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3) && clears == 16" }]
+
+# The ship's position, in pixels of the upright screen (224 wide, 320 tall): x from the left, y
+# from the bottom, the high words of two 16.16 longs. `y` is -32 from a hit until the next ship
+# flies in, but stays where it was once the last ship is lost. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x405a6
+size = 2
+encoding = "sle"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x405aa
+size = 2
+encoding = "sle"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 50 },           # the ship flies in
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md here, "Reward"): a typical stage of random
+# play pays 76,400 points, so about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000013

@@ -35,6 +35,7 @@ GAMES = {
     "rtype2j": (256, 384),
     "rtypeleoj": (240, 320),
     "salamand": (224, 256),
+    "s1945ii": (320, 224),
     "samesame": (320, 240),
     "samuraia": (320, 224),
     "sonicwi2": (224, 320),

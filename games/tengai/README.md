@@ -51,8 +51,8 @@ has a search script in `searches/`.
 - **`lives` needs `x`.** The character leaves every beaten stage with the same `ship_state` as after
   a hit, but flies off to the right; without `x` each stage would end with a lost ship.
 - **An extra ship comes at 600,000 points**, once: with `points` set just under a mark, `ships` went
-  from 3 to 4 as it passed 600,000, and not at 200,000 to 500,000, 800,000 or 1,000,000. The proof's
-  whole game can't show it, since it keeps setting `ships` to 3.
+  from 3 to 4 as it passed 600,000, and not at 200,000 to 500,000 or at marks from 800,000 to
+  3,000,000. The proof's whole game can't show it, since it keeps setting `ships` to 3.
 - **An episode goes through both loops**, 14 stages, about 96,000 frames of random play with the
   ships filled up.
 
