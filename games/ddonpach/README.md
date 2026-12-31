@@ -86,3 +86,14 @@ score at 0.
 
 A run that may reach the ending needs `credits=1`: the env can't yet tell a clear from a GAME OVER
 (docs/games.md, "Credits").
+
+## Reward
+
+`stage_clear = 1.0`, `life_loss = -1.0`, `score = 0.0000006` (docs/games.md, "Reward").
+
+- **Points**: five whole games of random play with the ship kept alive paid 575,830 to 4,884,430 an
+  area, a median of 1,602,660 over the 30 areas (`points` in the table), so 0.96 at this weight. The
+  first area is the lowest, 0.35 to 0.57, and the last two pay 1.2 to 2.9.
+- **Chains multiply the points**, and random play hardly chains. A player who does earns many times
+  more an area, so the term grows with skill and may outweigh the other two: log `reward_terms`.
+- **The last clear pays 1 too**, as `stage` goes to 6 on it.

@@ -3,7 +3,7 @@
 # Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/cave/d_dodonpachi.cpp,
 # ddonpachRomDesc), SHA-1s from MAME 0.289 (src/mame/atlus/cave.cpp), whose CRC-32 matches for
 # every member (docs/roms.md, "Content tables").
-# RAM variables and continue: README.md here. No [reward] yet.
+# RAM variables and continue: README.md here.
 
 title = "DoDonPachi"
 core = "fbneo"
@@ -144,3 +144,11 @@ continue = [
   { press = ["b"], frames = 8 },         # shot: take SHOT TYPE
   { press = [], frames = 10 },
 ]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). An area is +1 once its results
+# are over, each ship lost -1 (the last through `game_over`, once), and a point 0.0000006, so a
+# typical area's points (a median of 1600000 over 30 areas of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000006
