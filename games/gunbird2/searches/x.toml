@@ -1,0 +1,16 @@
+# Finds `x` (0x85212) again, by its value in savestates of the
+# runs tests/test_pce_ram.py makes (`play-`: random play, `held-`: the ship kept
+# alive, `demo-`: power-on without input; the number is the frame). Written by
+# scripts/pce_ram.py searches.
+space = "system_ram"
+views = ["le2"]
+
+[[step]]
+state = "states/held-13000.state"
+expect = "equals"
+value = 157
+
+[[step]]
+state = "states/play-100.state"
+expect = "equals"
+value = 60

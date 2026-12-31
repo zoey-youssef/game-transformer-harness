@@ -28,6 +28,7 @@ GAMES = {
     "dspirit": (288, 224),
     "espgal": (448, 224),
     "esprade": (320, 240),
+    "gunbird2": (320, 224),
     "imgfight": (384, 256),
     "pulstar": (224, 320),
     "rtype": (256, 384),

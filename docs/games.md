@@ -255,11 +255,13 @@ Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 
 The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`, `games/batsugunsp`,
 `games/ddonpach`, `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`,
-`games/samuraia`). What differs:
+`games/samuraia`, `games/gunbird2`). What differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
-  bit flipped. `match` tries `swap16` too.
+  bit flipped. `match` tries `swap16` too. An SH-2's (Gunbird 2) comes as 32-bit words: a long is
+  `le` at its address, a word `le` at its address with the bit of 2 flipped, a byte at its address
+  with the last two flipped.
 - **Firing**: many of these games fire once a press, so a held shot does nothing more. Compare
   the score of the shot held and tapped at several rates over 8,000 protected frames and several seeds
   (1,000 frames hid a factor of five in 1943 Kai), note them in the README, and give the entry

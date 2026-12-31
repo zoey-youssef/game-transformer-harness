@@ -485,6 +485,16 @@ aspect = 0.75
 auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[gunbird2]
+seed = 1
+deaths = [3470, 4005, 4543]
+game_over = 4543
+first_playing = 1089
+shown = [224, 320]
+aspect = 0.75
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "y", "a"]
+
 [gunhed]
 seed = 1
 deaths = [799, 2070, 2784]

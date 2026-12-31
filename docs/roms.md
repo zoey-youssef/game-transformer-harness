@@ -135,6 +135,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Armed Police Batrider, Battle Bakraid Unlimited, Dogyuun, ESP Ra.De., Espgaluda, Grind Stormer (as V-V), Truxton II | `batrideru`, `bbakraid`, `dogyuun`, `esprade`, `espgal`, `vfive` (in `grindstm.zip`, `in_parent`), `truxton2` | as the rows above; play-only: no RAM variables, so `[episode]` is a stub, and the rest is final. All keep their set's default settings but for the region (below), which each `game.toml` names |
 | 1941: Counter Attack, 1943: The Battle of Midway (as Midway Kaisen), Dragon Spirit, Image Fight, Pulstar, R-Type, R-Type II, R-Type Leo, Salamander | `1941`, `1943j` (in `1943.zip`, `in_parent`), `dspirit`, `imgfight`, `pulstar`, `rtype`, `rtype2j` (in `rtype2.zip`, `in_parent`), `rtypeleoj` (in `rtypeleo.zip`, `in_parent`), `salamand` | as the row above, but `1941` is set to Normal, MAME's default, where FBNeo's is the easiest |
 | Samurai Aces | `samuraia` | as the arcade rows above, with RAM variables (`games/samuraia/README.md`); all of it is final. It keeps its set's default settings |
+| Gunbird 2 | `gunbird2` | as the row above, with RAM variables (`games/gunbird2/README.md`); all of it is final. It keeps FBNeo's default region (International Ver B), as the Japanese one plays the same |
 | Grind Stormer (Genesis, USA) | `grind-stormer-md` | No-Intro, from libretro-database's `metadat/no-intro/` at `ede7f0e`; play-only, as the row above |
 
 FBNeo's driver tables list each member's name, size and CRC-32 but no SHA-1, which `members`
@@ -166,6 +167,7 @@ MAME's CRC-32 and size match FBNeo's:
 | `dspirit` | [`pre90s/d_namcos1.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/pre90s/d_namcos1.cpp) | [`namco/namcos1.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/namco/namcos1.cpp) |
 | `pulstar`, `sonicwi2` | [`neogeo/d_neogeo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/neogeo/d_neogeo.cpp) | [`hash/neogeo.xml`](https://github.com/mamedev/mame/blob/mame0289/hash/neogeo.xml), [`snk/neogeo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/snk/neogeo.cpp) |
 | `samuraia` | [`psikyo/d_psikyo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/psikyo/d_psikyo.cpp) | [`psikyo/psikyo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/psikyo/psikyo.cpp) |
+| `gunbird2` | [`psikyo/d_psikyosh.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/psikyo/d_psikyosh.cpp) | [`psikyo/psikyosh.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/psikyo/psikyosh.cpp) |
 
 MAME 0.289 is the latest MAME release before the FBNeo pin (2026-07-30; the pin is from
 2026-11-10), so its tables are the closest to what FBNeo follows, and the user's sets are MAME

@@ -1,0 +1,147 @@
+# Gunbird 2, Psikyo, on its SH-2 board.
+# Content: names, sizes and CRC-32s from FBNeo (src/burn/drv/psikyo/d_psikyosh.cpp,
+# gunbird2RomDesc), SHA-1s from MAME 0.289 (src/mame/psikyo/psikyosh.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables"). FBNeo's default region, International Ver B.
+# Buttons, reset, RAM variables, episode and reward: README.md here.
+
+title = "Gunbird 2"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "gunbird2.zip"
+members = [
+  { name = "0h.u10", size = 8388608, crc32 = "3df0cb6c", sha1 = "271d276fa0f63d84e458223316a9517865fc2255" },
+  { name = "0l.u3", size = 8388608, crc32 = "5c826bc8", sha1 = "74fb6b242b4c5fe5365cfcc3029ed6da4cf3a621" },
+  { name = "1_prog_h.u17", size = 524288, crc32 = "7328d8bf", sha1 = "c640de1ab5b32400b2d77e0dc6e3ee0f78ab7803" },
+  { name = "1h.u11", size = 8388608, crc32 = "4ee0103b", sha1 = "29bbe0162dda39919fcd188ea4a6b7b5f20366ff" },
+  { name = "1l.u4", size = 8388608, crc32 = "1558358d", sha1 = "e3b9c3da4e9b29ffa9568b57d14fe2b600aead68" },
+  { name = "2_prog_l.u16", size = 524288, crc32 = "76f934f0", sha1 = "cf197796d66f15639a6b3d5311c18da33cefd06b" },
+  { name = "2h.u12", size = 8388608, crc32 = "bc8a41df", sha1 = "90460b11eea778f17cf8be67430e2ab149680686" },
+  { name = "2l.u5", size = 8388608, crc32 = "e1c7a7b8", sha1 = "b5f6e5d53e21928197773df7dde0e7c83f4082af" },
+  { name = "3_pdata.u1", size = 524288, crc32 = "a5b697e6", sha1 = "947f124fa585c2cf77c6571af7559bd652897b89" },
+  { name = "3h.u13", size = 4194304, crc32 = "f41bbf2b", sha1 = "b705274e392541e2f513a4ae4bae543c03be0913" },
+  { name = "3l.u6", size = 4194304, crc32 = "0229d37f", sha1 = "f9d98d1d2dda2d552b2a46c76b4c7fc84b1aa4c6" },
+  { name = "eeprom-gunbird2.bin", size = 256, crc32 = "7ac38846", sha1 = "c5f4b05a94211f3c96b8c472adbe634f2e77d753" },
+  { name = "sound.u9", size = 4194304, crc32 = "f19796ab", sha1 = "b978f0550ebd675e8ce9d9edcfcc3f6214e49e8b" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires
+a = "bomb"                # FBNeo's button 2: bombs
+y = "aux1"                # FBNeo's button 3: a melee attack, which takes a level of the power gauge
+
+[reset]
+# One player and the first character. The end is where the d-pad and the buttons answer.
+script = [
+  { press = [], frames = 900 },          # boot and the title sequence
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 90 },           # the ship select comes up
+  { press = ["b"], frames = 8 },         # shot: take the character under the cursor
+  { press = [], frames = 111 },          # the launch: the d-pad answers from 101
+]
+
+# The SH-2's work RAM comes as host-endian 32-bit words: a long is `le` at its address, a word `le`
+# at its address with the bit of 2 flipped, a byte at its address with the last two bits flipped.
+[ram.points]              # the first player's score, a long, in the attract demos too
+memory = "system_ram"
+offset = 0x85230
+size = 4
+encoding = "le"
+
+[ram.score]               # 0 outside a game
+sum = [{ var = "points", when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.ships]
+memory = "system_ram"
+offset = 0x8522e
+size = 1                  # ships with the one in play: 3 at the start, 0 from GAME OVER. A lost
+encoding = "le"           # ship that isn't the last comes off only 91 frames after the hit
+
+[ram.respawn]
+memory = "system_ram"
+offset = 0x8537e
+size = 2                  # counts down from 90 to 0 between a lost ship and the next, 65535
+encoding = "le"           # otherwise
+
+[ram.lives]               # `ships`, but a lost one comes off on the frame it is hit
+sum = [{ var = "ships" }, { when = "ships > 0 && respawn < 65535", times = -1 }]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x8522c
+size = 1                  # the HUD's bombs: 2 for a new ship
+encoding = "le"
+
+[ram.power]
+memory = "system_ram"
+offset = 0x85258
+size = 1                  # the shot's level: 0 to 3
+encoding = "le"
+
+[ram.clears]
+memory = "system_ram"
+offset = 0x7cac3
+size = 1                  # stages cleared: goes up as a stage's results end, 14 at the ending; kept
+encoding = "le"           # on the title after it
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x7c944
+size = 1                  # 10 in play, 8 and 3 under the scenes between stages and the endings, 4
+encoding = "le"           # name entry, 2 on the title and in the demos, 5 and 9 before the launch
+
+[ram.demo]
+memory = "system_ram"
+offset = 0x7c948
+size = 1                  # 1 in the attract demos
+encoding = "le"
+
+[ram.stage]               # stages cleared: 0 in the first, 7 as the second loop starts; 0 outside
+sum = [{ var = "clears", when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.playing]             # 1 from the launch to the end of the continue screen or of the ending
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3) && ships == 0" }]
+
+[ram.cleared]             # the second loop is cleared: the ending
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3) && clears == 14" }]
+
+# The ship's position, in pixels of the upright screen (224 wide, 320 tall): x from the left, y
+# from the bottom, the high words of two 16.16 longs. `y` is -32 from a hit until the next ship
+# flies in, but stays where it was once the last ship is lost. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x85212
+size = 2
+encoding = "sle"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x85216
+size = 2
+encoding = "sle"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 41 },           # the ship flies in
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md here, "Reward"): a typical stage of random
+# play pays 90,700 points, so about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000011
