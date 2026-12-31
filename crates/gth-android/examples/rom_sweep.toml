@@ -749,6 +749,16 @@ aspect = 0.75
 auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[samuraia]
+seed = 1
+deaths = [2166, 2732, 3652]
+game_over = 3652
+first_playing = 1159
+shown = [224, 320]
+aspect = 0.75
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [sidearms-pce]
 seed = 1
 deaths = []
