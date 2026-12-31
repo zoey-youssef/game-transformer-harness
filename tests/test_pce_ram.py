@@ -391,6 +391,29 @@ def test_the_rules_refuse_what_no_game_does(new: dict[str, int]):
         pce_ram.Game(START).step(1, START | new)
 
 
+def test_a_score_may_read_low_for_one_frame_only_where_the_entry_says_so():
+    def after(*scores: int) -> pce_ram.Game:
+        game = pce_ram.Game(START | {"score": 900}, torn=True)
+        for frame, score in enumerate(scores, 1):
+            game.step(frame, game.before | {"score": score})
+        return game
+
+    assert after(10, 1010, 1010).before["score"] == 1010
+    assert after(10, 900).before["score"] == 900
+    for scores in ((10, 20), (10, 10), (10, 890)):
+        with pytest.raises(HarnessError, match="frame 2"):
+            after(*scores)
+
+
+def test_teal_icons_are_counted_by_slot():
+    patch = np.full((4, 48, 3), 120, np.uint8)
+    patch[1:3, 4:12] = (0, 160, 140)
+    patch[1:3, 22:26] = (0, 160, 140)
+    assert [pce_ram.filled(patch, 16, least) for least in (1, 8, 9, 17)] == [2, 2, 1, 0]
+    patch[:, 32:] = (60, 255, 40)  # a green shot behind the last one
+    assert pce_ram.filled(patch, 16, 8) == 2
+
+
 def test_ships_are_lost_around_the_end_of_every_stage():
     frames = pce_ram.boundary_frames({"held": {"stages": [5000], "cleared": 9000}})
     assert frames == [[3500, 4600, 4900, 5020, 5100, 5300, 5700, 6500], [7500, 8600, 8900]]

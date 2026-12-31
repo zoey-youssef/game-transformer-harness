@@ -18,7 +18,12 @@
 #              after a lost ship in which neither is read; `zeros`, how many places zeros fill
 #              up, so that a zero has to stand left of the number; `bar`, instead of `ships`,
 #              the energy bar of a game with one ship, read on every frame; `start`, frames of a
-#              game before the HUD is there; `blank`, true where a score of 0 isn't drawn)
+#              game before the HUD is there; `blank`, true where a score of 0 isn't drawn;
+#              `pushed`, a byte that isn't 0 while a boss's bar is there, and how many rows lower
+#              the ships are then; `share`, how much of a digit's shape has to be there, 0.95 without
+#              it; `teal`, for teal icons that turn: how wide a ship's place is, and the least teal
+#              pixels in a full one; `lead`, how many frames before `lives` the picture loses a
+#              ship)
 #   continued  the variables after three continues in a row, the first in the second stage
 #   held       a whole game: the frames `stage` goes up at and `cleared` turns 1 at; for a game with
 #              `boss` and no `scroll`, `fights` too, each as [frame `boss` turns 1, frame it turns 0],
@@ -50,6 +55,9 @@
 #
 # `recorded`, by hand, is how many frames of play the recording test exports, for a game whose random
 # play scores nothing in the 600 it takes otherwise.
+#
+# `torn`, by hand, is true where a frame may end in the middle of an addition to the score, which then
+# reads too low for that frame.
 #
 # `unsearched`, by hand, names variables no search script can find, with the reason, and `copies` the
 # offsets that hold the same as a variable on every frame, so that its script leaves them too.

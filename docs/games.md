@@ -289,7 +289,9 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   digit and the ships in reserve are drawn), `pin` and the test learn what each digit and each
   number of ships looks like, read them off the random games and compare them with `score` and
   `lives` (`screen` in the table), each digit once it has settled for 40 frames. A digit that
-  differs fails the test, wherever the variable changes, and so does one left of the number.
+  differs fails the test, wherever the variable changes, and so does one left of the number. The
+  other keys of `hud`, in the table's header, are for a HUD that comes late, moves, or draws ships
+  that turn; `torn` is for a score that a frame may end in the middle of adding to.
 - **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
   may hold `lives` too. The run then loses ships, which its `lost` counts.
 - **One plane with an energy bar** (1943 Kai): `lives` is 1 until it is lost, and `hud.bar` instead of

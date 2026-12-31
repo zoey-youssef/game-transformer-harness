@@ -71,7 +71,8 @@ class Machine:
     def __init__(self, game_id: str, content: Path, core_path: Path):
         self.game_id = game_id
         self.config = _native.GameConfig.load(GAMES_DIR / game_id / "game.toml")
-        self.fire = tuple(table().get(game_id, {}).get("fire", (1, 0)))
+        entry = table().get(game_id, {})
+        self.fire, self.torn = tuple(entry.get("fire", (1, 0))), entry.get("torn", False)
         # The shot and the other main button: II and I, or the other way round (M.U.S.H.A.).
         swapped = raw_config(game_id)["buttons"].get("a") == "shot"
         self.shot, self.other = (ONE, II) if swapped else (II, ONE)
@@ -257,10 +258,13 @@ def changes(column: np.ndarray, limit: int) -> Changes:
 class Game:
     """The rules every finished game keeps, checked frame by frame in play (docs/games.md, "RAM
     variables"): a lost ship takes `lives` down by one or `game_over` to 1, the score never
-    falls, `stage` goes up by one, and `playing` stays 1."""
+    falls, `stage` goes up by one, and `playing` stays 1. `torn`: a frame may end while the game
+    adds to the score, between a digit and the carry out of it, so that it reads too low; the
+    next frame then has to read at least what the one before did."""
 
-    def __init__(self, ram: dict[str, int]):
+    def __init__(self, ram: dict[str, int], torn: bool = False):
         self.before = ram
+        self.torn, self.least = torn, 0
         self.losses: list[list[int]] = []  # [frame, lives, game_over] after each lost ship
         self.extends: list[int] = []
         self.stages: list[int] = []
@@ -278,7 +282,10 @@ class Game:
         self.check(frame, more in (-1, 0, 1) and over in (0, 1), ram)
         # With the last ship `lives` stays at 0, or falls to it if it counts the ship in play.
         self.check(frame, not over or (more <= 0 and ram["lives"] == 0), ram)
-        self.check(frame, ram["score"] >= was["score"], ram)
+        self.check(frame, ram["score"] >= self.least, ram)
+        whole = ram["score"] >= was["score"]
+        self.check(frame, whole or (self.torn and not self.least), ram)
+        self.least = 0 if whole else was["score"]
         self.check(frame, ram["stage"] - was["stage"] in (0, 1), ram)
         if more < 0 or over:
             self.losses.append([frame, ram["lives"], ram["game_over"]])
@@ -309,7 +316,7 @@ def scripted(machine: Machine, script: list[tuple[int, int]]) -> None:
 def random_game(machine: Machine, seed: int, limit: int = 60000) -> dict:
     """One credit of random play, from the reset to the episode's end, which is GAME OVER."""
     machine.reset()
-    game = Game(machine.ram)
+    game = Game(machine.ram, machine.torn)
     spare = game.before["lives"]
     for frame in play(machine, machine.random_play(seed, tap=0.1), []):
         game.step(frame, machine.ram)
@@ -340,7 +347,7 @@ def held_game(
     fights, `on`, and outside them, `off`: a test holds the config to them, later stages too, and
     a boss's tune the config doesn't know shows among the `off` ones."""
     machine.reset()
-    game = Game(machine.ram)
+    game = Game(machine.ram, machine.torn)
     fights = [] if "boss" in machine.ram and "scroll" not in machine.ram else None
     names = [] if fights is None else boss_inputs(raw_config(machine.game_id))
     seen: list[set[tuple[int, ...]]] = [set(), set()]
@@ -454,7 +461,7 @@ def lose_near(machine: Machine, entry: dict, states: dict[int, bytes | None]) ->
         for start in frames:
             machine.core.unserialize(states[start])
             let_go(machine, entry["held"])
-            game = Game(machine.ram)
+            game = Game(machine.ram, machine.torn)
             for frame in play(machine, machine.random_play(start), []):
                 ram = machine.ram
                 if ram["cleared"]:
@@ -497,9 +504,11 @@ def shapes(values: np.ndarray, patches: np.ndarray) -> dict[int, tuple[np.ndarra
     return found
 
 
-def read_back(patches: np.ndarray, known: dict[int, tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
-    """The value each patch shows, -1 if none: of the shapes it has 95% of, the one with the most
-    pixels right, less three for each wrong one. So an 8 isn't read as a 3, whose pixels it has
+def read_back(
+    patches: np.ndarray, known: dict[int, tuple[np.ndarray, np.ndarray]], share: float = 0.95
+) -> np.ndarray:
+    """The value each patch shows, -1 if none: of the shapes it has a `share` of, the one with the
+    most pixels right, less three for each wrong one. So an 8 isn't read as a 3, whose pixels it has
     too, nor a 6 as an 8, which has a pixel or two more."""
     colors = (patches.astype(np.int64) @ (1 << 16, 1 << 8, 1)).reshape(len(patches), -1)
     best, most = np.full(len(patches), -1), np.full(len(patches), -np.inf)
@@ -509,9 +518,18 @@ def read_back(patches: np.ndarray, known: dict[int, tuple[np.ndarray, np.ndarray
             continue
         right = (colors[:, mask] == color[mask]).sum(axis=1)
         points = right - 3 * (size - right)
-        better = (right >= 0.95 * size) & (points > most)
+        better = (right >= share * size) & (points > most)
         best[better], most[better] = value, points[better]
     return best
+
+
+def filled(patch: np.ndarray, width: int, least: int) -> int:
+    """How many of a row of slots, each `width` pixels wide, hold a teal icon: `least` pixels of
+    that color. For icons that turn, which `shapes` finds no steady pixels in."""
+    red, green, blue = np.moveaxis(patch.astype(int), 2, 0)
+    teal = (green > red + 60) & (blue > red + 20) & (green > 90)
+    slots = teal.reshape(len(patch), -1, width)
+    return int((slots.sum(axis=(0, 2)) >= least).sum())
 
 
 def screen(machine: Machine, entry: dict) -> dict[str, int]:
@@ -524,18 +542,24 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
     first digit has to show one; `hud.after`: frames after a lost ship in which it may be gone or
     behind, and isn't read (without it the digits are, and the ships after `FOLLOWS`); `hud.start`:
     frames of a game before the HUD is there, which aren't read; `hud.blank`: a score of 0 isn't
-    drawn, so its digit isn't read. Returns the digits compared, how many of them the picture didn't
-    show clearly, how often the place left of the number was looked at, and the ships whose loss the
-    picture shows too."""
+    drawn, so its digit isn't read; `hud.pushed`: a byte of the work RAM and how many rows lower the
+    ships are while it isn't 0, for the bar of a boss (they aren't read while they move);
+    `hud.share`: how much of a digit's shape has to be there; `hud.teal`: the ships are teal icons
+    that turn, counted by `filled` (its width and least), the fewest in 30 frames, as teal shots
+    pass behind the empty places; `hud.lead`: frames the picture loses a ship before `lives`.
+    Returns the digits compared, how many of them the picture didn't show clearly, how often the
+    place left of the number was looked at, and the ships whose loss the picture shows too."""
     top, left, height, width = entry["hud"]["digits"]
     # Without ships in reserve, the bar of the one ship's energy.
     y, x, tall, wide = entry["hud"].get("ships") or entry["hud"]["bar"]
+    pusher, lower = entry["hud"].get("pushed", (None, 0))
     quiet, places = entry["hud"].get("after", 0), entry["hud"].get("zeros", 0)
     start, blank = entry["hud"].get("start", 0), entry["hud"].get("blank", False)
     digits, left_of, ships, energy = [], [], [], []
     for number, game in enumerate(entry["games"]):
         machine.reset()
         last, since, same = "", np.zeros(12, int), 0
+        pushed, moving = False, 0
         fell = {frame + gap for frame, *_ in game["losses"] for gap in range(quiet)}
         inputs = itertools.islice(machine.random_play(game["seed"], tap=0.1), game["losses"][-1][0])
         for frame in play(machine, inputs, []):
@@ -555,13 +579,20 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
                 at = left - len(text) * width
                 left_of.append(picture[top : top + height, at : at + width])
             last = text
-            patch = picture[y : y + tall, x : x + wide]
+            if pusher is not None and pushed != bool(machine.work[pusher]):
+                pushed, moving = not pushed, SETTLED
+            if moving:
+                moving -= 1
+                continue
+            at = y + lower * pushed
+            patch = picture[at : at + tall, x : x + wide]
             ships.append((number, frame, ram["lives"], patch))
             energy.append(ram.get("energy", 0))
     values = np.array([value for value, _ in digits])
     patches = np.array([patch for _, patch in digits])
     known = shapes(values, patches)
-    seen = read_back(patches, known)
+    share = entry["hud"].get("share", 0.95)
+    seen = read_back(patches, known, share)
     wrong = (seen >= 0) & (seen != values)
     if set(known) != set(range(10)) or min(mask.sum() for mask, _ in known.values()) < LEAST:
         raise HarnessError(
@@ -571,14 +602,19 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
         raise HarnessError(
             f"{wrong.sum()} of {len(values)} digits on the screen aren't the score's"
         )
-    beside = read_back(np.array(left_of), known)
+    beside = read_back(np.array(left_of), known, share)
     more = int((beside != 0).sum() if places else (beside >= 0).sum())
     if more:
         raise HarnessError(f"{more} of {len(left_of)} numbers on the screen are longer")
     counts = {"digits": len(values), "unread": int((seen < 0).sum()), "ends": len(left_of)}
     if "bar" in entry["hud"]:
         return counts | lit_bars(ships, energy)
-    return counts | shown_losses(ships, entry["hud"].get("after", FOLLOWS))
+    shown = None
+    if "teal" in entry["hud"]:
+        counted = [filled(patch, *entry["hud"]["teal"]) for *_, patch in ships]
+        shown = np.array([min(counted[max(0, i - 29) : i + 1]) for i in range(len(counted))])
+    after, lead = entry["hud"].get("after", FOLLOWS), entry["hud"].get("lead", 0)
+    return counts | shown_losses(ships, after, shown, lead)
 
 
 def lit_bars(ships: list[tuple[int, int, int, np.ndarray]], energy: list[int]) -> dict[str, int]:
@@ -598,10 +634,15 @@ def lit_bars(ships: list[tuple[int, int, int, np.ndarray]], energy: list[int]) -
 
 
 def shown_losses(
-    ships: list[tuple[int, int, int, np.ndarray]], after: int = FOLLOWS
+    ships: list[tuple[int, int, int, np.ndarray]],
+    after: int = FOLLOWS,
+    shown: np.ndarray | None = None,
+    lead: int = 0,
 ) -> dict[str, int]:
     """Compares the ships in reserve on the picture with `lives` over whole games: the picture has
-    to lose one where `lives` does, at most `after` frames later, and nowhere else."""
+    to lose one where `lives` does, at most `after` frames later, and nowhere else. `shown`: the
+    ships each picture shows, where they are counted (`filled`) and not told by their shapes;
+    `lead`: how many frames before `lives` the picture may lose one."""
     games, frames, lives = (np.array([row[i] for row in ships]) for i in range(3))
     patches = np.array([row[3] for row in ships])
     # Each stretch between lost and won ships, less the time the HUD takes to follow, shows one
@@ -613,17 +654,17 @@ def shown_losses(
         falls = set(frames[mine][1:][more < 0].tolist())
         edges = [frames[mine][0] - after - 1, *frames[mine][1:][more != 0], frames[mine][-1] + 1]
         for start, end in itertools.pairwise(edges):
-            inside = mine & (frames > start + after) & (frames < end)
+            inside = mine & (frames > start + after) & (frames < end - lead)
             if inside.any():
                 stretches.append((game, start, end, inside, int(start) in falls))
     settled = np.any([inside for *_, inside, _ in stretches], axis=0)
     known = shapes(lives[settled], patches[settled])
     sizes = {value: int(mask.sum()) for value, (mask, _) in known.items()}
-    seen, compared = read_back(patches, known), 0
+    seen, compared = read_back(patches, known) if shown is None else shown, 0
     for game, start, end, inside, lost in stretches:
         value = int(lives[inside][0])
         reading = Counter(seen[inside].tolist())
-        wanted = value if sizes[value] >= LEAST else -1
+        wanted = value if shown is not None or sizes[value] >= LEAST else -1
         if reading.most_common(1)[0][0] != wanted or reading[wanted] < 0.8 * inside.sum():
             raise HarnessError(
                 f"game {game}, frames {start} to {end}: `lives` {value}, screen {reading}"
@@ -699,7 +740,7 @@ def idle(
 def second_stage(machine: Machine, held: dict, inputs: Iterator[int]) -> Game:
     """Plays the `held` run to 1200 frames into the second stage, then takes the hold off."""
     machine.reset()
-    game = Game(machine.ram)
+    game = Game(machine.ram, machine.torn)
     after = 0
     for frame in play(machine, inputs, [tuple(hold) for hold in held["hold"]]):
         game.step(frame, machine.ram)
@@ -733,7 +774,7 @@ def continued(machine: Machine, entry: dict, times: int = 3) -> list[dict[str, i
         back = ram["playing"] == 1 and not ram["game_over"] and not ram["cleared"]
         game.check(frame, back and ram["stage"] == game.before["stage"], ram)
         found.append({name: ram[name] for name in ("lives", "score", "stage")})
-        game = Game(ram)
+        game = Game(ram, machine.torn)
     return found
 
 
@@ -1322,7 +1363,7 @@ def timing(machine: Machine, args: argparse.Namespace) -> None:
         for number, start in enumerate(starts, 2):
             machine.core.unserialize(states[start])
             let_go(machine, held)
-            to_game_over(machine, Game(machine.ram), machine.random_play(start))
+            to_game_over(machine, Game(machine.ram, machine.torn), machine.random_play(start))
             state = machine.core.serialize()
             if number == 2:
                 continue_timing(machine, state, args.longest, "stage 2")
@@ -1372,7 +1413,7 @@ def losses(machine: Machine, args: argparse.Namespace) -> None:
     pictures = []
     for seed in itertools.count(args.seed):
         machine.reset()
-        game, due, listed = Game(machine.ram), [], []
+        game, due, listed = Game(machine.ram, machine.torn), [], []
         for frame in play(machine, machine.random_play(seed, tap=0.1), []):
             game.step(frame, machine.ram)
             if len(game.losses) > len(listed) + len(due):
