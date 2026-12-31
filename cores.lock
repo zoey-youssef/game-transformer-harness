@@ -21,6 +21,7 @@ library_version = "v1.0.0.03 261222 GITec95617"
 
 [cores.fbneo.artifacts]
 aarch64-apple-darwin = "75f44bc9594cb169880f78935f31701b271ba4b24627bd3d4dbe30d6b5561734"
+aarch64-linux-android = "b9be6d74e6a5aa2ae0e20cbda04511027a2b166f6d0992083a7ddcd18b6b48c2"
 x86_64-pc-windows-msvc = "6b7bbfda6065ce7e2edd0c60b540dafc59468620247b482e97560ba57871f497"
 x86_64-unknown-linux-gnu = "130c5d1cc0298f7f775d76a1dc04f1c3a18f5ae5b4207adc05461506239418e1"
 
