@@ -147,7 +147,7 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
     and after the end of each stage, with `stage` never going back, and the last ship, with a
     continue after it, late stages and high scores among them; then each search script on the
     savestates of that run and of the others: it leaves its variable's bytes, and `copies`. A few
-    minutes a game."""
+    minutes a game; a slow one plays only its first stages (`tested`)."""
     loaded, entry = machine(game), GAMES[game]
     wanted: dict[str, list[int]] = {"play": [], "held": [], "demo": []}
     for path in scripts(game):
@@ -156,10 +156,15 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
             wanted[run].append(int(frame))
     held = dict.fromkeys(itertools.chain(wanted.pop("held"), *pce_ram.boundary_frames(entry)))
     settings = {key: entry["held"][key] for key in ("seed", "hold", "tap") if key in entry["held"]}
-    assert settings | pce_ram.held_game(loaded, settings, held) == entry["held"]
-    assert pce_ram.lose_near(loaded, entry, held) == entry["near"]
+    ends, stop = entry.get("tested"), pce_ram.tested_until(entry)
+    whole = pce_ram.held_game(loaded, settings, held, stop=stop)
+    if ends:
+        assert whole == {"stages": entry["held"]["stages"][:ends]}
+    else:
+        assert settings | whole == entry["held"]
+    assert pce_ram.lose_near(loaded, entry, held) == entry["near"][:ends]
     if "continued" in entry:
-        assert pce_ram.continue_near(loaded, entry, held) == entry["near_continued"]
+        assert pce_ram.continue_near(loaded, entry, held) == entry["near_continued"][:ends]
 
     states = pce_ram.save_moments(loaded, entry, wanted)
     states |= {f"held-{frame}": state for frame, state in held.items()}
@@ -467,6 +472,14 @@ def test_the_last_ship_allows_for_one_the_game_has_still_to_take_off(monkeypatch
     )
     pce_ram.last_ship(machine, {"games": [{"losses": [[5, 2, 0], [9, 1, 0], [12, 0, 1]]}]})
     assert writes == [(7, written)]
+
+
+def test_a_slow_game_is_tested_up_to_some_stage_ends():
+    entry = {"held": {"stages": [9000, 20000, 30000], "cleared": 41000}}
+    assert len(pce_ram.boundary_frames(entry)) == 4 and pce_ram.tested_until(entry) is None
+    entry["tested"] = 2
+    assert [frames[3] for frames in pce_ram.boundary_frames(entry)] == [9020, 20020]
+    assert pce_ram.tested_until(entry) == 21500
 
 
 def test_random_play_presses_the_shot_it_is_given():

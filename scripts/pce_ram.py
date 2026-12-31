@@ -320,9 +320,15 @@ def random_game(machine: Machine, seed: int, limit: int = 60000) -> dict:
     return {"seed": seed, "losses": game.losses, "score": end["score"], "stage": end["stage"]}
 
 
-def held_game(machine: Machine, entry: dict, save: dict[int, bytes | None], limit=600000) -> dict:
+def held_game(
+    machine: Machine,
+    entry: dict,
+    save: dict[int, bytes | None],
+    limit: int = 600000,
+    stop: int | None = None,
+) -> dict:
     """A whole game with the ship kept alive (`armour`), to its ending. Fills in `save`
-    ({frame: savestate})."""
+    ({frame: savestate}). With `stop`, only up to that frame: returns the `stages` until then."""
     machine.reset()
     game = Game(machine.ram)
     holds = [tuple(hold) for hold in entry["hold"]]
@@ -334,6 +340,8 @@ def held_game(machine: Machine, entry: dict, save: dict[int, bytes | None], limi
             break
         game.step(frame, ram)
         game.check(frame, not machine.config.terminated(ram) and frame < limit, ram)
+        if frame == stop:
+            return {"stages": game.stages}
     ending = ram
     game.check(frame, machine.config.terminated(ending) and not ending["game_over"], ending)
     return {
@@ -351,11 +359,16 @@ NEAR = (-1500, -400, -100, 20, 100, 300, 700, 1500)
 
 def boundary_frames(entry: dict) -> list[list[int]]:
     """The frames of the held game to lose ships from, a list for each time `stage` goes up and one
-    for the ending."""
+    for the ending. With `tested`, only for the first stages it counts."""
     held = entry["held"]
     ends = [*held["stages"], held["cleared"]]
     frames = [[end + gap for gap in NEAR if end + gap < held["cleared"]] for end in ends]
-    return [found for found in frames if found]
+    return [found for found in frames if found][: entry.get("tested")]
+
+
+def tested_until(entry: dict) -> int | None:
+    """The last frame of the held game the test plays, None for all of it (`tested`)."""
+    return boundary_frames(entry)[-1][-1] if "tested" in entry else None
 
 
 def lives_offsets(ram: dict[str, dict]) -> set[int]:
@@ -956,14 +969,14 @@ def viewed(dump: np.ndarray, variable: dict) -> np.ndarray:
 
 
 def moments(entry: dict) -> dict[str, list[int]]:
-    """The frames whose savestates the search scripts may load, by run."""
+    """The frames whose savestates the search scripts may load, by run: those the test plays."""
     lost = [frame for frame, *_ in entry["games"][0]["losses"]]
     ends = [frame + 400 for frame in entry["held"]["stages"]]
-    cleared = entry["held"]["cleared"]
-    held = {*range(500, cleared, max(500, cleared // 40)), *(f for f in ends if f < cleared)}
+    last = tested_until(entry) or entry["held"]["cleared"]
+    held = {*range(500, last, max(500, last // 40)), *(f for f in ends if f < last)}
     return {
         "play": sorted({*range(100, lost[-1], 150), *lost}),
-        "held": sorted({*held, cleared}),
+        "held": sorted({*held, last}),
         "demo": list(range(400, entry["demo"]["frames"], 400)),
     }
 
@@ -1324,8 +1337,9 @@ def table() -> dict[str, dict]:
 
 def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     """Measures a game's entry anew and writes it to the table once all of it is known. What is
-    set by hand stays: comments, `unsearched`, `odd`, the settings of `held` and `demo`."""
-    entry = table()[game_id]
+    set by hand stays: comments, `unsearched`, `odd`, the settings of `held` and `demo`. It plays
+    the whole game even if the test doesn't (`tested`)."""
+    entry = {key: value for key, value in table()[game_id].items() if key != "tested"}
     held, settings = entry["held"], entry["demo"]
     kept = {key: held[key] for key in ("seed", "hold", "tap") if key in held}
     games = [random_game(machine, seed) for seed in range(1, args.games + 1)]

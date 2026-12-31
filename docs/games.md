@@ -243,7 +243,9 @@ game:
    `searches GAME` writes the search scripts. A script that leaves more than one offset means a
    copy: find which one the game reads by writing both, and name the other in the entry's `copies`
    if nothing ever tells them apart. A byte the runs never move (the top
-   digit of the score) goes in the entry's `unsearched`.
+   digit of the score) goes in the entry's `unsearched`. The test of a game should take at most about
+   5 minutes: `tested = N` in a slow one's entry has it play the held game only up to the Nth stage
+   end. `pin` still plays it whole, so after a core bump run it again: no change is the full check.
 10. **README**, the row in docs/roms.md, the test and the ROM sweep ("Adding a game", steps 7 to
     10). The `[reward]` table can wait until the game joins training.
 

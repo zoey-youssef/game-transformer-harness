@@ -37,6 +37,10 @@
 #   demo       without input, from power-on and after a game: how often `lives` or `game_over`
 #              says a ship is lost in each
 #
+# `tested`, by hand, is for a game too slow to play whole in the test: how many stage ends it plays the
+# held game up to, and loses ships around. The rest of `held`, `near` and `near_continued` is what
+# `pin` measured: running it again and finding no change checks the whole game.
+#
 # `unsearched`, by hand, names variables no search script can find, with the reason, and `copies` the
 # offsets that hold the same as a variable on every frame, so that its script leaves them too.
 
