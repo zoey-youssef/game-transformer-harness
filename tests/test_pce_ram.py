@@ -69,6 +69,20 @@ def test_the_config_has_what_training_needs(game: str):
     assert not alone or "boss" in GAMES[game]["demo"]["still"]
 
 
+@pytest.mark.parametrize("game", [game for game in GAMES if "fights" in GAMES[game]["held"]])
+def test_boss_is_on_where_the_pinned_game_had_a_fight(game: str):
+    """Needs no ROM: the config's `boss` at every set of values its variables had in the whole game
+    `pin` played, which the other tests play only the first stages of."""
+    held = GAMES[game]["held"]
+    text = (GAMES_DIR / game / "game.toml").read_text(encoding="utf-8")
+    assert held["names"] == pce_ram.boss_inputs(tomllib.loads(text))
+    for boss, seen in ((1, held["on"]), (0, held["off"])):
+        assert seen
+        for values in seen:
+            ram = dict(zip(held["names"], values, strict=True))
+            assert pce_ram.boss_of(text, ram) == boss, ram
+
+
 def test_every_hucard_with_ram_variables_is_in_the_table():
     """Needs no ROM. Gunhed came first and has a test file of its own."""
     found = set()

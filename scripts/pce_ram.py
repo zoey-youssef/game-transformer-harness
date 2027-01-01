@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import itertools
+import json
 import random
 import re
 import struct
@@ -330,15 +331,22 @@ def held_game(
     """A whole game with the ship kept alive (`armour`), to its ending. Fills in `save`
     ({frame: savestate}). With `stop`, only up to that frame: returns the `stages` until then. A
     game with `boss` and no `scroll`, which `scrolling` leaves out, gets its `fights` too, as
-    [frame `boss` turns 1, frame it turns 0]: one a stage, over before the stage is."""
+    [frame `boss` turns 1, frame it turns 0]: one a stage, over before the stage is. Over the whole
+    game it also gets the values the variables of `boss`'s conditions (`names`) had together in the
+    fights, `on`, and outside them, `off`: a test holds the config to them, later stages too, and
+    a boss's tune the config doesn't know shows among the `off` ones."""
     machine.reset()
     game = Game(machine.ram)
     fights = [] if "boss" in machine.ram and "scroll" not in machine.ram else None
+    names = [] if fights is None else boss_inputs(raw_config(machine.game_id))
+    seen: list[set[tuple[int, ...]]] = [set(), set()]
     holds = [tuple(hold) for hold in entry["hold"]]
     for frame in play(machine, machine.random_play(entry["seed"], entry.get("tap", 0.0)), holds):
         ram = machine.ram
         if frame in save:
             save[frame] = machine.core.serialize()
+        if names:
+            seen[ram["boss"]].add(tuple(ram[name] for name in names))
         if fights is not None and ram["boss"] != bool(fights and len(fights[-1]) == 1):
             if ram["boss"]:
                 fights.append([frame])
@@ -356,13 +364,32 @@ def held_game(
     game.check(frame, machine.config.terminated(ending) and not ending["game_over"], ending)
     if fights is not None:
         game.check(frame, fought(fights, len(game.stages) + 1), ending | {"fights": fights})
-    return ({} if fights is None else {"fights": fights}) | {
+    off, on = (sorted(map(list, values)) for values in seen)
+    found = {} if fights is None else {"fights": fights, "names": names, "on": on, "off": off}
+    return found | {
         "stages": game.stages,
         "cleared": frame,
         "score": ending["score"],
         "lives": ending["lives"],
         "lost": len(game.losses),
     }
+
+
+def boss_inputs(config: dict) -> list[str]:
+    """The variables the conditions of the config's `boss` read."""
+    conditions = " ".join(term["when"] for term in config["ram"]["boss"]["sum"])
+    return sorted(set(re.findall(r"[a-z_]\w*", conditions)))
+
+
+def boss_of(text: str, values: dict[str, int]) -> int:
+    """What the `boss` of a config, its `text`, is at these values of its variables."""
+    found = 0
+    for term in tomllib.loads(text)["ram"]["boss"]["sum"]:
+        # The bindings evaluate one condition: the episode's.
+        line = f"terminate = {json.dumps(term['when'])}"
+        asked = re.sub(r"^terminate = .*$", lambda _, line=line: line, text, flags=re.MULTILINE)
+        found += _native.GameConfig.parse(asked, "boss").terminated(values)
+    return found
 
 
 def fought(fights: list[list[int]], stages: int) -> bool:

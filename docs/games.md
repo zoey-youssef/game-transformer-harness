@@ -314,8 +314,11 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   (`scrolling` in the table) and lose a ship in every fight (`fight_lost`). In a game with `boss`
   alone they check one fight a stage, over before the stage is, at the pinned frames
   (`held.fights`), and `demo.still` has to name `boss`. That doesn't show that a boss is on the
-  picture then: look at the start and the end of every fight by eye. A `tested` game's test sees
-  the first stages' fights only.
+  picture then: look at the start and the end of every fight by eye, and at every value in
+  `held.off`, what the variables of `boss`'s condition held outside the fights. Where `boss` comes
+  from the music, a first form with a tune of its own shows only there (Strikers 1945 III's last
+  boss). A `tested` game's test plays the first stages' fights only; for the later ones a test
+  without the ROM holds the config to `held.on` and `held.off`.
 - **What the picture check can't see**: a `boss` that starts late, where the background goes on in
   the fight. `scrolling.sign` is there for that: the pixels all fights share 36 frames after their
   start, which are the WARNING's. It fails once `boss` is later than the sign lasts (tried: 60
