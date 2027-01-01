@@ -51,6 +51,10 @@ lost ships of 7 games match, GAME OVER with them. Four wrong variables put in on
 10 too high, the score standing still, `lives` reading the bombs, `lives` 400 frames late) each
 failed the test.
 
+**What else people choose.** Each of the three ships in both styles reads right too (two credits in
+`choices` in the table). No extra ship can come as the last one goes down: the score stood still
+from the frame `game_over` turned 1 in 8 of 8 games.
+
 ## The scroll and the bosses
 
 For rewards and readouts, as all RAM.

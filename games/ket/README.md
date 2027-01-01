@@ -58,6 +58,10 @@ icons after each of the 10 lost ships that leave some. By eye, the pictures afte
 those games match, CONTINUE? after the last of each with them, and the Bs match `bombs` in 24 of 24
 pictures.
 
+**What else people choose.** The second ship and the first one taken with the bomb read right too
+(two credits in `choices` in the table). No extra ship can come as the last one goes down: the score
+stood still from the frame `game_over` turned 1 in 8 of 8 games.
+
 ## Reward
 
 `stage_clear = 1.0`, `life_loss = -1.0`, `score = 0.0000002` (docs/games.md, "Reward").
