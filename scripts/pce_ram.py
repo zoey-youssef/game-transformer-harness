@@ -979,8 +979,7 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     from eight places in the first, with `playing` 1. `settings`: the `frames` of each, and for a
     menu after GAME OVER that waits for good, how many times `down` leads to its way out, and the
     `seed` of a game that gets there without a name entry (1 otherwise); `still`, the variables
-    that are 0 whenever `playing` is; `stale`, why the first frames of a game started from a demo
-    may still show what the demo left (a known fault)."""
+    that are 0 whenever `playing` is."""
     frames = settings["frames"]
     machine.power_on()
     scripted(machine, machine.config.reset_inputs)
@@ -990,7 +989,7 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     still = settings.get("still", [])
     falls = [idle(machine, frames, states, over=False, still=still)]
     for frame, state in states.items():
-        if not starts_a_game(machine, state, first, "stale" in settings):
+        if not starts_a_game(machine, state, first):
             raise HarnessError(f"frame {frame} of the demo: no game starts (`playing` 0)")
     random_game(machine, settings.get("seed", 1))
     if down := settings.get("down"):
@@ -1022,10 +1021,10 @@ class Start:
                 raise HarnessError(f"{what} before the game: {before}, then {ram}")
 
 
-def starts_a_game(machine: Machine, state: bytes, first: int, stale: bool) -> bool:
+def starts_a_game(machine: Machine, state: bytes, first: int) -> bool:
     """Whether the reset script's presses (Run; a coin first in an arcade game), now and then from
     an attract mode's `state`, turn `playing` to 1, by the rules of `Start` to 60 frames later.
-    `first`: the `stage` it starts with. `stale`: without the rules once `playing` is 1."""
+    `first`: the `stage` it starts with."""
     machine.core.unserialize(state)
     machine.run(0)
     start = Start(machine.ram, first)
@@ -1035,7 +1034,7 @@ def starts_a_game(machine: Machine, state: bytes, first: int, stale: bool) -> bo
                 machine.run(pressed)
                 start.step(machine.ram)
                 if start.ram["playing"]:
-                    for _ in range(0 if stale else 60):
+                    for _ in range(60):
                         machine.run(0)
                         start.step(machine.ram)
                     return True
@@ -1064,6 +1063,44 @@ def idle(
             raise HarnessError(f"frame {frame} without input, {still} not 0: {ram}")
         falls += fell
         before = ram
+    return falls
+
+
+def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list) -> int:
+    """From `over`, a savestate at the end of a game, to a new one and not a continue: the presses
+    `leave`, to the title and there, then `pick` until a game starts (in a demo the first ones only
+    end it), and 300 frames of the game. The reward's terms count nothing on the way, whatever the
+    last game and the demos left. Returns how many ships the demos lost."""
+    first, ships = entry["games"][0]["stage"], entry["continued"][0]["lives"]
+    machine.core.unserialize(over)
+    was, falls = machine.ram, 0
+
+    def run(steps: list[list], start: bool) -> bool:
+        """Runs them, with `start` only until `playing` turns 1. Returns whether it did."""
+        nonlocal was, falls
+        for name, frames in steps:
+            for _ in range(frames):
+                machine.run(MENU[name])
+                now = machine.ram
+                falls += now["lives"] + 1 == was["lives"] and not was["playing"]
+                started = now["playing"] and not was["playing"]
+                # A few hundred points: enemies that run into the idle ship.
+                # The `first` stage may count as one, as in `Start`.
+                cleared = stages_cleared(was, now) and now["stage"] > first
+                paid = points_gained(was, now) > 1000 or cleared
+                if paid or lost_a_life(was, now):
+                    raise HarnessError(f"a new game after GAME OVER pays: {was}, then {now}")
+                was = now
+                if start and started:
+                    return True
+        return False
+
+    run(leave, start=False)
+    started = any(run(pick, start=True) for _ in range(5))
+    run([["", 300]], start=False)
+    begun = was["playing"] and not was["game_over"]
+    if not (started and begun and (was["stage"], was["lives"]) == (first, ships)):
+        raise HarnessError(f"no new game after GAME OVER: {was}")
     return falls
 
 

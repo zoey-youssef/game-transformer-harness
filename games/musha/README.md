@@ -24,16 +24,19 @@ script in `searches/`.
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0xd124 | the score in tens, eight BCD digits in a 68k long; the HUD fills it up to nine digits with zeros |
+| `points` | 0xd124 | the score in tens, eight BCD digits in a 68k long; the HUD fills it up to nine digits with zeros. The demos score too |
+| `score` | | `points` in a game, 0 outside it |
 | `lives` | 0xd112 | ships with the one in play: 3 at the start, 0 from the last one's loss. The HUD shows one less |
 | `pods` | 0xd11e | the pods in reserve, the HUD's number |
-| `stage` | 0xf624 | the stage, 1 to 7; 8 once the last boss is beaten |
+| `area` | 0xfe02 | the stage, 1 to 7, as CONTINUE keeps it: the title and the demos leave it |
+| `place` | 0xf624 | the same in a game; 8 once the last boss is beaten, 9 in the staff roll. The demos move it |
+| `stage` | | `area`, and 8 from the last boss's fall on |
 | `mode` | 0xf601 | 8 in a stage, of a game or a demo; 0 and 16 on the titles, 20 in the staff roll |
 | `demo` | 0xf783 | 255 in the attract demos, 0 in a game |
-| `ship` | 0xe000 | 11 from the last ship's loss through GAME OVER, 0 while a stage loads |
-| `playing` | | `mode` 8, no `demo`, and a ship left or `ship` 11 |
+| `ship` | 0xe000 | 11 from the last ship's loss through GAME OVER, 0 while a stage loads, 242 on the title and as a game starts |
+| `playing` | | `mode` 8, no `demo`, and a ship left (with `ship` not 242) or `ship` 11 |
 | `game_over` | | the same with no ship left and `ship` 11 |
-| `cleared` | | `stage` 8 |
+| `cleared` | | `place` 8 |
 | `x`, `y` | 0xe008, 0xe004 | the ship, in pixels from the left and the top |
 
 - **`stage` rises when the boss is beaten**, in every stage: a ship protected from the start of the
@@ -46,8 +49,8 @@ script in `searches/`.
 - **A lost ship comes back in place**, and the stage goes on: no checkpoints.
 - **0xfff0 looks like the demo's number**, 0 in a game from the reset. It keeps its value after a
   demo, so a game started then would read as one. 0xf783 doesn't.
-- **A new game loads with `mode` 8** for about 15 frames, with no ship if one was played before.
-  `ship` keeps that apart from GAME OVER.
+- **A new game loads with `mode` 8** for about 15 frames, with no ship if one was played before,
+  or with a demo's ships and score. `ship` keeps both apart from play and GAME OVER.
 - 0xe01f protects the ship, counting down. The test's whole game holds it, and loses no ship.
 - The attract demos lose ships too, with `playing` 0.
 - **Not mapped**: a boss flag and the scroll; no cheap one turned up.
@@ -57,6 +60,18 @@ settled for 40 frames: 57,130 score digits, none different from the RAM, and the
 each of the 11 lost ships that leave some. By eye, the pictures of all 13 lost ships of 4 games match,
 the 4 GAME OVERs among them. Ships lost from 49 places around the ends of the stages never take
 `stage` back.
+
+## Reward
+
+`stage_clear = 1.0`, `life_loss = -1.0`, `score = 0.00000046` (docs/games.md, "Reward").
+
+- **Points**: three whole games of random play with the ship kept alive paid 1,294,050 to
+  3,413,890 a stage before the last one, and about 16,458,410 in that. The median
+  over all 21 is 2,170,300 (`points` in the table), so 1.00 at this weight (0.84 for the median
+  without the last stages).
+- **The last stage** pays its +1 as `cleared` turns 1, which ends the episode.
+- The last stage's 16,000,000 come with its boss and pay about 7.5. The 100,000,000 that the ending
+  adds come after `cleared`, so outside the episode.
 
 ## Credits
 

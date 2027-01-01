@@ -5,8 +5,8 @@
 # with button I; `freed`, what those bytes get once the hold ends, 0 without it). `demo.frames` is by hand too,
 # long enough for the attract demo to lose a ship, and `demo.down`, where the menu after GAME OVER
 # waits for good: how many times down is pressed to leave it (`demo.seed`: the game before it, 1
-# without it), and `demo.still`, the variables that are 0 whenever `playing` is, `demo.stale`, a
-# known fault of a game started from a demo, and `demo.opening`, the points of the power-on test's
+# without it), and `demo.still`, the variables that are 0 whenever `playing` is, and
+# `demo.opening`, the points of the power-on test's
 # play in a battle before the first stage, whose score goes. The rest is
 # measured on the pinned core: `uv run python scripts/pce_ram.py pin GAME` writes it. `fire`, by hand, is how many frames random
 # play presses the shot and lets it go, for a game that fires once a press; without it the shot is
@@ -87,6 +87,11 @@
 #
 # `title_demo`, by hand, is for a game whose CONTINUE is on the title: how many frames after GAME OVER
 # a demo has come and gone there. A continue after it may pay nothing either.
+#
+# `new_game`, by hand, is how a person starts a new game after GAME OVER: the presses that `leave` for
+# the title and those that `pick` the game there, each as [button, frames] and repeated until it starts, and
+# after how many frames on the title a `demo` has lost a ship; `round`, in a game with modes, the
+# presses that take the title's cursor round all of them.
 #
 # `unsearched`, by hand, names variables no search script can find, with the reason, and `copies` the
 # offsets that hold the same as a variable on every frame, so that its script leaves them too.
@@ -250,6 +255,7 @@ near_continued = [[0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 1, 
 demo = { frames = 12000, still = ["score", "stage"], falls = [9, 5] }
 
 [musha]
+title_demo = 13470
 hud = { digits = [8, 104, 8, 8], ships = [16, 288, 8, 16], zeros = 9 }
 games = [
   { seed = 1, losses = [[3083, 2, 0], [4839, 2, 0], [5200, 1, 0], [5497, 0, 1]], score = 173350, stage = 1 },
@@ -263,7 +269,9 @@ screen = { digits = 57130, unread = 0, ends = 12921, ships = 11 }
 held = { seed = 1, hold = [[57375, 100, 20]], tap = 0.1, stages = [33650, 51933, 69878, 90971, 114893, 134528], cleared = 170862, score = 27937240, lives = 8, lost = 0 }
 near = [[113, 906, 510, 463, 272, 413, 159, 72], [147, 1068, 893, 1167, 1791, 451, 1479, 253], [656, 1377, 1267, 1161, 1987, 1174, 1247, 418], [386, 2162, 1814, 1428, 1365, 901, 257, 320], [508, 880, 817, 920, 1122, 3333, 639, 442], [315, 1727, 878, 1446, 705, 872, 98, 479], [67, 0, 0]]
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 24000, falls = [2, 1], stale = "the first frame has a demo's ships and score" }
+demo = { frames = 24000, falls = [2, 1], still = ['score'] }
+new_game = { leave = [["", 920], ["start", 8], ["", 200]], pick = [["down", 4], ["", 16], ["start", 8], ["", 300]], demo = 9000 }
+points = [[1294050, 1458320, 1654520, 2170300, 2690470, 2186000, 16483580], [1441890, 1725400, 1720950, 2279600, 3413890, 2496600, 16346430], [1384470, 1566750, 1685370, 1923300, 3024460, 2440890, 16458410]]
 
 [gley-lancer]
 # The screen goes dark after a lost ship, the HUD with it, until the stage starts from the checkpoint.

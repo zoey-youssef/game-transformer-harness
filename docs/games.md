@@ -356,6 +356,8 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   the game's mode in `when`, and name them in `demo.still`. Keep them through all that belongs to a
   game, the scene of `cleared` and those between stages too: a score that falls to 0 there and comes
   back is paid twice.
+- **A new game after GAME OVER** may still hold the last one's score and stage for some frames, with the
+  flag of play set already. `new_game` in the table starts one, at once and after a demo.
 - **An ending random play never reaches**: 1943 Kai's last round repeats until its ship is sunk, and random
   play sinks it only with the byte that marks a round flown again in `held.hold`. A held byte may hide a
   wrong `cleared`, so reach the ending without it too, with a plane that aims (`tests/test_1943kai.py`).

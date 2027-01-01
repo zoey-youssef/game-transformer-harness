@@ -1,4 +1,4 @@
-# M.U.S.H.A. (Genesis, USA, 1990), Compile. RAM variables and buttons: README.md here. No [reward] yet.
+# M.U.S.H.A. (Genesis, USA, 1990), Compile. RAM variables and buttons: README.md here.
 
 title = "M.U.S.H.A."
 core = "genesis_plus_gx"
@@ -29,13 +29,19 @@ script = [
 # Offsets in the 64 KB work RAM (68k $FF0000-$FFFFFF). The core keeps it as host-endian 16-bit
 # words: a 68k word is `le` at its even offset, a long is read with `swap16`, a byte sits at its
 # address with the last bit flipped.
-[ram.score]
+[ram.points]
 memory = "system_ram"
 offset = 0xd124
-size = 4                  # the HUD's number in tens: its last digit is always 0
+size = 4                  # the HUD's number in tens: its last digit is always 0. Demos score too
 encoding = "bcd"
 swap16 = true
 scale = 10
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [
+  { var = "points", when = "mode == 8 && demo == 0 && ship != 242 && lives != 0" },
+  { var = "points", when = "mode == 8 && demo == 0 && lives == 0 && ship == 11" },
+]
 
 [ram.lives]
 memory = "system_ram"
@@ -43,11 +49,20 @@ offset = 0xd112
 size = 1                  # ships with the one in play: 3 at the start, 0 at GAME OVER. The HUD shows
 encoding = "le"           # one less
 
-[ram.stage]
+[ram.area]
+memory = "system_ram"
+offset = 0xfe02
+size = 1                  # the stage, 1 to 7, as CONTINUE keeps it: the title and the demos leave it
+encoding = "le"
+
+[ram.place]
 memory = "system_ram"
 offset = 0xf624
-size = 1                  # the stage, from 1; 8 once the last boss is beaten. The demos move it too
-encoding = "le"
+size = 1                  # the same in a game, then 8 once the last boss is beaten, and 9 in the
+encoding = "le"           # staff roll. The demos move it too
+
+[ram.stage]               # 8 once the last boss is beaten
+sum = [{ var = "area" }, { when = "demo == 0 && place > 7" }]
 
 [ram.pods]
 memory = "system_ram"
@@ -71,13 +86,14 @@ encoding = "le"
 memory = "system_ram"
 offset = 0xe000
 size = 1                  # what the ship does: 11 from the last ship's loss through GAME OVER, 14 as
-encoding = "le"           # another is lost, 0 while a stage loads
+encoding = "le"           # another is lost, 0 while a stage loads, 242 on the title and in the first
+                          # frames of a game
 
-# A new game loads for about 15 frames with `mode` 8, and with no ship if one was played before:
-# neither play nor GAME OVER.
+# A new game loads for about 15 frames with `mode` 8, and with no ship if one was played before, or
+# with a demo's ships and score: neither play nor GAME OVER.
 [ram.playing]             # 1 from the first ship to the end of GAME OVER
 sum = [
-  { when = "mode == 8 && demo == 0 && lives != 0" },
+  { when = "mode == 8 && demo == 0 && ship != 242 && lives != 0" },
   { when = "mode == 8 && demo == 0 && lives == 0 && ship == 11" },
 ]
 
@@ -85,7 +101,7 @@ sum = [
 sum = [{ when = "mode == 8 && demo == 0 && lives == 0 && ship == 11" }]
 
 [ram.cleared]             # the last boss is beaten; its bonuses and the staff roll follow
-sum = [{ when = "stage == 8" }]
+sum = [{ when = "place == 8" }]
 
 # The ship's position, in pixels of the screen (320 wide, 224 tall), from the left and the top.
 # For evaluation readouts only: no observation ever includes RAM.
@@ -110,3 +126,11 @@ continue = [
   { press = ["start"], frames = 8 },     # CONTINUE, with the cursor on it
   { press = [], frames = 350 },          # the stage comes up; the ship answers from 266 to 345
 ]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A stage is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.00000046, so a
+# typical stage's points (a median of 2170300 over 21 stages of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.00000046

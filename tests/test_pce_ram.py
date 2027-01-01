@@ -398,6 +398,23 @@ def test_a_continue_after_a_demo_pays_for_nothing_either(machine, game: str):
     assert demos and was["playing"] and not was["game_over"]
 
 
+@pytest.mark.parametrize("game", [game for game in GAMES if "new_game" in GAMES[game]])
+def test_a_new_game_after_game_over_pays_nothing(machine, game: str):
+    """The last ship is lost in the second stage, and the title starts a new game: at once, with the
+    cursor taken round the title's modes first (`round`), and after a demo. Neither the last game's
+    score and stage are paid nor the demo's."""
+    loaded, entry = machine(game), GAMES[game]
+    held, new = entry["held"], entry["new_game"]
+    inputs = loaded.random_play(held["seed"], held.get("tap", 0.0))
+    pce_ram.to_game_over(loaded, pce_ram.second_stage(loaded, held, inputs), inputs)
+    assert loaded.ram["score"] > 10000 and loaded.ram["stage"] > entry["games"][0]["stage"]
+    over = loaded.core.serialize()
+    title = [*new["leave"], ["", 300]]
+    for leave in (title, [*title, *new.get("round", [])]):
+        assert not pce_ram.new_game(loaded, over, entry, leave, new["pick"])
+    assert pce_ram.new_game(loaded, over, entry, [*title, ["", new["demo"]]], new["pick"])
+
+
 def power_on_recording(loaded, game: str, tmp_path: Path) -> tuple[Path, int, dict[str, int]]:
     """A recording as a person makes it: from power-on, with the d-pad pressed on the title, which
     is an input to the "playing" filter, then the reset script's presses and 600 frames of random
