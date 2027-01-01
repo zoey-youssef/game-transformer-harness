@@ -175,6 +175,19 @@ def test_continues_get_back_to_the_same_stage(machine, game: str):
     assert pce_ram.continued(loaded, entry) == entry["continued"]
 
 
+CHOICES = [(game, choice) for game in GAMES for choice in GAMES[game].get("choices", [])]
+
+
+@pytest.mark.parametrize(
+    ("game", "choice"), CHOICES, ids=[f"{game}-{choice['what']}" for game, choice in CHOICES]
+)
+def test_what_else_people_choose(machine, game: str, choice: dict):
+    """Recordings take other planes, teams and courses than the reset script: their ships, stages,
+    clear and extra ships read right too (`pce_ram.chosen_game`)."""
+    found = pce_ram.chosen_game(machine(game), GAMES[game], choice)
+    assert found == {key: choice[key] for key in choice if key not in pce_ram.CHOICE}
+
+
 @every_game
 def test_the_attract_demo_is_not_play(machine, game: str):
     """Without input from power-on, and again after a game, past its menu, through demos that lose
@@ -738,6 +751,14 @@ def test_the_last_ship_allows_for_one_the_game_has_still_to_take_off(monkeypatch
     )
     pce_ram.last_ship(machine, {"games": [{"losses": [[5, 2, 0], [9, 1, 0], [12, 0, 1]]}]})
     assert writes == [(7, written)]
+
+
+def test_a_score_is_written_as_the_68k_keeps_it():
+    points = {"offset": 0x10, "size": 4, "encoding": "be", "swap16": True}
+    written = pce_ram.encoded(points, 0x01020304)
+    assert sorted(written) == [(0x10, 2), (0x11, 1), (0x12, 4), (0x13, 3)]
+    with pytest.raises(HarnessError, match="can't write"):
+        pce_ram.encoded(points | {"encoding": "bcd_le"}, 1)
 
 
 def test_a_slow_game_is_tested_up_to_some_stage_ends():

@@ -1,9 +1,9 @@
 # Battle Garegga (Europe / USA / Japan / Asia) (Sat Feb 3 1996), Raizing / Eighting.
-# [content] and the orientation are final. Content: names, sizes and CRC-32s from FBNeo a836e52
-# (src/burn/drv/toaplan/d_battleg.cpp, bgareggaRomDesc), SHA-1s from MAME 0.289
-# (src/mame/toaplan/raizing.cpp), whose CRC-32 matches for every member (docs/roms.md,
-# "Content tables"). The rest is a stub, so the config parses and the ROM audit can check the
-# content, until G4 sets the buttons, reset and RAM variables.
+# It runs as the Japanese version, the set's default region. The DIP switches are the set's defaults
+# too: difficulty Normal, 3 ships, one more every 1000000.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_battleg.cpp,
+# bgareggaRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/raizing.cpp), whose CRC-32 matches
+# for every member (docs/roms.md, "Content tables").
 
 title = "Battle Garegga"
 core = "fbneo"
@@ -26,10 +26,126 @@ members = [
 ]
 
 [buttons]
-a = "shot"                # stub until G4
+b = "shot"                # FBNeo's button 1: fires while held
+a = "bomb"                # FBNeo's button 2: the special weapon
+y = "aux1"                # FBNeo's button 3: changes the options' formation
 
 [reset]
-script = [{ press = [], frames = 1 }]   # stub until G4
+script = [
+  { press = [], frames = 2750 },         # the ROM and RAM check, the notice, the logo
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 120 },          # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the plane select comes up on the first plane
+  { press = ["b"], frames = 8 },         # shot: take it, as its shot type
+  { press = [], frames = 240 },          # the launch, until the stage is there
+]
+
+[ram.points]
+memory = "system_ram"
+offset = 0x166c
+size = 4                  # the HUD's number, a 68k long. The demos score too
+encoding = "be"
+swap16 = true
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "points", when = "started == 255 && area > 0 && chosen != 0" }]
+
+[ram.reserve]
+memory = "system_ram"
+offset = 0x1687
+size = 1                  # the ships the HUD draws: 2 at the start. One comes off as the next ship
+encoding = "le"           # arrives, 74 to 80 frames after the hit
+
+[ram.lost_y]
+memory = "system_ram"
+offset = 0x1668
+size = 2                  # while a ship flies, its speed: 304 to 416 by plane and button. From the
+encoding = "le"           # hit until the next one arrives, where it was lost: 2048 or more
+
+[ram.asking]
+memory = "system_ram"
+offset = 0xa6ac
+size = 1                  # 255 from CONTINUE? until a continue or the title
+encoding = "le"
+
+[ram.lives]               # ships with the one in play: 3 at the start, 0 once CONTINUE? comes up. The
+sum = [                   # last one counts until then: points still to come may bring an extra ship
+  { var = "reserve", when = "started == 255 && area > 0 && chosen != 0 && asking == 0" },
+  { when = "started == 255 && area > 0 && chosen != 0 && asking == 0 && (lost_y < 2048 || reserve == 0)" },
+]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x1685
+size = 1                  # fragments for the special weapon: 20 with a new ship, 40 make a full one
+encoding = "le"
+
+[ram.started]
+memory = "system_ram"
+offset = 0xab
+size = 1                  # 255 from Start on the title to the end of GAME OVER or the ending; 0 in
+encoding = "le"           # the demos and on every other screen
+
+[ram.chosen]
+memory = "system_ram"
+offset = 0x15b4
+size = 2                  # the frame count as the plane was chosen: 0 before, on the title and in
+encoding = "le"           # the rankings
+
+[ram.area]
+memory = "system_ram"
+offset = 0xa6b2
+size = 1                  # the stage: 1 to 7. 0 in the demos and on the plane select, 143 on the
+encoding = "le"           # title, in the rankings and from the fade after the last boss
+
+[ram.playing]
+sum = [{ when = "started == 255 && area > 0 && chosen != 0" }]
+
+[ram.game_over]           # from CONTINUE?, 73 to 89 frames after the last hit, until a continue
+sum = [{ when = "started == 255 && area > 0 && area < 8 && chosen != 0 && asking != 0" }]
+
+[ram.cleared]             # after COMPLETED!, as the picture fades to the staff roll
+sum = [{ when = "started == 255 && area == 143 && chosen != 0" }]
+
+[ram.stage]               # stages cleared: 0 to 7, 0 outside a game
+sum = [
+  { var = "area", when = "started == 255 && area < 8 && chosen != 0" },
+  { when = "started == 255 && area > 0 && area < 8 && chosen != 0", times = -1 },
+  { when = "started == 255 && area == 143 && chosen != 0", times = 7 },
+]
+
+# The ship's position in the field, in 1/128 of a pixel: x from the left of the field, which is
+# wider than the screen and scrolls with the ship, y from the bottom. For evaluation readouts only:
+# no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x1616
+size = 2
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x15c4
+size = 2
+encoding = "le"
 
 [episode]
-terminate = "0"           # stub until G4: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 30 },           # CONTINUE? is up
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the planes come up at the top, on the one just flown
+  { press = ["b"], frames = 8 },         # shot: take it
+  { press = [], frames = 60 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A stage is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.0000021, so a
+# typical stage's points (a median of 470000 over 35 stages of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000021

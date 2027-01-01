@@ -59,6 +59,7 @@ TABLE = ROOT / "tests" / "pce_ram.toml"
 II, Y, SELECT, RUN, UP, DOWN, LEFT, RIGHT, ONE = 1, 2, 4, 8, 16, 32, 64, 128, 256
 DIRECTIONS = (0, UP, UP | RIGHT, RIGHT, DOWN | RIGHT, DOWN, DOWN | LEFT, LEFT, UP | LEFT)
 BUTTONS = {"b": II, "a": ONE, "y": Y, "select": SELECT}
+MENU = BUTTONS | {"start": RUN, "up": UP, "down": DOWN, "left": LEFT, "right": RIGHT, "": 0}
 
 Hold = tuple[int, int, int]
 """A byte kept at a value: (offset, value, every how many frames it is written)."""
@@ -439,6 +440,68 @@ def held_game(
         "lost": len(game.losses),
         "points": points(game.scores, ending["score"]),
     }
+
+
+# Frames `game_over` has to stay 1 for after a credit of `choices`, with nothing pressed.
+STAYS = 120
+
+# What a choice of `choices` is, as opposed to what `pin` measures of it.
+CHOICE = ("what", "menu", "seed", "hold", "extra")
+
+
+def chosen_game(machine: Machine, entry: dict, choice: dict) -> dict:
+    """A game with other choices than the reset script's, since people make them: from power-on, the
+    presses of the entry's `boot` and then the choice's `menu`, and random play under `Game`'s
+    rules. With `hold`, the ship is kept alive up to `cleared` and none may be lost (`Protected`);
+    else it is one credit, with as many ships as the reset script's, all of them lost, and its
+    `game_over` has to stay. `extra` is a score written
+    at the frame `at`, just below an extra ship's; with a `hold` of its own, from then on, the
+    game ends with that ship."""
+    machine.power_on()
+    machine.core.run_inputs([(MENU[name], n) for name, n in [*entry["boot"], *choice["menu"]]])
+    game = Game(machine.ram, machine.torn)
+    ships = entry["continued"][0]["lives"]
+    game.check(0, game.before["lives"] == ships, game.before)
+    extra, holds = choice.get("extra", {}), [tuple(hold) for hold in choice.get("hold", [])]
+    inputs = machine.random_play(choice["seed"], tap=0.1)
+    if extra:
+        for frame in play(machine, itertools.islice(inputs, extra["at"]), holds):
+            game.step(frame, machine.ram)
+        for offset, byte in encoded(raw_config(machine.game_id)["ram"]["points"], extra["score"]):
+            machine.write(offset, byte)
+        holds = [tuple(hold) for hold in extra.get("hold", [])]
+    protected = Protected(machine, game, holds) if holds else None
+    for frame in play(machine, inputs, holds):
+        frame += extra.get("at", 0)
+        ram = machine.ram
+        game.check(frame, frame < 300000, ram)
+        if holds and ram["cleared"]:
+            whole = ram["playing"] == 1 and ram["stage"] == len(game.stages) + 1
+            game.check(frame, whole, ram)
+            game.clear(frame, ram)
+            return {"stages": game.stages, "cleared": frame, "extends": game.extends}
+        game.step(frame, ram)
+        if protected:
+            protected.step(frame)
+        game.check(frame, not ram["cleared"], ram)
+        if holds and extra and game.extends:
+            return {"losses": game.losses, "extends": game.extends}
+        if ram["game_over"]:
+            break
+    game.over(frame, ships)
+    for _ in range(STAYS):
+        machine.run(0)
+        game.check(frame, machine.ram["game_over"] == 1, machine.ram)
+    return {"losses": game.losses, "extends": game.extends}
+
+
+def encoded(variable: dict, value: int) -> list[tuple[int, int]]:
+    """The bytes of a big-endian binary variable at `value`, as (offset, byte)."""
+    if variable["encoding"] != "be":
+        raise HarnessError(f"can't write a {variable['encoding']} variable")
+    swapped = 1 if variable.get("swap16") else 0
+    data = value.to_bytes(variable["size"], "big")
+    return [(variable["offset"] + (at ^ swapped), byte) for at, byte in enumerate(data)]
 
 
 def boss_inputs(config: dict) -> list[str]:
@@ -1582,6 +1645,8 @@ def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     if "hud" in entry:
         shown = screen(machine, {"hud": entry["hud"], "games": games})
         measured.append(f"screen = {inline(shown)}")
+    if "choices" in entry:
+        measured += ["choices = [", *choices(machine, entry | {"continued": again}), "]"]
     whole = held_game(machine, held, {})
     paid = whole.pop("points")
     if "points" in entry and entry["points"][0] != paid:
@@ -1601,6 +1666,25 @@ def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     text = TABLE.read_text(encoding="utf-8")
     TABLE.write_text(replaced(text, game_id, measured), encoding="utf-8", newline="\n")
     print("\n".join(measured))
+
+
+def choices(machine: Machine, entry: dict) -> list[str]:
+    """The lines of the entry's `choices`, each played anew (`chosen_game`)."""
+    lines = []
+    for choice in entry["choices"]:
+        kept = {key: choice[key] for key in CHOICE if key in choice}
+        found = chosen_game(machine, entry, kept)
+        print(f"{choice['what']}: {found}", file=sys.stderr, flush=True)
+        written = {key: toml(value) for key, value in (kept | found).items()}
+        lines.append(f"  {inline(written)},")
+    return lines
+
+
+def toml(value: object) -> str:
+    """A string, number, list or table as TOML on one line."""
+    if isinstance(value, dict):
+        return inline({key: toml(part) for key, part in value.items()})
+    return json.dumps(value)
 
 
 def show_points(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
@@ -1623,12 +1707,12 @@ MEASURED = "continued|screen|held|near|near_continued|demo|scrolling|fight_lost"
 
 def replaced(text: str, game_id: str, measured: list[str], names: str = MEASURED) -> str:
     """The table's `text` with `measured` in place of the entry's lines of `names`, and of its
-    `games` with `pin`'s."""
+    `games` and `choices` with `pin`'s."""
     before, header, rest = text.partition(f"[{game_id}]\n")
     end = rest.find("\n[")
     entry, after = (rest, "") if end < 0 else (rest[:end], rest[end:])
     if names == MEASURED:
-        entry = re.sub(r"^games = \[\n(  .*\n)*\]\n", "", entry, flags=re.MULTILINE)
+        entry = re.sub(r"^(games|choices) = \[\n(  .*\n)*\]\n", "", entry, flags=re.MULTILINE)
     entry = re.sub(rf"^({names}) = .*\n?", "", entry, flags=re.MULTILINE)
     return (
         before

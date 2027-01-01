@@ -223,11 +223,13 @@ answers = ["up", "down", "left", "right", "b", "a"]
 
 [bgaregga]
 seed = 1
-deaths = []
+deaths = [4764, 5367, 5819]
+game_over = 5819
+first_playing = 3238
 shown = [240, 320]
 aspect = 0.75
-auto_rewind = false
-answers = []
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
 
 [burning-angels-pce]
 seed = 1

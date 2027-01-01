@@ -257,7 +257,7 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 `games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/esprade`, `games/espgal`,
 `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`,
 `games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`, `games/dragnblz`,
-`games/donpachi`). What differs:
+`games/donpachi`, `games/bgaregga`). What differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
@@ -303,6 +303,14 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   (`started`, `begun` and `demo` or `setup` in `games/ket`, `games/ddp3` and `games/espgal`). A
   boss's state has bit 7 on from its fall, and the ship's timer counts down from 240. The HUD comes
   a moment after the ship (`hud.start`), and Ketsui draws no score of 0 (`hud.blank`).
+- **What other people choose**: recordings take other planes, teams and courses than the reset
+  script. A value that looks like "flying" may be that plane's speed (Battle Garegga), another team
+  may be kept in another way, and another course may be longer. Put some in the
+  entry's `choices`: presses from power-on (`boot`, then `menu`), a seed, and a `hold` for a whole
+  game. `pin` measures them.
+- **An extra ship as the last one goes down**: force it, with `extra` in `choices` (a score just
+  below the next extra ship's, written at the last hit). If the game goes on, `game_over` and the
+  last of `lives` have to wait for CONTINUE?.
 - **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
   may hold `lives` too. The run then loses ships, which its `lost` counts.
 - **Losses that never happened**: a protected game may not lose a ship at all, or, with `lives`
