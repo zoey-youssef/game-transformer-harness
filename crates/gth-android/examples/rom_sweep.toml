@@ -669,6 +669,16 @@ aspect = 1.2
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b"]
 
+[power-strike-sms]
+seed = 1
+deaths = [1293, 1546, 2185]
+game_over = 2185
+first_playing = 613
+shown = [256, 192]
+aspect = 1.5238
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [psycho-chaser-pce]
 seed = 1
 deaths = []

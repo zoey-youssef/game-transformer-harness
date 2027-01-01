@@ -355,7 +355,10 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   game and the last ships lost near its end then fail if they don't come.
 - **The title between a GAME OVER and its continue** is in a person's recording. If `stage` is 0 there,
   the continue pays the cleared stages again. The test's continues from a later stage find that. Where
-  the game keeps the stage in a byte, read it on the title too; else set `restaged` and say so in the README.
+  the game keeps the stage in a byte, read it on the title too (`games/power-strike-sms`); else set
+  `restaged` and say so in the README.
+- **The last boss may fall after the last ship**: most games then show GAME OVER. `cleared` needs a ship
+  left.
 - **Rounds**: a game may start over after its last stage, and not from the first (Batsugun's Special
   Version: four rounds of five, four, three and two stages). A `stage` that falls fails the test's whole
   game. Find the byte that counts the rounds among those that only change there, and make `stage` a
@@ -410,6 +413,17 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   protected ship can ram a boss to death.
 - **Continues**: look at the title after a GAME OVER in a later stage. M.U.S.H.A. has a CONTINUE there,
   but not after its first stage.
+#### Master System games
+
+`games/power-strike-sms` (Genesis Plus GX) is in the same table. What differs:
+
+- **Memory**: `system_ram` is the 8 KB of $C000 to $DFFF, a byte at its address. Scores are BCD, the
+  highest digits first.
+- **Buttons**: RetroPad B is button 1 and A is button 2.
+- **HUD**: it is made of sprites. The console drops those beyond eight on a line, so digits go missing
+  for a frame (`unread`).
+- **Continues** are on the title, in the menu, and may go back to an earlier round.
+
 
 ### Example: Gunhed
 

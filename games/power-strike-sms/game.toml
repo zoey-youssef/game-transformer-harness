@@ -1,0 +1,141 @@
+# Power Strike (Master System; USA, Europe, Brazil), Compile's Aleste as Sega published it in 1988.
+# RAM variables, buttons, reset and reward: README.md here.
+
+title = "Power Strike"
+core = "genesis_plus_gx"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Power Strike (USA, Europe, Brazil) (En).sms"
+size = 131072
+sha1 = "f6f245c41163b15bce95368e4684b045790a1148"
+crc32 = "4077efd9"
+
+[buttons]
+b = "shot"                # button 1
+a = "aux1"                # button 2: the numbered weapon, while its ammunition lasts
+
+[reset]
+script = [
+  { press = [], frames = 300 },
+  { press = ["b"], frames = 8 },         # the title: opens the menu
+  { press = [], frames = 292 },
+  { press = ["b"], frames = 8 },         # NEW GAME START
+  { press = [], frames = 78 },           # the ship answers from 77 frames on
+]
+
+# Offsets in the 8 KB work RAM ($C000-$DFFF).
+[ram.points]
+memory = "system_ram"
+offset = 0xef8            # in tens: the HUD's last digit is always 0. The first of the four bytes
+size = 4                  # is always 0 too
+encoding = "bcd"
+scale = 10
+
+[ram.ships]
+memory = "system_ram"
+offset = 0x812
+size = 1
+encoding = "le"
+
+[ram.round]
+memory = "system_ram"
+offset = 0x843
+size = 1
+encoding = "le"
+
+[ram.screen]
+memory = "system_ram"
+offset = 0x50
+size = 1
+encoding = "le"
+
+[ram.flags]
+memory = "system_ram"
+offset = 0x810
+size = 1
+encoding = "le"
+
+[ram.demo]                # the attract demos
+memory = "system_ram"
+offset = 0x810
+size = 1
+encoding = "le"
+mask = 0x80
+equals = 0x80
+
+[ram.over]                # from GAME OVER, some 110 frames after the last ship, until the title
+memory = "system_ram"
+offset = 0x810
+size = 1
+encoding = "le"
+mask = 0x02
+equals = 0x02
+
+[ram.won]                 # from the last boss's fall on
+memory = "system_ram"
+offset = 0x810
+size = 1
+encoding = "le"
+mask = 0x08
+equals = 0x08
+
+[ram.score]               # 0 outside a game, and after a lost one that the game pays for the last boss
+sum = [{ var = "points", when = "screen == 1 && demo == 0 && (over == 0 || ships == 0)" }]
+
+[ram.lives]               # the last ship goes at GAME OVER: its last points may still win another
+sum = [
+  { var = "ships", when = "screen == 1 && demo == 0 && over == 0" },
+  { when = "screen == 1 && demo == 0 && over == 0 && ships == 0" },
+]
+
+[ram.stage]               # rounds cleared: 0 in ROUND 1, 6 from the last boss's fall on. Outside a game
+sum = [                   # the round CONTINUE GAME goes back to, so that it doesn't rise again there
+  { var = "round", when = "round > 0" },
+  { times = -1, when = "round > 0" },
+  { when = "screen == 1 && demo == 0 && won == 1 && over == 0 && ships > 0 && round > 0" },
+  { times = 6, when = "screen == 1 && demo == 0 && won == 1 && over == 0 && ships > 0 && round == 0" },
+]
+
+[ram.playing]             # from the launch through GAME OVER, until the title comes back
+sum = [{ when = "screen == 1 && demo == 0" }]
+
+[ram.game_over]
+sum = [{ when = "screen == 1 && demo == 0 && over == 1" }]
+
+[ram.cleared]             # from the last boss's fall on, before the 2,000,000 points that follow
+sum = [{ when = "screen == 1 && demo == 0 && won == 1 && over == 0 && ships > 0" }]
+
+# The ship's position in pixels, x from the left, y from the top. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x402
+size = 1
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x401
+size = 1
+encoding = "le"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["b"], frames = 8 },         # GAME OVER: back to the title
+  { press = [], frames = 180 },
+  { press = ["b"], frames = 8 },         # the title: opens the menu, on CONTINUE GAME
+  { press = [], frames = 180 },
+  { press = ["b"], frames = 8 },         # CONTINUE GAME
+  { press = [], frames = 78 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md here, "Reward"): a typical round of random
+# play pays 34,600 points, so about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000029
