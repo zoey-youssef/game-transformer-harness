@@ -399,6 +399,8 @@ class Tally:
         self.counts = [] if own else [name for name in ("ships", "reserve") if name in ram]
         self.flags = [] if own else [name for name in ram if name.endswith("_down")]
         self.game, self.before, self.had = game, game.before, len(game.losses)
+        # Frames may be counted from 1 again here, so what came before says nothing.
+        self.had_extends = len(game.extends)
         self.between = between
         self.taken = self.given = self.since = 0
 
@@ -416,8 +418,9 @@ class Tally:
         self.given += any(change > 0 for change in changes) and not now["game_over"]
         owed = len(self.game.losses) - self.had - now["game_over"] > self.taken
         self.since = self.since + 1 if owed and (self.counts or self.flags) else 0
-        lost = [loss for loss, *_ in self.game.losses]
-        back = any(0 < frame - loss <= BLINK for loss in lost) and frame in self.game.extends
+        lost = [loss for loss, *_ in self.game.losses[self.had :]]
+        extends = self.game.extends[self.had_extends :]
+        back = any(0 < frame - loss <= BLINK for loss in lost) and frame in extends
         if self.since > FOLLOW or (back and not self.counts and not self.flags):
             raise HarnessError(
                 f"frame {frame}: {self.game.losses[-3:]} lost, {self.taken} by the game's count, "

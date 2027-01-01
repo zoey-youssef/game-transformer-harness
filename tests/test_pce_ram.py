@@ -914,6 +914,21 @@ def test_a_lost_ship_is_one_the_game_takes_too(monkeypatch):
     assert not tallied(monkeypatch, SUMMED, [{"lives": 2, "for": 100}]).settled(100)
 
 
+def test_a_tally_looks_at_nothing_from_before_it(monkeypatch):
+    """A run after another one counts its frames from 1, so an old loss and extra ship may have the
+    numbers of its frames. A `lives` that is the game's own count."""
+    monkeypatch.setattr(pce_ram, "raw_config", lambda game: {"ram": {"lives": {"offset": 7}}})
+    game = pce_ram.Game(START | {"lives": 3})
+    for frame, lives in enumerate([2] * 9 + [3] * 9, 1):
+        game.step(frame, game.before | {"lives": lives})
+    assert len(game.losses) == 1 and game.extends == [10]
+    tally = pce_ram.Tally("a", game)
+    for frame in range(1, 30):
+        game.step(frame, game.before)
+        tally.step(frame)
+    assert not tally.taken
+
+
 def test_an_extra_ship_is_seen_in_every_kind_of_count(monkeypatch):
     below = {"lives": {"sum": []}, "reserve": {"offset": 7}}
     steps = [{"reserve": 255, "for": 9}, {"reserve": 0, "for": 9}]
