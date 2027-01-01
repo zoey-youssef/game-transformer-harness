@@ -37,7 +37,7 @@ plain variable has a search script in `searches/`.
 | `respawn` | 0x406ea | a word that counts down from 90 to 0 over those frames, and starts from 90 as the last ship is lost too; 65535 otherwise |
 | `lives` | | `ships`, less one while `respawn` runs: it falls on the hit itself. The HUD draws one icon fewer |
 | `bombs` | 0x405c0 | 2 for a new ship |
-| `power` | 0x405e4 | the shot's level, 0 to 3. It also drops by one now and then with no ship lost |
+| `power` | 0x405e4 | the shot's level, seen from 0 to 4. It also drops by one now and then with no ship lost |
 | `clears` | 0x3c877 | stages cleared: 8 once the first loop is, 16 at the ending. The attract demos set it too |
 | `mode` | 0x3c6d8 | 10 in play, 8 under the short scenes between stages (none in the second loop), 3 at both endings, 4 for the name entry, 5 and 9 before the launch, 0 from power-on and 2 after a game on the title and in the demos |
 | `demo` | 0x3c6dc | 1 in the attract demos |

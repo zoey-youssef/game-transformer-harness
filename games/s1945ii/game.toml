@@ -77,7 +77,7 @@ encoding = "le"
 [ram.power]
 memory = "system_ram"
 offset = 0x405e4
-size = 1                  # the shot's level: 0 to 3
+size = 1                  # the shot's level, seen from 0 to 4
 encoding = "le"
 
 [ram.clears]
