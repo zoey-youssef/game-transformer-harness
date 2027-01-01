@@ -753,6 +753,20 @@ def test_the_last_ship_allows_for_one_the_game_has_still_to_take_off(monkeypatch
     assert writes == [(7, written)]
 
 
+def test_the_last_ship_needs_a_count_it_knows(monkeypatch):
+    """A list of flags (Batrider's config, as it is) stays; anything else is refused."""
+    entry = {"games": [{"losses": [[5, 2, 0], [9, 1, 0], [12, 0, 1]]}]}
+    pce_ram.last_ship(SimpleNamespace(game_id="batrideru"), entry)
+    ram = {
+        "planes": {"offset": 7},
+        "boss_down": {"offset": 8},
+        "lives": {"sum": [{"var": "planes"}]},
+    }
+    monkeypatch.setattr(pce_ram, "raw_config", lambda game: {"ram": ram})
+    with pytest.raises(HarnessError, match="no count of ships"):
+        pce_ram.last_ship(SimpleNamespace(game_id="a"), entry)
+
+
 def test_a_score_is_written_as_the_68k_keeps_it():
     points = {"offset": 0x10, "size": 4, "encoding": "be", "swap16": True}
     written = pce_ram.encoded(points, 0x01020304)

@@ -4,7 +4,7 @@
 # Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_batrider.cpp,
 # batriduRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/raizing_batrider.cpp), whose CRC-32
 # matches for every member (docs/roms.md, "Content tables").
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+# The American version, since the set holds no Japanese program (README.md).
 
 title = "Armed Police Batrider"
 core = "fbneo"
@@ -51,5 +51,135 @@ script = [
   { press = [], frames = 265 },          # the stage fades in
 ]
 
+[ram.points]
+memory = "system_ram"
+offset = 0x3156
+size = 4                  # the HUD's number, a 68k long. The demos score too
+encoding = "be"
+swap16 = true
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "points", when = "screen == 0 && area > 0 && area < 128" }]
+
+# The team's three in the order they fly in: 0, 16 or 32 for the member, and 1 more once it is
+# lost, as the next one arrives.
+[ram.first_down]
+memory = "system_ram"
+offset = 0x307c
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.second_down]
+memory = "system_ram"
+offset = 0x307e
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.third_down]
+memory = "system_ram"
+offset = 0x3080
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.lost_y]
+memory = "system_ram"
+offset = 0x3152
+size = 2                  # while a member flies, its speed: 272 to 544, and for single frames up to
+encoding = "le"           # 1152. From the hit until the next one arrives, where it was lost: 2048 on
+
+[ram.lives]               # members left with the one in play: 3 at the start, 0 once CONTINUE? comes
+sum = [                   # up. The last counts until then: points still to come may revive one
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && first_down == 0" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && second_down == 0" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && third_down == 0" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && lost_y > 2047 && ((first_down == 0 && second_down == 0) || (first_down == 0 && third_down == 0) || (second_down == 0 && third_down == 0))", times = -1 },
+]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x3175
+size = 1                  # the bombs the HUD draws: 1 at the start, more with each new ship
+encoding = "le"
+
+[ram.screen]
+memory = "system_ram"
+offset = 0x1569c
+size = 1                  # 0 in a game and its menus, 32 in the rankings, 96 in the staff roll,
+encoding = "le"           # 128 in the demos, 160 on the title
+
+[ram.area]
+memory = "system_ram"
+offset = 0x156a8
+size = 1                  # the round, from 1. 0 in the menus, 128 or more on the title, in the
+encoding = "le"           # rankings and from the staff roll
+
+[ram.course]
+memory = "system_ram"
+offset = 0x156a9
+size = 1                  # 0 TRAINING (3 rounds), 2 NORMAL (5), 4 ADVANCE (7), 6 SPECIAL (9)
+encoding = "le"
+
+[ram.asking]
+memory = "system_ram"
+offset = 0x156a2
+size = 1                  # 255 from CONTINUE? until a continue or the title
+encoding = "le"
+
+[ram.scene]
+memory = "system_ram"
+offset = 0x24ce
+size = 1                  # 16 from the fall of a round's last boss
+encoding = "le"
+
+[ram.playing]
+sum = [{ when = "screen == 0 && area > 0 && area < 128" }]
+
+[ram.game_over]           # from CONTINUE?, about 100 frames after the last hit, until a continue
+sum = [{ when = "screen == 0 && area > 0 && area < 128 && asking != 0" }]
+
+[ram.cleared]             # the course's last boss is down
+sum = [{ when = "screen == 0 && area > 0 && area < 128 && scene == 16 && ((course == 0 && area == 3) || (course == 2 && area == 5) || (course == 4 && area == 7) || (course == 6 && area == 9))" }]
+
+[ram.stage]               # rounds cleared: up to the course's 3 to 9, 0 outside a game
+sum = [
+  { var = "area", when = "screen == 0 && area > 0 && area < 128" },
+  { when = "screen == 0 && area > 0 && area < 128", times = -1 },
+  { when = "screen == 0 && area > 0 && area < 128 && scene == 16 && ((course == 0 && area == 3) || (course == 2 && area == 5) || (course == 4 && area == 7) || (course == 6 && area == 9))" },
+]
+
+# The ship's position in the field, in 1/128 of a pixel. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.y]
+memory = "system_ram"
+offset = 0x3168
+size = 2                  # from the bottom
+encoding = "le"
+
+[ram.x]
+memory = "system_ram"
+offset = 0x316a
+size = 2                  # from the left; the field is wider than the screen
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 30 },           # CONTINUE? is up
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the team comes up at the top
+  { press = ["b"], frames = 8 },         # shot: take it
+  { press = [], frames = 60 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A round is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.0000024, so a
+# typical round's points (a median of 420000 over 15 rounds of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000024

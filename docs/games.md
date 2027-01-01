@@ -257,7 +257,7 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 `games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/esprade`, `games/espgal`,
 `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`,
 `games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`, `games/dragnblz`,
-`games/donpachi`, `games/bgaregga`). What differs:
+`games/donpachi`, `games/bgaregga`, `games/batrideru`). What differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
@@ -303,6 +303,11 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   (`started`, `begun` and `demo` or `setup` in `games/ket`, `games/ddp3` and `games/espgal`). A
   boss's state has bit 7 on from its fall, and the ship's timer counts down from 240. The HUD comes
   a moment after the ship (`hud.start`), and Ketsui draws no score of 0 (`hud.blank`).
+- **A team of ships** (Armed Police Batrider): the reserve may be a list of who is left, a flag each,
+  in place of a count. Name the flags `first_down` and so on, with a `mask`. `pin` and the test
+  can't leave one ship there, as they do elsewhere near the ends of stages: they play on until all
+  are lost (marking a member as lost makes Batrider reset). Try what an extra ship does, too: here it
+  revives a lost member, and is wasted on a whole team.
 - **What other people choose**: recordings take other planes, teams and courses than the reset
   script. A value that looks like "flying" may be that plane's speed (Battle Garegga), another team
   may be kept in another way, and another course may be longer. Put some in the

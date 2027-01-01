@@ -968,7 +968,8 @@ def continued(machine: Machine, entry: dict, times: int = 3) -> list[dict[str, i
 
 
 def last_ship(machine: Machine, entry: dict) -> None:
-    """Leaves the ship in play as the last one. The table's losses say whether `lives` counts it."""
+    """Leaves the ship in play as the last one, but where `lives` counts a list of flags
+    (`*_down`). The table's losses say whether `lives` counts the one in play."""
     if len(entry["games"][0]["losses"]) == 1:
         return  # one ship a credit
     variables = raw_variables(machine.game_id)
@@ -978,8 +979,12 @@ def last_ship(machine: Machine, entry: dict) -> None:
     elif "ships" in variables:  # a sum that takes a lost ship off before the game does
         ram = machine.ram
         machine.write(variables["ships"]["offset"], counted + ram["ships"] - ram["lives"])
-    else:  # a sum with the ship in play as a term of its own
+    elif "reserve" in variables:  # a sum with the ship in play as a term of its own
         machine.write(variables["reserve"]["offset"], 0)
+    elif not re.search(r"_down\b", str(raw_config(machine.game_id)["ram"]["lives"])):
+        raise HarnessError(f"{machine.game_id}: no count of ships to write")
+    # A list with a flag for each lost ship stays as it is, and the game goes on until all are lost:
+    # Batrider resets in the continue if one it didn't lose itself is marked.
 
 
 def continue_near(

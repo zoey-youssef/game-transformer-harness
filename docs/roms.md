@@ -132,7 +132,8 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Battle Garegga, Ketsui, DoDonPachi III and DoDonPachi Dai-Ou-Jou Black Label, Gunbird, Strikers 1945 | `bgaregga`, `ket`, `ddp3`, `ddpdojblk` (in `ddp3.zip`, `in_parent`), `gunbird`, `s1945` | names, sizes and CRC-32s from the pinned FBNeo's driver tables (`a836e52`, below); SHA-1s from MAME 0.289 (below); `[content]` and `orientation` (270) are final for all six; the rest is final for `gunbird` and `s1945` (`[buttons]`, `[ram]`, `[reset]` and `[episode]`), and for `bgaregga`, `ket` and `ddp3` (each game's README), and a stub for the others |
 | 1943 Kai, Aero Fighters 2, Batsugun, DoDonPachi, ESP Ra.De., Espgaluda, Fire Shark (as Same! Same! Same!), Sorcer Striker | `1943kai`, `sonicwi2`, `batsugun`, `ddonpach`, `esprade`, `espgal`, `samesame` (in `fireshrk.zip`, `in_parent`), `sstriker` | as the row above, with RAM variables (each game's README); all of it is final. The region is a DIP switch set in `[core_options]` for `batsugun` (Japan), and `sonicwi2` runs on a Japanese BIOS set there; the others keep their set's defaults, which each `game.toml` names |
 | Batsugun's Special Version | `batsugunsp` (in `batsugun.zip`, `in_parent`) | as the row above, with RAM variables (`games/batsugunsp/README.md`); all of it is final. The region is a DIP switch set in `[core_options]` (Japan) |
-| Armed Police Batrider, Battle Bakraid Unlimited, Dogyuun, Grind Stormer (as V-V), Truxton II | `batrideru`, `bbakraid`, `dogyuun`, `vfive` (in `grindstm.zip`, `in_parent`), `truxton2` | as the rows above; play-only: no RAM variables, so `[episode]` is a stub, and the rest is final. All keep their set's default settings but for the region (below), which each `game.toml` names |
+| Armed Police Batrider | `batrideru` | as the row above, with RAM variables (`games/batrideru/README.md`); all of it is final |
+| Battle Bakraid Unlimited, Dogyuun, Grind Stormer (as V-V), Truxton II | `bbakraid`, `dogyuun`, `vfive` (in `grindstm.zip`, `in_parent`), `truxton2` | as the rows above; play-only: no RAM variables, so `[episode]` is a stub, and the rest is final. All keep their set's default settings but for the region (below), which each `game.toml` names |
 | 1941: Counter Attack, 1943: The Battle of Midway (as Midway Kaisen), Dragon Spirit, Image Fight, Pulstar, R-Type, R-Type II, R-Type Leo, Salamander | `1941`, `1943j` (in `1943.zip`, `in_parent`), `dspirit`, `imgfight`, `pulstar`, `rtype`, `rtype2j` (in `rtype2.zip`, `in_parent`), `rtypeleoj` (in `rtypeleo.zip`, `in_parent`), `salamand` | as the row above, but `1941` is set to Normal, MAME's default, where FBNeo's is the easiest |
 | Samurai Aces, Tengai | `samuraia`, `tengai` | as the arcade rows above, with RAM variables (each game's README); all of it is final. Both keep their set's default settings |
 | Gunbird 2, Strikers 1945 II | `gunbird2`, `s1945ii` | as the row above, with RAM variables (each game's README); all of it is final. Both keep FBNeo's default region (International Ver B, World), as the Japanese one plays the same |
@@ -240,8 +241,9 @@ other releases in a merged set get no config of their own. Of the sets here:
 - `ddonpach`, `esprade`, `rtype` and `salamand` stay as they are: the wiki names no
   difference in play that matters. Neither do `1941`, about whose versions it says nothing, and
   `imgfight`, on which it has no article, change;
-- `batrideru`, `bbakraid` and `donpachi` (its zip holds no other set) are American, and `espgal`,
-  `1943kai` and `dspirit` are Japanese already.
+- `batrideru` is American, as its zip has only the European and the American program; `bbakraid`
+  and `donpachi` (its zip holds no other set) are too, and `espgal`, `1943kai` and `dspirit` are
+  Japanese already.
 
 Gunlock (`gunlock`, Taito F3) is left out until our FBNeo fork saves its EEPROM: a recording from
 power-on may not replay (docs/cores.md, on `gunlock`).
