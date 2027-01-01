@@ -771,6 +771,7 @@ def test_a_score_is_written_as_the_68k_keeps_it():
     points = {"offset": 0x10, "size": 4, "encoding": "be", "swap16": True}
     written = pce_ram.encoded(points, 0x01020304)
     assert sorted(written) == [(0x10, 2), (0x11, 1), (0x12, 4), (0x13, 3)]
+    assert pce_ram.encoded(points | {"scale": 10}, 0x0102030 * 10)[0] == (0x11, 0)
     with pytest.raises(HarnessError, match="can't write"):
         pce_ram.encoded(points | {"encoding": "bcd_le"}, 1)
 

@@ -405,8 +405,8 @@ answers = ["up", "down", "left", "right", "b", "a"]
 
 [espgal]
 seed = 1
-deaths = [2398, 3256, 4176]
-game_over = 4176
+deaths = [2398, 3256, 4242]
+game_over = 4242
 first_playing = 1369
 shown = [224, 448]
 aspect = 0.75

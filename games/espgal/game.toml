@@ -63,8 +63,18 @@ offset = 0x139d6
 size = 1                  # the HUD's hearts less one: 2 at the start, 255 from the frame the last
 encoding = "le"           # is lost until a continue's character is chosen
 
-[ram.lives]               # hearts left: 3 at the start, 0 from GAME OVER
-sum = [{ var = "reserve", when = "reserve != 255" }, { when = "reserve != 255" }]
+[ram.asking]
+memory = "system_ram"
+offset = 0x139f4
+size = 1                  # 1 from CONTINUE? until a continue or the end of GAME OVER
+encoding = "le"
+
+[ram.lives]               # hearts left: 3 at the start, 0 from CONTINUE?. The last one counts until
+sum = [                   # then: points still to come may bring an extra heart
+  { var = "reserve", when = "reserve != 255" },
+  { when = "reserve != 255" },
+  { when = "started == 1 && begun == 1 && demo == 255 && points != 42949672950 && reserve == 255 && asking == 0" },
+]
 
 [ram.started]
 memory = "system_ram"
@@ -87,8 +97,8 @@ encoding = "le"           # after a demo the other two are 1 and the rest is sti
 [ram.playing]
 sum = [{ when = "started == 1 && begun == 1 && demo == 255 && points != 42949672950" }]
 
-[ram.game_over]           # from the frame the last heart is lost, until a continue
-sum = [{ when = "started == 1 && begun == 1 && demo == 255 && points != 42949672950 && reserve == 255" }]
+[ram.game_over]           # from CONTINUE?, 66 frames after the last heart, until a continue
+sum = [{ when = "started == 1 && begun == 1 && demo == 255 && points != 42949672950 && reserve == 255 && asking == 1" }]
 
 [ram.area]
 memory = "system_ram"

@@ -455,8 +455,8 @@ def chosen_game(machine: Machine, entry: dict, choice: dict) -> dict:
     rules. With `hold`, the ship is kept alive up to `cleared` and none may be lost (`Protected`);
     else it is one credit, with as many ships as the reset script's, all of them lost, and its
     `game_over` has to stay. `extra` is a score written
-    at the frame `at`, just below an extra ship's; with a `hold` of its own, from then on, the
-    game ends with that ship."""
+    at the frame `at`, just below an extra ship's, to `offsets` if the game keeps it elsewhere than
+    `points`; with a `hold` of its own, from then on, the game ends with that ship."""
     machine.power_on()
     machine.core.run_inputs([(MENU[name], n) for name, n in [*entry["boot"], *choice["menu"]]])
     game = Game(machine.ram, machine.torn)
@@ -467,8 +467,10 @@ def chosen_game(machine: Machine, entry: dict, choice: dict) -> dict:
     if extra:
         for frame in play(machine, itertools.islice(inputs, extra["at"]), holds):
             game.step(frame, machine.ram)
-        for offset, byte in encoded(raw_config(machine.game_id)["ram"]["points"], extra["score"]):
-            machine.write(offset, byte)
+        points = raw_config(machine.game_id)["ram"]["points"]
+        for start in extra.get("offsets", [points["offset"]]):
+            for offset, byte in encoded(points | {"offset": start}, extra["score"]):
+                machine.write(offset, byte)
         holds = [tuple(hold) for hold in extra.get("hold", [])]
     protected = Protected(machine, game, holds) if holds else None
     for frame in play(machine, inputs, holds):
@@ -500,7 +502,7 @@ def encoded(variable: dict, value: int) -> list[tuple[int, int]]:
     if variable["encoding"] != "be":
         raise HarnessError(f"can't write a {variable['encoding']} variable")
     swapped = 1 if variable.get("swap16") else 0
-    data = value.to_bytes(variable["size"], "big")
+    data = (value // variable.get("scale", 1)).to_bytes(variable["size"], "big")
     return [(variable["offset"] + (at ^ swapped), byte) for at, byte in enumerate(data)]
 
 
