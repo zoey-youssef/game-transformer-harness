@@ -91,8 +91,11 @@ offset = 0x132bd
 size = 1                  # 16 in the demos and the ship select before a game, 17 in one. For 3 frames of
 encoding = "le"           # a start after a demo the other two are 1 and the rest is still what it left
 
-[ram.playing]
-sum = [{ when = "started == 1 && begun == 1 && setup != 16" }]
+[ram.playing]             # 0 in the results after the last boss, which count the ships left down
+sum = [
+  { when = "started == 1 && begun == 1 && setup != 16" },
+  { when = "started == 1 && begun == 1 && setup != 16 && area == 4 && boss_state > 127 && reserve != 255", times = -1 },
+]
 
 [ram.game_over]           # from the frame the last ship is lost, until a continue's ship is chosen
 sum = [{ when = "started == 1 && begun == 1 && setup != 16 && reserve == 255" }]

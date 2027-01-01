@@ -31,7 +31,7 @@ read with `swap16`, and a byte sits at its address with the last bit flipped. Ea
 | `started` | 0x13019 | 1 from the start of a game to the end of GAME OVER or the ending, also at the ship select; 0 in the demos and on every other screen |
 | `begun` | 0x13242 | 1 once a game is set up, 0 at the ship select before it. A demo sets it too, and leaves it so |
 | `setup` | 0x132bd | 16 in the demos and at the ship select before a game, 17 in one, with either ship and any doll. For 3 frames of a start after a demo the other two are 1 and the rest is still what it left |
-| `playing` | | `started`, `begun` and `setup` not 16: from the first stage on, and through a continue's select |
+| `playing` | | `started`, `begun` and `setup` not 16: from the first stage on, and through a continue's select; but 0 while `cleared` |
 | `game_over` | | `reserve` 255 in a game: from the last ship lost until a continue's ship is chosen. The doll select before a game has it too |
 | `area` | 0x13244 | the stage less one, 0 to 4; it goes up when the scene after a boss is over |
 | `boss_state` | 0x132ab | 0 on the way, 5 as a boss comes, 23 in its fight, 215 as it falls, 207 under the results |
@@ -43,7 +43,8 @@ read with `swap16`, and a byte sits at its address with the last bit flipped. Ea
 - **`stage` rises with the boss beaten**, at the next stage's start; the last rise comes with the fall
   of the last boss.
 - **The second loop isn't part of an episode.** After the last boss's results the game counts the
-  ships left down as a bonus, one every 49 frames, which `lives` would show as lost ships. Then it
+  ships left down as a bonus, one every 49 frames. `playing` is 0 there, so that the apps don't take
+  it for lost ships and rewind (docs/human-play.md, "Rewind"). Then it
   asks whether to go on (the byte 0x1324a turns 1 and `area` starts at 0 again). An episode ends with
   the fall of the first loop's last boss, before all of that.
 - **Extra ships** by score: the test's whole game wins one at 10,000,000 points, and no other up to
