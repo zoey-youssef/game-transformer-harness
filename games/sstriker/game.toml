@@ -98,7 +98,7 @@ sum = [                   # a continue or the end of the countdown
   { when = "launched == 0 && mode == 8" },
 ]
 
-# `score` and `stage` are 0 outside a game, but still there in the scene that ends it (`cleared`).
+# `score` and `stage` are 0 outside a credit, but still there in the scene that ends it (`cleared`).
 [ram.score]
 sum = [
   { var = "points", when = "launched != 0 && mode == 7" },
@@ -107,10 +107,10 @@ sum = [
   { var = "points", when = "launched != 13 && mode == 13" },
 ]
 
-[ram.stage]
-sum = [
+[ram.stage]               # on the character select of a continue too, or it would rise again after it;
+sum = [                   # `area` is 0 by the one of a new game
   { var = "area", when = "launched != 0 && mode == 7" },
-  { var = "area", when = "launched == 0 && mode == 7 && lives == 0" },
+  { var = "area", when = "launched == 0 && mode == 7" },
   { var = "area", when = "launched == 0 && mode == 8" },
   { var = "area", when = "launched != 13 && mode == 13" },
 ]

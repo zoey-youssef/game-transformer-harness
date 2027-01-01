@@ -24,7 +24,7 @@ script in `searches/`.
 | `lives` | 0x4a4 | ships **in reserve**, the HUD's number: 2 at the start, 0 with the last ship out, when the HUD draws nothing |
 | `bombs` | 0x173c | the HUD's; 3 with a new ship |
 | `area` | 0x4e4 | stages passed: 5 in STAGE 6, 6 in the fight at the castle after it |
-| `stage` | | `area` when `score` is `points`, else 0 |
+| `stage` | | `area` when `score` is `points`, and on the character select, else 0 |
 | `mode` | 0x4a0 | 7 in play, 8 at CONTINUE?, 13 in the scene after the last fight, others on the title, in the demos and the rankings |
 | `launched` | 0x1748 | 8 or 12 from the launch of a credit's first ship until the last is lost, 0 on the character select and at CONTINUE? |
 | `playing` | | `mode` 7 with `launched`, or `game_over` |
@@ -73,8 +73,8 @@ Then the shot takes a character. The ship is out 24 frames later and answers the
 (measured in stages 1 to 3; the script waits 60). The game goes on in the same stage with 2 ships in
 reserve and the score at 0.
 
-In a person's recording a continue pays the cleared stages again: `stage` is 0 on the character select,
-then goes back up (`restaged` in the table). The env starts its readings again after a continue.
+`stage` stays as it is on the character select of a continue, so that a person's recording isn't paid the
+cleared stages again. A new game has set `area` to 0 before its own select comes up.
 
 A run that may reach the ending needs `credits=1`: the env can't yet tell a clear from a GAME OVER
 (docs/games.md, "Credits").
