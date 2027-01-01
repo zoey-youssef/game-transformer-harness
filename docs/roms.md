@@ -121,7 +121,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Zanac | `zanac` | the user's dump (`~/roms/manifest.md`); the rest of the config: `games/zanac/README.md` |
 | Truxton | `truxton-md` | the user's dump (`~/roms/manifest.md`); the rest of the config: `games/truxton-md/README.md` |
 | Lightening Force | `lightening-force` | the user's dump (`~/roms/manifest.md`); only `[content]` is final until G3 |
-| Robo Aleste (Sega CD, USA) | `robo-aleste` | the tracks: Redump disc 59313, matched by the user's dump; the BIOS (`bios_CD_U.bin`): the user's dump; the rest of the config: `games/robo-aleste/README.md` |
+| Robo Aleste (Sega CD, USA) | `robo-aleste` | the tracks: Redump disc 59313, matched by the user's dump; the BIOS (`bios_CD_U.bin`): the user's dump; with RAM variables, all of it final (`games/robo-aleste/README.md`) |
 | Winds of Thunder (PC Engine CD, Japan) | `winds-of-thunder` | the tracks: Redump; the System Card (`syscard3.pce`): libretro-database's `System.dat`; the rest of the config: `games/winds-of-thunder/README.md` |
 | Donkey Kong Country (SNES, USA, Rev 2), F-Zero (SNES, USA) | `donkey-kong-country`, `f-zero` | No-Intro, from libretro-database's `metadat/no-intro/` at `ede7f0e`; play-only: `[content]`, the core and `orientation` are final, the rest is a stub |
 | MUSHA (Genesis, USA) | `musha` | No-Intro, as the row above, with RAM variables (`games/musha/README.md`); all of it is final |

@@ -741,10 +741,12 @@ answers = ["up", "down", "left", "right", "b", "a"]
 
 [robo-aleste]
 seed = 1
-deaths = []
+deaths = [4873, 5918, 6436]
+game_over = 6436
+first_playing = 3486
 shown = [320, 224]
 aspect = 1.5238
-auto_rewind = false
+auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "y", "a"]
 
 [rock-on-pce]

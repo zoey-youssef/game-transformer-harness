@@ -1,7 +1,6 @@
 # Robo Aleste (Sega CD, USA), Compile / Tengen, 1992: a disc (docs/games.md, "Discs").
-# Final: [content] (the tracks of Redump disc 59313, which the user's dump matches), [[bios]],
-# the region and the reset to stage 1. The rest is a stub until the game's RAM work: the
-# buttons are provisional, there are no RAM variables, and episodes never end.
+# [content] is the tracks of Redump disc 59313, which the user's dump matches. README.md says
+# where the rest comes from.
 
 title = "Robo Aleste"
 core = "genesis_plus_gx"
@@ -37,12 +36,11 @@ size = 131072
 sha1 = "f4f315adcef9b8feb0364c21ab7f0eaf5457f3ed"
 crc32 = "c6d10268"
 
-# RetroPad B is the Genesis B button, Y is A, and A is C. Provisional: B and Y both fire
-# (README.md, "Buttons").
+# RetroPad B is the Genesis B button, Y is A, and A is C (README.md, "Buttons").
 [buttons]
-b = "shot"
-y = "aux1"
-a = "bomb"
+b = "shot"                # fires while held
+y = "aux1"                # the shot too, and the two small robots beside the ship attack
+a = "aux2"                # the ship's next speed of eight
 
 # From power-on: the BIOS boots the disc by itself, Start skips the intro to the title, Start
 # opens the GAME START / OPTIONS menu, which takes two more presses, and stage 1 loads from
@@ -60,8 +58,176 @@ script = [
   { press = [], frames = 600 },         # the stage, under the pilot's opening dialogue
 ]
 
+# The game runs on the Mega-CD's own 68000, and keeps its variables in that CPU's RAM: 512 KB that
+# the core maps at 0x80020000, as host-endian 16-bit words (README.md, "RAM variables").
+# The HUD's score, packed BCD. The demos score too.
+[ram.score_e7]
+address = 0x8003ff09
+size = 1                  # the first two digits of the score, as a plain byte: before the
+encoding = "le"           # game loads, the RAM holds bytes that aren't digits
+
+[ram.score_e5]
+address = 0x8003ff08
+size = 1                  # the next two
+encoding = "le"
+
+[ram.score_e3]
+address = 0x8003ff0b
+size = 1                  # the next two
+encoding = "le"
+
+[ram.score_e1]
+address = 0x8003ff0a
+size = 1                  # the next two; the last is always 0
+encoding = "le"
+
+[ram.score]               # 0 outside a game
+sum = [
+  { var = "score_e7", times = 10000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1)" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 16" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 32" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 48" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 64" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 80" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 96" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 112" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 128" },
+  { times = -60000000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e7 >= 144" },
+  { var = "score_e5", times = 100000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1)" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 16" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 32" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 48" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 64" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 80" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 96" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 112" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 128" },
+  { times = -600000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e5 >= 144" },
+  { var = "score_e3", times = 1000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1)" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 16" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 32" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 48" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 64" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 80" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 96" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 112" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 128" },
+  { times = -6000, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e3 >= 144" },
+  { var = "score_e1", times = 10, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1)" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 16" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 32" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 48" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 64" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 80" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 96" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 112" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 128" },
+  { times = -60, when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || change == 1) && score_e1 >= 144" },
+]
+
+[ram.reserve]
+address = 0x8003ff14
+size = 1                  # the HUD's ships, without the one in play: 2 at the start. One comes off
+encoding = "le"           # as the next ship appears, 91 frames after the hit
+
+[ram.down]
+address = 0x8003ff39
+size = 1                  # half of a pointer to what the ship does: 127 from a hit until the next
+encoding = "le"           # ship, or the next game, and 25 otherwise
+equals = 127
+
+[ram.last]
+address = 0x8003ff28
+size = 1                  # 1 from the last ship's hit until the next game, and from a boss's fall
+encoding = "le"           # until the next stage: no hit counts while it is 1
+
+[ram.over]
+address = 0x8003ff26
+size = 1                  # 1 as a stage is over, until the next one loads; at the ending; and from
+encoding = "le"           # the end of GAME OVER until the next game loads
+
+[ram.change]
+address = 0x8003ff56
+size = 1                  # 1 as a stage is over, until the next one starts, and through the ending
+encoding = "le"
+
+[ram.active]
+address = 0x8003ff4e
+size = 1                  # 1 from a stage's start to its end, and until GAME OVER goes; 0 on the
+encoding = "le"           # titles and while a game loads
+
+[ram.demo]
+address = 0x8003ff44
+size = 1                  # 2 in the attract demos
+encoding = "le"
+equals = 2
+
+[ram.request]
+address = 0x8003ff4c
+size = 2                  # what this CPU asks the console's for, with the top bit while it waits:
+encoding = "le"           # 0x8006 (32774) on the frame before a game sets up its own ships and score
+
+[ram.lives]               # the ships with the one in play, one less from the hit on. While the next
+sum = [                   # stage loads the game counts the ship in play into `reserve`
+  { var = "reserve", when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || (change == 1 && (down == 0 || reserve != 0)))" },
+  { when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || (change == 1 && (down == 0 || reserve != 0))) && down == 0" },
+  { when = "demo == 0 && request != 32774 && change == 1 && over == 0", times = -1 },
+]
+
+[ram.area]
+address = 0x8003ff58
+size = 1                  # stages cleared, 0 to 11: it rises as the next stage loads. It stays on
+encoding = "le"           # the title, as CONTINUE starts that stage again
+
+[ram.playing]             # a last ship lost as the last boss explodes leaves `change` at 1 on the title
+sum = [{ when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || (change == 1 && (down == 0 || reserve != 0)))" }]
+
+[ram.game_over]           # from the last ship's hit to the end of GAME OVER, 1,086 frames later
+sum = [{ when = "demo == 0 && request != 32774 && ((over == 0 && active == 1) || (change == 1 && (down == 0 || reserve != 0))) && down == 1 && last == 1 && reserve == 0" }]
+
+[ram.cleared]             # from the end of the last boss's explosions, through the staff roll
+sum = [{ when = "demo == 0 && request != 32774 && area == 11 && over == 1 && change == 1 && (down == 0 || reserve != 0)" }]
+
+[ram.stage]               # stages cleared, 12 from `cleared` on; the title after a game keeps it
+sum = [
+  { var = "area", when = "area < 12" },   # before the game loads it isn't a stage
+  { when = "demo == 0 && request != 32774 && area == 11 && over == 1 && change == 1 && (down == 0 || reserve != 0)" },
+]
+
+# The ship's position, in pixels of the screen (320 wide, 224 tall) plus 128, from the left and the
+# top. Between some stages pictures take the place of these bytes. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.x]
+address = 0x800819b2
+size = 2
+encoding = "le"
+
+[ram.y]
+address = 0x800819b4
+size = 2
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub: never ends until the RAM variables are found
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 1300 },         # GAME OVER goes after 1,086 frames, sooner as the last boss
+                                         # explodes; the title waits 1,400 more, then runs a demo
+  { press = ["start"], frames = 4 },     # the menu: GAME START, or CONTINUE from stage 2 on
+  { press = [], frames = 200 },
+  { press = ["start"], frames = 4 },
+  { press = [], frames = 60 },
+  { press = ["start"], frames = 4 },
+  { press = [], frames = 500 },          # the stage loads
+]
 
 [core_options]
 genesis_plus_gx_region_detect = "ntsc-u"  # the disc's region, which picks bios_CD_U.bin
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A stage is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.00000089, so a
+# typical stage's points (a median of 1125000 over 36 stages of random play) come to about 1. The
+# last boss pays 60000000 points, so about 53.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.00000089

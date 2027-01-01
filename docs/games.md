@@ -459,6 +459,22 @@ differs:
   scroll crushes the ship against the bottom edge all the same, so `held.hold` also puts its `y` back at
   mid-height.
 
+#### Mega-CD games
+
+`games/robo-aleste` is in the same table too. What differs from a Mega Drive game:
+
+- **Memory**: a game may run on the Mega-CD's own 68000 and keep its variables in that CPU's 512 KB,
+  which Genesis Plus GX maps at 0x80020000. Name them by `address`, and give the entry a `map`: that
+  region first, then the others a search should look at. `system_ram` may hold copies for the HUD.
+- **Pictures between stages** load over the objects in RAM, so no variable of a game may read those.
+- **The code is in RAM** as well, so a hold may change the instruction that takes a hit
+  (`held.freed` puts it back). That protects better than a ship's own timers, which can also keep a
+  boss from taking harm.
+- **The title** comes back after every GAME OVER, and runs demos. `stage` has to stay through both, or a
+  CONTINUE in a late stage is paid for all the stages before it. The game keeps that stage in a byte
+  of its own for CONTINUE: idle on the title until the demos have run, from several stages, and search
+  for what still tells them apart. `title_demo` in the table tests it.
+
 ### Example: Gunhed
 
 `games/gunhed` is the worked example; copy its layout for a new game.
