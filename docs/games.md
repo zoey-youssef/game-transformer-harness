@@ -1098,8 +1098,9 @@ life: score is the densest term, and a large weight lets it drown the other two.
 The weights in use are 1 for a stage, -1 for a ship, and a score weight that makes a typical
 stage's points come to about 1. `scripts/pce_ram.py points GAME` measures them for a game in
 `tests/pce_ram.toml`: what each stage pays in whole games of random play with the ship kept alive,
-into the entry's `points`. The test holds the weight to their median (0.75 to 1.33 a stage) and
-plays the first of the games again. Such a ship doesn't chain or graze on purpose, so a good player
+into the entry's `points`. The last stage is among them and often pays far more: without it the
+median is 0.84 to 1.04 in MUSHA, Soldier Blade, Final Soldier and Super Star Soldier. The test holds
+the weight to the median of all (0.75 to 1.33 a stage) and plays the first of the games again. Such a ship doesn't chain or graze on purpose, so a good player
 earns more: name what multiplies a game's points in its README.
 
 ## RAM search

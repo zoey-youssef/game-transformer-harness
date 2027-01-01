@@ -1,5 +1,5 @@
 # Super Star Soldier (PC Engine HuCard, USA), Kaneko/Hudson. README.md here says where the
-# buttons, reset, RAM variables and continue come from. No [reward] yet.
+# buttons, reset, RAM variables and continue come from.
 
 title = "Super Star Soldier"
 core = "mednafen_pce_fast"
@@ -43,11 +43,11 @@ offset = 0x1f03
 size = 1
 encoding = "bcd"
 
-[ram.score]
+[ram.score]               # 0 outside a game: the demo scores too
 sum = [
-  { var = "score_hundreds", times = 100 },
-  { var = "score_ten_thousands", times = 10000 },
-  { var = "score_millions", times = 1000000 },
+  { var = "score_hundreds", times = 100, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1)" },
+  { var = "score_ten_thousands", times = 10000, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1)" },
+  { var = "score_millions", times = 1000000, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1)" },
 ]
 
 [ram.lives]
@@ -62,20 +62,58 @@ offset = 0x1f1b
 size = 1                  # 1 from the last ship's loss, which `lives` doesn't count, until a
 encoding = "le"           # continue
 
-[ram.playing]
+[ram.started]
 memory = "system_ram"
 offset = 0xf0b
 size = 1                  # 1 from Run on the title on, 0 in the attract demo, whose ships are
 encoding = "le"           # lost and replaced
 
-[ram.stage]
+[ram.mode]
+memory = "system_ram"
+offset = 0x1f19
+size = 1                  # 0 in NORMAL GAME, 1 and 2 in the 2 and 5 minute games, which have a
+encoding = "le"           # stage of their own (`area` 8) and no clear
+
+# The title keeps the last game's score, stage and `started`, and moves `mode` with its cursor, but
+# `ship` is still 255 there and `game_over` 0 again.
+[ram.playing]             # in NORMAL GAME only
+sum = [{ when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1)" }]
+
+[ram.area]
 memory = "system_ram"
 offset = 0x1f13
 size = 1                  # stages cleared: 0 in STAGE 1, 7 in STAGE 8, 8 once that is cleared
 encoding = "le"
 
-[ram.cleared]             # the demo also shows stage 8, without `playing`
-sum = [{ when = "stage == 8 && playing == 1" }]
+[ram.part]
+memory = "system_ram"
+offset = 0x25
+size = 2                  # which part of the stage: 544 is the last boss's last, in stage 8. It is
+encoding = "le"           # another number again as soon as the stage starts over
+
+[ram.core]
+memory = "system_ram"
+offset = 0x98
+size = 1                  # the object in the game's ninth slot: 156 is the boss's core, in that part
+encoding = "le"
+
+[ram.ship]
+memory = "system_ram"
+offset = 0x63
+size = 1                  # what the ship does: 5 and more from a hit until the next ship, 0 to 4
+encoding = "le"           # otherwise
+
+[ram.cleared]             # from the last boss's fall, unless the ship goes down with it. The game's
+sum = [                   # own clear, `area` 8, comes 523 frames later, or never (README.md)
+  { when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1) && area == 8" },
+  { when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1) && area == 7 && part == 544 && core != 156 && ship < 5 && game_over == 0" },
+]
+
+[ram.stage]               # stages cleared in a game, 8 from `cleared` on; 0 outside it, as the demo
+sum = [                   # shows other stages
+  { var = "area", when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1)" },
+  { when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1) && area == 7 && part == 544 && core != 156 && ship < 5 && game_over == 0" },
+]
 
 [ram.shield]
 memory = "system_ram"
@@ -93,3 +131,11 @@ continue = [
   { press = ["start"], frames = 8 },     # Run: CONTINUE
   { press = [], frames = 250 },
 ]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A stage is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.0000048, so a
+# typical stage's points (a median of 203400 over 24 stages of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000048

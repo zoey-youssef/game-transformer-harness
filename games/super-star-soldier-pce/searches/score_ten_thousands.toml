@@ -6,7 +6,7 @@ space = "system_ram"
 views = ["bcd1"]
 
 [[step]]
-state = "states/held-71144.state"
+state = "states/held-70962.state"
 expect = "equals"
 value = 57
 
