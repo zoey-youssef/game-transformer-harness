@@ -130,8 +130,8 @@ examples. No bomb is used for you: bomb after a rewind yourself if it makes sens
   and must be exactly 1 since power-on RAM may hold a nonzero one (fceumm's 0xFF). A game
   without `playing` counts every drop of one, so a death in its title demo, if a recording
   runs there, rewinds too; every game added now has `playing` (docs/games.md, "Adding a
-  game", step 6), the Atari games excepted (ALE starts them in play). `lives`, `playing`
-  and `game_over` are read by the player only, to decide when to rewind
+  game", step 6), the Atari games excepted (ALE starts them in play). `lives`, `playing`,
+  `game_over` and `cleared` are read by the player only, to decide when to rewind
   (`Session::watch` returns what it watches, and `Session::watches_playing` whether
   `playing` is among them, for tools that count deaths as the player does, such as the ROM
   sweep); nothing read from RAM goes into the observations. A game without `lives` (or whose `lives` the core's
@@ -141,6 +141,21 @@ examples. No bomb is used for you: bomb after a rewind yourself if it makes sens
   drop: its `game_over` (`mode` at GAME OVER) going 1 counts it, and rewinds. Many shmups drop `lives` at the respawn, after the explosion, not
   at the hit: there 3 s may go back only 1-2 s before the hit, so pick `--rewind-seconds`
   for the game.
+- **An ending is no death**, though it may look like one while `playing` is 1. Seen on the 30
+  games of `tests/pce_ram.toml`, played past their last boss with several ships and on the last:
+  - seven put `lives` to 0 as the staff roll, the name entry or the ranking ends, which on the last
+    ship is a drop of one (Batsugun and its Special Version, Battle Garegga, Espgaluda, Aero
+    Fighters 2, 1943 Kai, DoDonPachi III). So `lives` at 0 is no death in a game whose `game_over`
+    stays 0, if `cleared` was 1 before the frame or `playing` is 0 after it;
+  - Final Soldier shows GAME OVER after its staff roll, with any number of ships: `game_over`
+    without a drop of `lives` is no death if `cleared` was 1;
+  - DoDonPachi III counts the ships left down for a bonus. That can't be told from lost ships, so its
+    `playing` is 0 there.
+
+  A rewind there would be for nothing, and come again at the same place after it. But a drop with
+  `cleared` at 1 may be real: DonPachi, Same! Same! Same! and MUSHA go on after it, and still rewind.
+  Where `lives` counts the spare ships, `cleared` must be over before play goes on, as Tatsujin's
+  is: else the loss of the last spare reads as an ending.
 - **The recording stays one run.** A rewind from frame D to frame B = D - rewind cuts the
   recording's inputs and checks back to B and goes on from the state at B, so it replays from
   its start state as one deterministic run (`--verify` checks it like any other) and lists

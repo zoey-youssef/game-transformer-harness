@@ -56,6 +56,9 @@ def lost_a_life(previous: Mapping[str, int], current: Mapping[str, int]) -> int:
     0 to 1, and, for a game with ``playing``, ``playing`` was exactly 1 before the step. Reads
     whichever of the three the game has.
 
+    Left out is gth-play's exception for endings, which an episode that stops at ``cleared``
+    never reaches.
+
     The guard, which gth-play doesn't need (it rewinds at the first trigger): a ``lives``
     drop once ``game_over`` is already 1 isn't counted: the game had ended, and its last
     life with it. A ``game_over`` after ``lives`` reached 0 on an earlier step is counted:

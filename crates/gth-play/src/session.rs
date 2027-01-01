@@ -94,6 +94,8 @@ pub struct Session {
     playing: bool,
     /// Whether `game_over` is watched: the game has it (and `lives` is watched).
     game_over: bool,
+    /// Whether `cleared` is watched: the game has it (and `lives` is watched).
+    cleared: bool,
     /// Why there is no `lives` to watch, when there isn't.
     no_lives: Option<String>,
     /// The running recording's rewind state.
@@ -109,7 +111,7 @@ struct Rewinding {
     /// Savestates `(frames, state)` of the recording, oldest first, one every
     /// [`SNAPSHOT_EVERY`] frames and one at its start.
     ring: VecDeque<(u64, Vec<u8>)>,
-    /// The `lives`, `playing` and `game_over` values after the last frame.
+    /// The watched values after the last frame.
     watch: Watch,
     /// Clips made from the recording, to number their names.
     clips: u32,
@@ -142,11 +144,11 @@ impl Session {
     ) -> Session {
         let mut core = core;
         let no_lives = if game.ram.contains_key("lives") {
-            // `playing` and `game_over` too: watching `lives` without the variables the
+            // The others too: watching `lives` without the variables the
             // game says decide a death would rewind when it shouldn't, or not when it
             // should (see `lost_a_life`). Each is checked alone, with the variables it is a
             // sum of, so the error names it.
-            (["lives", "playing", "game_over"].into_iter())
+            (["lives", "playing", "game_over", "cleared"].into_iter())
                 .filter(|name| game.ram.contains_key(*name))
                 .find_map(|name| {
                     core.check_ram_value(name, &game.ram)
@@ -159,6 +161,7 @@ impl Session {
         let lives = no_lives.is_none();
         let playing = lives && game.ram.contains_key("playing");
         let game_over = lives && game.ram.contains_key("game_over");
+        let cleared = lives && game.ram.contains_key("cleared");
         Session {
             core,
             game,
@@ -172,6 +175,7 @@ impl Session {
             lives,
             playing,
             game_over,
+            cleared,
             no_lives,
             rewind: None,
             run_end: None,
@@ -306,10 +310,10 @@ impl Session {
             .expect("a recording with rewinds on has its rewind state")
     }
 
-    /// The watched `lives`, `playing` and `game_over` now, each when watched and its bytes
-    /// decode: what [`lost_a_life`] compares between frames to count a death. A variable is
-    /// watched when the game names it and the core can read `lives`, `playing` and
-    /// `game_over` (what the game names of them); otherwise nothing is
+    /// The watched `lives`, `playing`, `game_over` and `cleared` now, each when watched and
+    /// its bytes decode: what [`lost_a_life`] compares between frames to count a death. A
+    /// variable is watched when the game names it and the core can read all four (what the
+    /// game names of them); otherwise nothing is
     /// ([`RewindMode::ManualOnly`]). Tools that run the core themselves, like the ROM sweep,
     /// read it to count deaths as the session does.
     pub fn watch(&mut self) -> Watch {
@@ -321,6 +325,7 @@ impl Session {
             lives: read("lives", self.lives),
             playing: read("playing", self.playing),
             game_over: read("game_over", self.game_over),
+            cleared: read("cleared", self.cleared),
         }
     }
 
@@ -757,12 +762,13 @@ pub struct Watch {
     pub lives: Option<i64>,
     pub playing: Option<i64>,
     pub game_over: Option<i64>,
+    pub cleared: Option<i64>,
 }
 
 /// Whether the frame between `before` and `after` lost a life, so an automatic rewind is due
 /// (docs/human-play.md, "Rewind"): `lives` went down by exactly one, or `game_over` went
 /// from 0 to 1; and, for a game with a `playing` variable (`watches_playing`), `playing`
-/// was 1 before the frame.
+/// was 1 before the frame. An ending isn't a death (below).
 ///
 /// `game_over` catches a game that ends with lives left, loses more than one at once, or
 /// doesn't count the last life in `lives`: Atari Gravitar's `lives` goes 2 to 0 when the
@@ -770,7 +776,23 @@ pub struct Watch {
 /// games' is written by ALE, and Gunhed's is its mode byte with `equals = 64`, so neither
 /// reads 1 from power-on RAM.
 ///
-/// Both conditions keep the rule to play. A core's RAM at power-on holds what the game
+/// Some games play their ending with `playing` 1, and it may look like a death: Batsugun's
+/// staff roll and Battle Garegga's ranking end with `lives` put to 0, which on the last ship is
+/// a drop of one, and Final Soldier shows GAME OVER after its staff roll. Play rewound there
+/// can't get past it: the same change comes again. But `cleared` alone doesn't mean an ending:
+/// DonPachi, Same! Same! Same! and MUSHA go on with it at 1, and ships are lost. What tells
+/// them apart is that a last ship lost takes `lives` to 0 and turns `game_over` 1 on the same
+/// frame, and an ending does one of the two. So these aren't deaths, in a game with a
+/// `game_over`:
+///
+/// - `lives` down to 0 without `game_over`, when `cleared` was 1 before the frame or `playing`
+///   is 0 after it (DoDonPachi III's `cleared` is over before its ending is);
+/// - `game_over` without a drop of `lives`, when `cleared` was 1.
+///
+/// So where `lives` counts the spare ships, `cleared` must be over before play goes on, or the
+/// loss of the last spare reads as an ending (Tatsujin's is over at the next launch).
+///
+/// `playing` and the drop of exactly one keep the rule to play. A core's RAM at power-on holds what the game
 /// hasn't written yet (fceumm fills it with 0xFF, FBNeo's Psikyo games hold other values),
 /// and the game then clears it: Zanac's `lives` goes 255 to 0 five frames after power-on,
 /// Gunbird's 202 to 0, which no death does. `playing` is read before the frame because a
@@ -784,7 +806,14 @@ pub fn lost_a_life(before: Watch, after: Watch, watches_playing: bool) -> bool {
         (Some(was), Some(now)) if now.checked_add(1) == Some(was)
     );
     let game_ended = before.game_over == Some(0) && after.game_over == Some(1);
-    (one_down || game_ended) && (!watches_playing || before.playing == Some(1))
+    let cleared = before.cleared == Some(1);
+    let ending = if one_down {
+        let all_gone = after.lives == Some(0) && after.game_over == Some(0);
+        all_gone && (cleared || after.playing == Some(0))
+    } else {
+        cleared
+    };
+    (one_down || game_ended) && !ending && (!watches_playing || before.playing == Some(1))
 }
 
 fn file_name(path: &Path) -> String {
@@ -848,6 +877,7 @@ mod tests {
             lives: Some(lives),
             playing,
             game_over: None,
+            cleared: None,
         }
     }
 
@@ -856,6 +886,7 @@ mod tests {
             lives: Some(lives),
             playing: None,
             game_over: Some(game_over),
+            cleared: None,
         }
     }
 
@@ -906,6 +937,35 @@ mod tests {
         assert!(lost_a_life(watch(1, Some(1)), watch(0, Some(0)), true));
         // `playing` decides only for a game that has it.
         assert!(lost_a_life(watch(3, Some(0)), watch(2, Some(0)), false));
+    }
+
+    #[test]
+    fn an_ending_loses_no_life() {
+        let at = |lives, playing, game_over, cleared| Watch {
+            game_over: Some(game_over),
+            cleared: Some(cleared),
+            ..watch(lives, Some(playing))
+        };
+        let lost = |before, after| lost_a_life(before, after, true);
+        // `lives` put to 0 on the last ship: Batsugun, still playing; Battle Garegga; and
+        // DoDonPachi III, whose `cleared` is over by then.
+        assert!(!lost(at(1, 1, 0, 1), at(0, 1, 0, 1)));
+        assert!(!lost(at(1, 1, 0, 1), at(0, 0, 0, 0)));
+        assert!(!lost(at(1, 1, 0, 0), at(0, 0, 0, 0)));
+        // Final Soldier's GAME OVER after the staff roll, with ships left or on the last
+        // (its `lives` counts the spares).
+        assert!(!lost(at(6, 1, 0, 1), at(6, 1, 1, 0)));
+        assert!(!lost(at(0, 1, 0, 1), at(0, 1, 1, 0)));
+        // Play that goes on with `cleared` 1: DonPachi's second loop, Same! Same! Same!'s.
+        assert!(lost(at(3, 1, 0, 1), at(2, 1, 0, 1)));
+        assert!(lost(at(1, 1, 0, 1), at(0, 1, 1, 0)));
+        assert!(lost(at(1, 1, 0, 1), at(0, 1, 1, 1)));
+        // Before the clear: the last ship, the last spare, and the last ship after it.
+        assert!(lost(at(1, 1, 0, 0), at(0, 1, 1, 0)));
+        assert!(lost(at(1, 1, 0, 0), at(0, 1, 0, 0)));
+        assert!(lost(at(0, 1, 0, 0), at(0, 1, 1, 0)));
+        // Only 1 is a clear: power-on RAM may hold anything.
+        assert!(lost(at(1, 1, 0, 255), at(0, 1, 0, 255)));
     }
 
     #[test]

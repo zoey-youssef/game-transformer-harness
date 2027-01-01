@@ -329,10 +329,10 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   ships as it had, none of them back within 30 frames. On the frame `cleared` turns 1 `lives` may
   not fall: a condition that ends with the last stage makes it 0 there, which on the last ship
   reads as a loss.
-- **After the episode** nothing is checked. In many games `lives` is 0 once `playing` is, so if the
-  ending starts on the last ship, that frame reads as a lost ship. `RetroEnv` has stopped by then,
-  but a player who goes on recording into the staff roll is rewound out of it (Batsugun, Aero
-  Fighters 2, Espgaluda, DonPachi, Final Soldier and the Raizing games, among others).
+- **After the episode** nothing is checked, but the players go on recording into the ending, and it
+  may look like a lost ship there. Their rule knows an ending that puts `lives` to 0 without
+  `game_over`, and a GAME OVER after the staff roll (docs/human-play.md, "Rewind"). If the ending
+  counts the ships left down for a bonus, make `playing` 0 there, as `ddp3` does.
 - **One plane with an energy bar** (1943 Kai): `lives` is 1 until it is lost, and `hud.bar` instead of
   `hud.ships` says where the bar is. The test counts its lit pixels on every frame against
   `energy`.
@@ -874,8 +874,8 @@ sum = [{ var = "lives" }, { when = "score > 0" }]
   still fails the read.
 - Names are identifiers. Use `score`, `lives`, `bombs`, `stage` and `credits` for those
   meanings, so rewards and tools work across games; add others as needed. `gth-play` and the
-  phone app rewind when `lives` goes down by one, or `game_over` goes from 0 to 1
-  (docs/human-play.md, "Rewind"), so `lives` must fall by one on every lost life that
+  phone app rewind when `lives` goes down by one, or `game_over` goes from 0 to 1, but not
+  in an ending (docs/human-play.md, "Rewind"), so `lives` must fall by one on every lost life that
   doesn't end the game. A game with both whose `lives` counts the ship in play (not only the
   spares) must set `game_over` to 1 on the step `lives` reaches 0, or the reward's
   `life_loss` counts the last life twice ("Reward" below). `playing`, a flag that is 1
@@ -1032,7 +1032,8 @@ game has it), `score` for `score`, and the config is rejected without them.
 - **life_loss** is 1 on a step where `lives` drops by exactly one or `game_over` goes from 0
   to 1, while `playing`, when the game has it, was 1 before: the rule gth-play rewinds on,
   plus one guard gth-play doesn't need (it rewinds at the first trigger): a `lives` drop
-  once `game_over` is already 1 isn't a loss. Nor is a continue refilling `lives`. A
+  once `game_over` is already 1 isn't a loss. gth-play's exception for endings isn't here: an
+  episode stops at `cleared`, before them. Nor is a continue refilling `lives`. A
   `game_over` after `lives` reached 0 on an earlier step counts: where `lives` counts the
   spare ships (Gunhed's) that is the last ship. So in a game whose `lives` counts the ship
   in play, `game_over` must go to 1 on the step `lives` reaches 0 (all the ALE games do:

@@ -234,8 +234,39 @@ fn a_life_lost_outside_play_does_not_rewind() {
     session.close().unwrap();
 }
 
+/// An ending that puts `lives` to 0 on the last ship doesn't rewind, and the recording goes
+/// on; a last ship lost in a second loop, where `cleared` is still 1, does. The score's last
+/// byte stands in for the game: an ending at 1, a second loop from 2.
+#[test]
+fn an_ending_does_not_rewind() {
+    let _serial = serial();
+    let out = TempDir::new("play-rewind");
+    let text = testcore_game_with(&[("lives", 8), ("points", 3)]).to_toml();
+    let vars = "[ram.playing]\nsum = [{ when = \"points < 9\" }]\n\
+                [ram.game_over]\nsum = [{ when = \"points > 1 && lives == 0\" }]\n\
+                [ram.cleared]\nsum = [{ when = \"points > 0\" }]\n\n";
+    let text = text.replacen("[episode]", &format!("{vars}[episode]"), 1);
+    let mut session = session_of(&out.0, 45, GameConfig::parse(&text, "ending").unwrap());
+    assert_eq!(session.rewind_mode(), RewindMode::Auto);
+    session.toggle_recording().unwrap();
+    assert_eq!(play(&mut session, [SELECT, A, 0]), []);
+    assert_eq!(session.watch().cleared, Some(1));
+    assert_eq!(play(&mut session, [L, 0]), []);
+    assert_eq!(session.watch().lives, Some(0));
+    assert_eq!(session.recording().unwrap().1, 5);
+    // The second loop, with a ship again.
+    assert_eq!(play(&mut session, [SELECT, A, 0]), []);
+    assert_eq!(session.watch().cleared, Some(1));
+    let events = play(&mut session, [L]);
+    let [event] = &events[..] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(rewound(event).2, RewindCause::Lives);
+    session.close().unwrap();
+}
+
 /// `Session::watch` reads what the session counts deaths from, recording or not: the
-/// game's `lives`, `playing` and `game_over` when the core can read them all, and nothing
+/// game's `lives`, `playing`, `game_over` and `cleared` when the core can read them all, and nothing
 /// when it can't (manual rewinds only).
 #[test]
 fn watch_reads_the_variables_deaths_count_from() {
@@ -256,17 +287,22 @@ fn watch_reads_the_variables_deaths_count_from() {
     session.close().unwrap();
     drop(session);
 
-    // A `playing` the core can't read: nothing is watched.
-    let mut session = session_of(
-        &out.0,
-        45,
-        testcore_game_with(&[("lives", 8), ("playing", 4096)]),
-    );
-    assert!(matches!(session.rewind_mode(), RewindMode::ManualOnly(_)));
-    assert!(!session.watches_playing());
-    play(&mut session, [SELECT]);
-    assert_eq!(session.watch(), Default::default());
-    session.close().unwrap();
+    // A `playing`, `game_over` or `cleared` the core can't read: nothing is watched.
+    for name in ["playing", "game_over", "cleared"] {
+        let mut session = session_of(
+            &out.0,
+            45,
+            testcore_game_with(&[("lives", 8), (name, 4096)]),
+        );
+        assert!(
+            matches!(session.rewind_mode(), RewindMode::ManualOnly(_)),
+            "{name}"
+        );
+        assert!(!session.watches_playing());
+        play(&mut session, [SELECT]);
+        assert_eq!(session.watch(), Default::default(), "{name}");
+        session.close().unwrap();
+    }
 }
 
 /// `lives` and `playing` as sums: the session reads the variables they add up, so a death
