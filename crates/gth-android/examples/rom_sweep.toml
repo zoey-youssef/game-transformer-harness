@@ -743,6 +743,16 @@ aspect = 0.75
 auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[s1945iii]
+seed = 1
+deaths = [2253, 3138, 3948]
+game_over = 3948
+first_playing = 1388
+shown = [224, 320]
+aspect = 0.75
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [salamand]
 seed = 1
 deaths = []
