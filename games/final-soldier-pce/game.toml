@@ -1,5 +1,5 @@
 # Final Soldier (PC Engine, Japan). README.md here says where the buttons,
-# reset, RAM variables and continue come from. No [reward] yet.
+# reset, RAM variables and continue come from.
 
 title = "Final Soldier"
 core = "mednafen_pce_fast"
@@ -39,10 +39,11 @@ offset = 0xfd
 size = 1
 encoding = "bcd"
 
-[ram.score]               # the HUD's number; its last two digits are always 0
+[ram.score]               # the HUD's number in a game, whose last two digits are always 0. 0 outside it:
+                          # the demos score too
 sum = [
-  { var = "score_hundreds", times = 100 },
-  { var = "score_millions", times = 1000000 },
+  { var = "score_hundreds", times = 100, when = "started == 1 && screen == 3 && mode == 0" },
+  { var = "score_millions", times = 1000000, when = "started == 1 && screen == 3 && mode == 0" },
 ]
 
 [ram.lives]
@@ -64,21 +65,42 @@ size = 1
 encoding = "le"
 equals = 4
 
-[ram.playing]
+[ram.started]
 memory = "system_ram"
 offset = 0xc5
-size = 1                  # 1 from Run on the title until the game is left; 0 in the demos
-encoding = "le"
-equals = 1                # 255 as a demo ends
+size = 1                  # 1 from Run on the title until the game is left; 0 in the demos, and
+encoding = "le"           # 255 as one ends
 
-[ram.stage]
+[ram.screen]
+memory = "system_ram"
+offset = 0x4c
+size = 1                  # 3 in a game, its menu and its ending, and in the demos. 1 on the title
+encoding = "le"           # and in a game's first frames, which still hold the last one's score
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x102
+size = 1                  # 0 in NORMAL GAME, 1 and 2 in the 2 and 5 minute games, which have a
+encoding = "le"           # stage of their own (`area` 8 and 9) and no clear
+
+[ram.playing]             # in NORMAL GAME only
+sum = [{ when = "started == 1 && screen == 3 && mode == 0" }]
+
+[ram.area]
 memory = "system_ram"
 offset = 0xd0
 size = 1                  # the stage, 1 to 7; stays 7 in the ending
 encoding = "le"
 
 [ram.cleared]
-sum = [{ when = "scene == 5 && playing == 1" }]
+sum = [{ when = "scene == 5 && started == 1 && screen == 3 && mode == 0" }]
+
+[ram.stage]               # the stage, 8 once the last one is cleared; 1 outside a game, as a new one
+sum = [                   # starts with, since the demos show other stages
+  { when = "started != 1 || screen != 3 || mode != 0" },
+  { var = "area", when = "started == 1 && screen == 3 && mode == 0" },
+  { when = "scene == 5 && started == 1 && screen == 3 && mode == 0" },
+]
 
 [episode]
 terminate = "game_over || cleared"
@@ -90,3 +112,11 @@ continue = [
   { press = ["start"], frames = 8 },     # Run: CONTINUE
   { press = [], frames = 100 },
 ]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A stage is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.0000028, so a
+# typical stage's points (a median of 358600 over 21 stages of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000028

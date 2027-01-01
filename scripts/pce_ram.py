@@ -979,15 +979,15 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     from eight places in the first, with `playing` 1. `settings`: the `frames` of each, and for a
     menu after GAME OVER that waits for good, how many times `down` leads to its way out, and the
     `seed` of a game that gets there without a name entry (1 otherwise); `still`, the variables
-    that are 0 whenever `playing` is."""
+    that are 0 whenever `playing` is; `pays`, whether `stage` may rise all the same."""
     frames = settings["frames"]
     machine.power_on()
     scripted(machine, machine.config.reset_inputs)
     first = machine.ram["stage"]
     machine.power_on()
     states: dict[int, bytes | None] = {frames * part // 8: None for part in range(1, 9)}
-    still = settings.get("still", [])
-    falls = [idle(machine, frames, states, over=False, still=still)]
+    still, pays = settings.get("still", []), settings.get("pays", False)
+    falls = [idle(machine, frames, states, over=False, still=still, pays=pays)]
     for frame, state in states.items():
         if not starts_a_game(machine, state, first):
             raise HarnessError(f"frame {frame} of the demo: no game starts (`playing` 0)")
@@ -995,7 +995,7 @@ def demo(machine: Machine, settings: dict) -> list[int]:
     if down := settings.get("down"):
         wait = machine.config.continue_inputs[0][1]
         machine.core.run_inputs([(0, wait), *[(DOWN, 4), (0, 20)] * down, (RUN, 8)])
-    return [*falls, idle(machine, frames, {}, over=True, still=still)]
+    return [*falls, idle(machine, frames, {}, over=True, still=still, pays=pays)]
 
 
 class Start:
@@ -1042,11 +1042,16 @@ def starts_a_game(machine: Machine, state: bytes, first: int) -> bool:
 
 
 def idle(
-    machine: Machine, frames: int, save: dict[int, bytes | None], over: bool, still: list[str]
+    machine: Machine,
+    frames: int,
+    save: dict[int, bytes | None],
+    over: bool,
+    still: list[str],
+    pays: bool,
 ) -> int:
     """`demo`'s idle frames; `over`: they start at GAME OVER, where `playing` may still be 1
     until it first turns 0 (or for good, on a continue screen that waits), with no ship lost.
-    The variables in `still` are 0 while `playing` is."""
+    No stage is paid, unless `pays`, and the variables in `still` are 0 while `playing` is."""
     falls, before = 0, None
     for frame in range(1, frames + 1):
         machine.run(0)
@@ -1059,6 +1064,8 @@ def idle(
         )
         if ram["cleared"] or (fell if over else ram["playing"]):
             raise HarnessError(f"frame {frame} without input: {ram}")
+        if before is not None and stages_cleared(before, ram) and not pays:
+            raise HarnessError(f"frame {frame} without input pays a stage: {before}, then {ram}")
         if not ram["playing"] and any(ram[name] for name in still):
             raise HarnessError(f"frame {frame} without input, {still} not 0: {ram}")
         falls += fell

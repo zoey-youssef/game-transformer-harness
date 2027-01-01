@@ -6,7 +6,8 @@
 # long enough for the attract demo to lose a ship, and `demo.down`, where the menu after GAME OVER
 # waits for good: how many times down is pressed to leave it (`demo.seed`: the game before it, 1
 # without it), and `demo.still`, the variables that are 0 whenever `playing` is, and
-# `demo.opening`, the points of the power-on test's
+# `demo.pays`, true for a game whose demos still raise `stage`, which a recording of them is paid for
+# (a gap to close), and `demo.opening`, the points of the power-on test's
 # play in a battle before the first stage, whose score goes. The rest is
 # measured on the pinned core: `uv run python scripts/pce_ram.py pin GAME` writes it. `fire`, by hand, is how many frames random
 # play presses the shot and lets it go, for a game that fires once a press; without it the shot is
@@ -140,6 +141,9 @@ demo = { frames = 15000, still = ['score'], falls = [2, 2] }
 points = [[204300, 259100, 104500, 267300, 261400, 258900, 153200], [206600, 250300, 95600, 284800, 249200, 280600, 167800], [236400, 262000, 86900, 271300, 283300, 266700, 175300]]
 
 [final-soldier-pce]
+new_game = { leave = [["", 100], ["down", 4], ["", 20], ["down", 4], ["", 20], ["start", 8]], pick = [["start", 8], ["", 300]], round = [["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]], demo = 7000 }
+timed = { menus = [[[["", 300], ["start", 6], ["", 300], ["select", 4], ["", 30], ["start", 8], ["", 300]], 8200, [["", 300], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]]], [[["", 300], ["start", 6], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["start", 8], ["", 300]], 19000, [["", 300], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]]]] }
+unsearched = ["mode"]  # 0 in every game of the runs
 games = [
   { seed = 1, losses = [[393, 1, 0], [549, 0, 0], [1262, 0, 1]], score = 1800, stage = 1 },
   { seed = 2, losses = [[375, 1, 0], [926, 0, 0], [1501, 0, 1]], score = 3900, stage = 1 },
@@ -151,7 +155,8 @@ continued = [{ lives = 2, score = 0, stage = 2 }, { lives = 2, score = 0, stage 
 held = { seed = 1, hold = [[220, 100, 20]], stages = [18487, 34433, 60899, 78284, 100185, 120176], cleared = 140509, score = 2964200, lives = 6, lost = 0 }
 near = [[3104, 1123, 1130, 620, 351, 386, 602, 1121], [426, 1813, 1238, 1773, 807, 1184, 1077, 914], [4020, 1672, 1746, 1375, 776, 1397, 1318, 303], [339, 1157, 1461, 2040, 1223, 862, 710, 945], [243, 1070, 1217, 732, 1866, 1214, 534, 320], [593, 2074, 1598, 1337, 1762, 1326, 989, 255], [406, 0, 0]]
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 15000, down = 2, falls = [3, 3] }
+demo = { frames = 15000, down = 2, still = ['score'], falls = [3, 3] }
+points = [[255300, 241300, 190300, 375300, 358600, 457300, 1086100], [257100, 277100, 181000, 379700, 365700, 463700, 1165100], [211000, 253000, 187000, 356500, 373700, 446700, 1110900]]
 
 [tatsujin-pce]
 # A continue near the end of a stage goes on in the next one, or before the boss again (its README,
@@ -170,7 +175,7 @@ continued = [{ lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage 
 held = { seed = 1, hold = [[87, 100, 20]], stages = [19665, 42200, 60636, 81356], cleared = 109587, score = 846280, lives = 6, lost = 0 }
 near = [[275, 254, 248, 203, 711, 523, 203, 399], [555, 483, 288, 454, 313, 297, 701, 267], [404, 590, 305, 2150, 388, 307, 338, 1074], [808, 1309, 944, 963, 763, 1800, 222, 717], [323, 0, 0]]
 near_continued = [[0, 1, 1, 0, 0, 0, 0, 0], [0, 0, 0, -1, -1, -1, 0, 0], [0, -1, -1, 0, -1, -1, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 15000, falls = [7, 6] }
+demo = { frames = 15000, pays = true, falls = [7, 6] }
 
 [batsugun]
 fire = [2, 6]
@@ -295,7 +300,7 @@ screen = { digits = 99658, unread = 0, ends = 26056, ships = 20 }
 held = { seed = 1, hold = [[49904, 100, 20]], tap = 0.1, stages = [10023, 20193, 35895, 54493, 74598, 84548, 103702, 118941, 138892, 148528], cleared = 177885, score = 1197900, lives = 11, lost = 0 }
 near = [[169, 1927, 1154, 994, 1202, 466, 1865, 1193], [487, 1308, 1132, 763, 1062, 483, 274, 98], [181, 3052, 2428, 2900, 2029, 1865, 1439, 1042], [74, 1869, 2071, 1423, 1938, 1194, 900, 127], [71, 1468, 1851, 1726, 1756, 1604, 1404, 228], [71, 3536, 2832, 2754, 3133, 3532, 1846, 1180], [193, 1177, 873, 844, 841, 853, 130, 71], [77, 1579, 1159, 997, 2027, 950, 430, 165], [128, 2542, 2469, 1971, 2378, 1486, 1087, 375], [2536, 1861, 1174, 1209, 1140, 689, 677, 108], [125, 0, 0]]
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 24000, down = 1, seed = 3, falls = [0, 0], opening = 200 }
+demo = { frames = 24000, down = 1, seed = 3, pays = true, falls = [0, 0], opening = 200 }
 
 [sonicwi2]
 fire = [2, 6]
