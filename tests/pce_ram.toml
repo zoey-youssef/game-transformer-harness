@@ -42,10 +42,12 @@
 #              continue script: how much higher `stage` is after it, "refused" if the game isn't
 #              back in play, or "ending" if that comes first. `odd`, by hand, lists the results
 #              other than 0 and "ending" that are right, with the reason
+#   sign_at    by hand, for a game whose WARNING comes later: the frames after a fight's start at
+#              which `sign` looks for it
 #   scrolling  the whole game again, for a game with `scroll` and `boss`: `fights`, each as [frame
 #              `boss` turns 1, frame it turns 0, percent of the readable pairs of pictures the
-#              background moved between]; `sign`, the pixels all fights share 36 frames after their
-#              start, which are the WARNING's; outside them the pairs, 8 frames apart, `scroll` changed
+#              background moved between]; `sign`, the pixels all fights share 36 frames (`sign_at`)
+#              after their start, which are the WARNING's; outside them the pairs, 8 frames apart, `scroll` changed
 #              between (`moves`) or not (`stands`), as [the picture moved, stood, can't be read];
 #              `steps` of 4 frames `scroll` changed in, and those it didn't
 #   fight_lost  the last ship lost from 400 frames into each fight: after how many frames
@@ -507,3 +509,26 @@ near = [[502, 1265, 777, 710, 863, 327, 310, 316], [69, 1072, 622, 590, 703, 544
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
 demo = { frames = 9000, still = ['score', 'stage', 'boss'], falls = [4, 3] }
 points = [[24800, 52900, 31500, 22300, 68700, 38200, 50000, 46800, 57800, 28000, 39700, 76700, 21400, 337000], [16200, 48700, 33600, 34000, 53200, 34600, 30800, 36400, 74300, 20500, 17800, 69900, 19100, 356600], [39500, 32500, 35700, 20700, 61900, 20000, 29600, 30500, 54300, 22400, 36600, 64600, 23200, 321800]]
+
+[donpachi]
+# The game keeps the front layer's position twice.
+copies = { layer = [0x13b4] }
+# The WARNING's text is there from about 150 frames on, and blinks.
+sign_at = 200
+hud = { digits = [8, 64, 8, 8], ships = [33, 0, 14, 32], mark = [19, 61, 11, 10] }
+points = [[210720, 437810, 660680, 1057570, 1182050], [223120, 464320, 640970, 957310, 1011660], [222940, 457950, 663740, 999250, 965540]]
+games = [
+  { seed = 1, losses = [[993, 2, 0], [2385, 1, 0], [3337, 0, 1]], score = 40570, stage = 0 },
+  { seed = 2, losses = [[873, 2, 0], [1311, 1, 0], [1759, 0, 1]], score = 13840, stage = 0 },
+  { seed = 3, losses = [[891, 2, 0], [1365, 1, 0], [2337, 0, 1]], score = 20720, stage = 0 },
+  { seed = 4, losses = [[1125, 2, 0], [1649, 1, 0], [3112, 0, 1]], score = 27030, stage = 0 },
+  { seed = 5, losses = [[1359, 2, 0], [2076, 1, 0], [2741, 0, 1]], score = 43500, stage = 0 },
+]
+continued = [{ lives = 3, score = 101, stage = 1 }, { lives = 3, score = 2, stage = 1 }, { lives = 3, score = 3, stage = 1 }]
+screen = { digits = 38357, unread = 7, ends = 11053, hidden = 755, ships = 10 }
+held = { seed = 1, hold = [[6702, 3, 20]], tap = 0.1, stages = [8909, 20848, 36109, 59100], cleared = 82698, score = 3548830, lives = 3, lost = 95 }
+near = [[733, 1098, 1120, 1138, 610, 822, 380, 542], [963, 1098, 1036, 452, 464, 382, 396, 1382], [314, 989, 687, 523, 497, 337, 129, 139], [96, 928, 624, 444, 432, 374, 372, 558], [276, 0, 0]]
+near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
+demo = { frames = 9000, still = ['score', 'stage', 'scroll', 'boss'], falls = [1, 1] }
+scrolling = { fights = [[5391, 8017, 100], [18134, 19914, 100], [30152, 35310, 30], [54576, 58175, 32], [77624, 81731, 10]], sign = 4610, moves = [1068, 5, 155], stands = [0, 38, 41], steps = [14980, 1370] }
+fight_lost = [985, 630, 478, 429, 560]

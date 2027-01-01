@@ -917,7 +917,8 @@ DOWN_BY, ACROSS = range(-2, 49), range(-8, 9)
 # Frames a fight goes on for before a ship is lost in it (`fight_lost`).
 INTO_FIGHT = 400
 
-# Frames after `boss` turns 1 at which the WARNING is on the picture, in every fight alike.
+# Frames after `boss` turns 1 at which the WARNING is on the picture, in every fight alike, unless
+# the table says others (`sign_at`).
 SIGN = 36
 
 
@@ -958,9 +959,9 @@ def scrolling(machine: Machine, entry: dict, save: dict[int, bytes] | None = Non
 
     - `fights`: for each time `boss` turns 1, its frame, the frame it turns 0, and the share of the
       readable pairs of pictures in which the background moved between them, in percent;
-    - `sign`: the pixels all the fights share `SIGN` frames after their start (`shared`). Over
-      other ground each time, only the game's WARNING leaves many: few if `boss` starts later than
-      the sign lasts;
+    - `sign`: the pixels all the fights share `SIGN` frames after their start, or the table's
+      `sign_at` (`shared`). Over other ground each time, only the game's WARNING leaves many: few
+      if `boss` starts later than the sign lasts;
     - `moves`: outside the fights, the pairs `scroll` changed between, as [the picture moved, it
       stood, it can't be read], and `stands`, those it stayed the same in, likewise;
     - `steps`: outside the fights, the steps of 4 frames `scroll` changed in and those it didn't.
@@ -983,7 +984,7 @@ def scrolling(machine: Machine, entry: dict, save: dict[int, bytes] | None = Non
             inside = [0, 0]
         if ram["boss"] < before["boss"]:
             fights[-1][1:] = frame, round(100 * inside[0] / max(sum(inside), 1))
-        if fights and frame == fights[-1][0] + SIGN:
+        if fights and frame == fights[-1][0] + entry.get("sign_at", SIGN):
             signs.append(machine.picture)
         if save is not None and fights and frame == fights[-1][0] + INTO_FIGHT:
             save[frame] = machine.core.serialize()

@@ -345,6 +345,16 @@ aspect = 1.3333
 auto_rewind = false
 answers = []
 
+[donpachi]
+seed = 1
+deaths = [2527, 3423, 4451]
+game_over = 4451
+first_playing = 1377
+shown = [240, 320]
+aspect = 0.75
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [down-load-pce]
 seed = 1
 deaths = []

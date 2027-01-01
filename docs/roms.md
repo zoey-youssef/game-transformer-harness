@@ -138,6 +138,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Gunbird 2, Strikers 1945 II | `gunbird2`, `s1945ii` | as the row above, with RAM variables (each game's README); all of it is final. Both keep FBNeo's default region (International Ver B, World), as the Japanese one plays the same |
 | Strikers 1945 III | `s1945iii` | as the row above, with RAM variables (`games/s1945iii/README.md`); all of it is final. It runs as the Japanese version, Strikers 1999, a region switch set in its config; its README compares it with the international one |
 | Dragon Blaze | `dragnblz` | as the row above, with RAM variables (`games/dragnblz/README.md`); all of it is final. It runs as the Japanese version, a region switch set in its config |
+| DonPachi | `donpachi` | as the row above, with RAM variables (`games/donpachi/README.md`); all of it is final. It keeps its set's default settings; the set is American, the only one in the zip |
 | Grind Stormer (Genesis, USA) | `grind-stormer-md` | No-Intro, from libretro-database's `metadat/no-intro/` at `ede7f0e`; play-only, as the row above |
 
 FBNeo's driver tables list each member's name, size and CRC-32 but no SHA-1, which `members`
@@ -159,6 +160,7 @@ MAME's CRC-32 and size match FBNeo's:
 | `truxton2` | [`toaplan/d_truxton2.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_truxton2.cpp) | [`toaplan/truxton2.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/truxton2.cpp) |
 | `vfive` | [`toaplan/d_vfive.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_vfive.cpp) | [`toaplan/vfive.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/vfive.cpp) |
 | `samesame` | [`toaplan/d_toaplan1.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/toaplan/d_toaplan1.cpp) | [`toaplan/fireshrk.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/toaplan/fireshrk.cpp) |
+| `donpachi` | [`cave/d_donpachi.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/cave/d_donpachi.cpp) | [`atlus/cave.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/atlus/cave.cpp) |
 | `ddonpach` | [`cave/d_dodonpachi.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/cave/d_dodonpachi.cpp) | [`atlus/cave.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/atlus/cave.cpp) |
 | `esprade` | [`cave/d_esprade.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/cave/d_esprade.cpp) | [`atlus/cave.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/atlus/cave.cpp) |
 | `1941` | [`capcom/d_cps1.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/capcom/d_cps1.cpp) | [`capcom/cps1.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/capcom/cps1.cpp) |
@@ -238,8 +240,8 @@ other releases in a merged set get no config of their own. Of the sets here:
 - `ddonpach`, `esprade`, `rtype` and `salamand` stay as they are: the wiki names no
   difference in play that matters. Neither do `1941`, about whose versions it says nothing, and
   `imgfight`, on which it has no article, change;
-- `batrideru` and `bbakraid` are American, and `espgal`, `1943kai` and
-  `dspirit` are Japanese already.
+- `batrideru`, `bbakraid` and `donpachi` (its zip holds no other set) are American, and `espgal`,
+  `1943kai` and `dspirit` are Japanese already.
 
 Gunlock (`gunlock`, Taito F3) is left out until our FBNeo fork saves its EEPROM: a recording from
 power-on may not replay (docs/cores.md, on `gunlock`).

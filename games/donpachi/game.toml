@@ -1,0 +1,164 @@
+# DonPachi (USA, ver. 1.12), Cave / Atlus.
+# The board has no DIP switches: its settings are the ones in the set's EEPROM.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/cave/d_donpachi.cpp,
+# donpachiRomDesc), SHA-1s from MAME 0.289 (src/mame/atlus/cave.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables").
+# Buttons, reset, RAM variables, episode and reward: README.md here.
+
+title = "DonPachi"
+core = "fbneo"
+settle_frames = 1         # FBNeo dupes a fresh process's first frame (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "donpachi.zip"
+members = [
+  { name = "prgu.u29", size = 524288, crc32 = "89c36802", sha1 = "7857c726cecca5a4fce282e0d2b873774d2c1b1d" },
+  { name = "atdp.u44", size = 2097152, crc32 = "7189e953", sha1 = "53adbe6ea5e01ecb48575e9db82cc3d0dc8a3726" },
+  { name = "atdp.u45", size = 2097152, crc32 = "6984173f", sha1 = "625dd6674adeb206815855b8b6a1fba79ed5c4cd" },
+  { name = "atdp.u54", size = 1048576, crc32 = "6bda6b66", sha1 = "6472e6706505bac17484fb8bf4e8922ced4adf63" },
+  { name = "atdp.u57", size = 1048576, crc32 = "0a0e72b9", sha1 = "997e8253777e7acca5a1c0c4026e78eecc122d5d" },
+  { name = "text.u58", size = 262144, crc32 = "5dba06e7", sha1 = "f9dab7f6c732a683fddb4cae090a875b3962332b" },
+  { name = "atdp.u32", size = 1048576, crc32 = "0d89fcca", sha1 = "e16ed15fa5e72537822f7b37e83ccfed0fa87338" },
+  { name = "atdp.u33", size = 2097152, crc32 = "d749de00", sha1 = "64a0acc23eb2515e7d0459f0289919e083c63afc" },
+  { name = "eeprom-donpachi.u10", size = 128, crc32 = "315fb546", sha1 = "7f597107d1610fc286413e0e93c794c80c0c554f" },
+  { name = "peel18cv8p-15.u18", size = 341, crc32 = "3f4787e9", sha1 = "fc7da25c9f36c9cbc6ba5a7314c4828d405d1261" },
+]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: tapped, the shot; held, the laser
+a = "bomb"                # FBNeo's button 2: bombs
+
+[reset]
+# One player and the first ship. The end is where the d-pad and both buttons first answer.
+script = [
+  { press = [], frames = 900 },          # the notice; no coin counts until it is over
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 60 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 120 },          # the ship select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first ship
+  { press = [], frames = 612 },          # the launch
+]
+
+# The 68000's work RAM comes as host-endian 16-bit words: a 68k word is `le` at its even offset, a
+# long is read with `swap16`, a byte sits at its address with the last bit flipped.
+[ram.points]              # the first player's score, a 68k long, in the attract demos too; its last
+memory = "system_ram"     # digit counts the continues
+offset = 0x177a
+size = 4
+encoding = "bcd"
+swap16 = true
+
+[ram.score]               # 0 outside a game
+sum = [{ var = "points", when = "mode == 7" }, { var = "points", when = "mode == 8" }]
+
+[ram.lives]
+memory = "system_ram"
+offset = 0x1a2e
+size = 1                  # ships with the one in play: 3 at the start, 0 from GAME OVER
+encoding = "le"
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x217a
+size = 1                  # the HUD's Bs: 3 for a new ship, or more after a continue
+encoding = "le"
+
+[ram.clears]
+memory = "system_ram"
+offset = 0x1a40
+size = 1                  # areas cleared: 0 in AREA 1, 5 once AREA 5 is, 0 again in the second
+encoding = "le"           # loop
+
+[ram.loop]
+memory = "system_ram"
+offset = 0x1a42
+size = 1                  # loops cleared: 1 from the frame `clears` turns 5
+encoding = "le"
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x18ec
+size = 1                  # 7 in play, 8 at CONTINUE?, others on the title, in the demos and the
+encoding = "le"           # rankings
+
+[ram.stage]               # areas cleared, 0 outside a game
+sum = [{ var = "clears", when = "mode == 7" }, { var = "clears", when = "mode == 8" }]
+
+[ram.playing]             # 1 from the launch, after the ship select, to the end of CONTINUE?
+sum = [{ when = "mode == 7" }, { when = "mode == 8" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [{ when = "mode == 8 && lives == 0" }]
+
+[ram.cleared]             # the first loop is cleared
+sum = [{ when = "mode == 7 && loop > 0" }]
+
+[ram.music]
+memory = "system_ram"
+offset = 0x1496
+size = 1                  # the tune: 2, 4, 6, 7 and 8 the areas', 0 from the boss's WARNING on, 3
+encoding = "le"           # the bosses', 10 the results'
+
+[ram.boss_state]
+memory = "system_ram"
+offset = 0x8849
+size = 1                  # 0 without a boss, 1 while it lives, 3 from its fall into the results
+encoding = "le"
+
+[ram.warned]
+memory = "system_ram"
+offset = 0x80bc
+size = 1                  # the sign's first record: 75 from the boss's WARNING, where the area's tune
+encoding = "le"           # stops, into the results; 0 otherwise
+
+[ram.boss]                # 1 in a boss fight: from the WARNING to the boss's fall
+sum = [{ when = "warned > 0 && boss_state < 3 && music != 10 && mode > 6 && mode < 9" }]
+
+[ram.layer]               # how far the front layer has moved, in pixels: 0 to 511, over and over
+memory = "system_ram"
+offset = 0x13a8
+size = 2
+encoding = "le"
+
+[ram.scroll]              # `layer`, 0 in a boss fight, at CONTINUE? and outside a game
+sum = [
+  { var = "layer", when = "mode == 7 && warned == 0" },
+  { var = "layer", when = "mode == 7 && warned > 0 && boss_state == 3" },
+  { var = "layer", when = "mode == 7 && warned > 0 && boss_state < 3 && music == 10" },
+]
+
+# The ship's position, in 1/64 of a pixel of the upright screen (240 wide, 320 tall): x from the
+# left, y from the bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x2160
+size = 2
+encoding = "sle"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x215e
+size = 2
+encoding = "sle"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 60 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the ship select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first ship
+  { press = [], frames = 20 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md here, "Reward"): a typical area of random
+# play pays 654,320 points, so about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000015

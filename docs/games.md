@@ -256,8 +256,8 @@ Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`,
 `games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/esprade`, `games/espgal`,
 `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`,
-`games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`, `games/dragnblz`). What
-differs:
+`games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`, `games/dragnblz`,
+`games/donpachi`). What differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
@@ -338,10 +338,12 @@ differs:
   without the ROM holds the config to `held.on` and `held.off`.
 - **What the picture check can't see**: a `boss` that starts late, where the background goes on in
   the fight. `scrolling.sign` is there for that: the pixels all fights share 36 frames after their
-  start, which are the WARNING's. It fails once `boss` is later than the sign lasts (tried: 60
-  frames in DoDonPachi, 200 in Batsugun, where 100 still passes). For less than that, and in a game
-  without such a sign, or with it at another time, compare the start of every fight with the
-  pictures by eye.
+  start, which are the WARNING's (`sign_at` in the table for a game whose sign comes later). It fails
+  once `boss` is later than the sign lasts (tried: 60 frames in DoDonPachi, 200 in Batsugun, where 100
+  still passes). For less than that, and in a game without such a sign, compare the start of every
+  fight with the pictures by eye. A start that isn't in step with the sign can still be right for some
+  fights and late for others: look for the byte that the sign itself sets (DonPachi, whose bosses'
+  tune starts 289 to 705 frames after it).
 - **Finding them**: the words that count at a steady rate in the first frames of a stage are the
   candidates for the scroll (Batsugun's script position, DoDonPachi's layers). Lose a ship outside a
   fight: one of Batsugun's two positions goes back to 0 there. For the flag, compare the bytes in
