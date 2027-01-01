@@ -669,6 +669,16 @@ aspect = 1.2
 auto_rewind = false
 answers = ["up", "down", "left", "right", "b"]
 
+[power-strike-ii-sms]
+seed = 1
+deaths = [1136, 1603, 2033]
+game_over = 2033
+first_playing = 481
+shown = [256, 192]
+aspect = 1.8483
+auto_rewind = true
+answers = ["up", "down", "left", "right", "b", "a"]
+
 [power-strike-sms]
 seed = 1
 deaths = [1293, 1546, 2185]

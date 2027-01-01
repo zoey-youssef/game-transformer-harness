@@ -1,0 +1,143 @@
+# Power Strike II (Master System; Europe, Brazil), Compile's shooter of 1993, published by Sega.
+# RAM variables, buttons, reset and reward: README.md here.
+
+title = "Power Strike II"
+core = "genesis_plus_gx"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Power Strike II (Europe, Brazil) (En).sms"
+size = 524288
+sha1 = "3bcffd47294f25b25cccb7f42c3a9c3f74333d73"
+crc32 = "a109a6fe"
+
+[buttons]
+b = "shot"                # button 1: fires while held
+a = "aux1"                # button 2: the ship's speed, one further with each press
+
+[reset]
+script = [
+  { press = [], frames = 200 },
+  { press = ["b"], frames = 8 },         # ends the story
+  { press = [], frames = 172 },
+  { press = ["b"], frames = 8 },         # the title: opens the menu, on WEAPON SELECT
+  { press = [], frames = 92 },
+  { press = ["down"], frames = 8 },      # GAME START
+  { press = [], frames = 32 },
+  { press = ["b"], frames = 8 },
+  { press = [], frames = 72 },
+  { press = ["b"], frames = 8 },         # ends the boss's WANTED poster
+  { press = [], frames = 103 },          # the ship answers from here on
+]
+
+# Offsets in the 8 KB work RAM ($C000-$DFFF).
+# The score in tens (the HUD's last digit is always 0): six BCD digits, the lowest two in the first
+# byte. `swap16` reads the first two bytes the other way round.
+[ram.points_low]
+memory = "system_ram"
+offset = 0x390
+size = 2
+encoding = "bcd"
+swap16 = true
+scale = 10
+
+[ram.points_high]
+memory = "system_ram"
+offset = 0x392
+size = 1
+encoding = "bcd"
+scale = 100000
+
+[ram.reserve]             # ships in reserve, the HUD's number
+memory = "system_ram"
+offset = 0x314
+size = 1
+encoding = "le"
+
+[ram.round]               # the stage, from 1; in the demos theirs, 2 or 5
+memory = "system_ram"
+offset = 0x313
+size = 1
+encoding = "le"
+
+[ram.scene]
+memory = "system_ram"
+offset = 0x3fd
+size = 1                  # 13 from the menu's cursor on GAME START on, 12 from the continue menu on and
+encoding = "le"           # in the game that goes on from it, 15 once it is left with GAME OVER
+
+[ram.demo]
+memory = "system_ram"
+offset = 0x304
+size = 1                  # 2 from an attract demo to the launch of the next game, 0 otherwise
+encoding = "le"
+
+[ram.dead]                # from the last ship's loss to the next game
+memory = "system_ram"
+offset = 0x310
+size = 1
+encoding = "le"
+mask = 0x08
+equals = 0x08
+
+[ram.beaten]              # a stage's boss has fallen
+memory = "system_ram"
+offset = 0x310
+size = 1
+encoding = "le"
+mask = 0x04
+equals = 0x04
+
+[ram.score]               # 0 outside a game
+sum = [{ var = "points_low", when = "scene > 11 && scene < 14 && demo == 0" }, { var = "points_high", when = "scene > 11 && scene < 14 && demo == 0" }]
+
+[ram.lives]               # with the ship in play: 3 at the start, 0 from the last one's loss
+sum = [{ var = "reserve", when = "scene > 11 && scene < 14 && demo == 0" }, { when = "scene > 11 && scene < 14 && demo == 0 && dead == 0" }]
+
+[ram.stage]               # stages cleared: 0 in STAGE 1, 8 from the last boss's fall on; 0 outside a
+sum = [                   # game
+  { var = "round", when = "scene > 11 && scene < 14 && demo == 0" },
+  { times = -1, when = "scene > 11 && scene < 14 && demo == 0" },
+  { when = "scene > 11 && scene < 14 && demo == 0 && round == 8 && beaten == 1 && dead == 0" },
+]
+
+[ram.playing]             # from the cursor on GAME START until the continue menu is left with GAME OVER
+sum = [{ when = "scene > 11 && scene < 14 && demo == 0" }]
+
+[ram.game_over]           # from the frame the last ship is lost until a continue
+sum = [{ when = "scene > 11 && scene < 14 && demo == 0 && dead == 1" }]
+
+[ram.cleared]             # from the last boss's fall on, before the 1,000,000 points that follow
+sum = [{ when = "scene > 11 && scene < 14 && demo == 0 && round == 8 && beaten == 1 && dead == 0" }]
+
+# The ship's position in pixels, x from the left, y from the top. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x1004
+size = 1
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x1005
+size = 1
+encoding = "le"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 240 },
+  { press = ["b"], frames = 8 },         # GAME OVER: brings the continue menu, on CONTINUE
+  { press = [], frames = 260 },
+  { press = ["b"], frames = 8 },
+  { press = [], frames = 66 },           # the ship answers from here on
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md here, "Reward"): a typical stage of random
+# play pays 139,000 points, so about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000072

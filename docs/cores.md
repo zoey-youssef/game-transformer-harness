@@ -513,12 +513,12 @@ out and a table for another program only stop the skips.
 
 ## Master System
 
-`genesis_plus_gx` also runs Master System games (`.sms`; `games/power-strike-sms`), so SMS needs no core
-of its own. `tests/test_sms_load.py` checks it on the build `cores.lock` pins (checked on macOS arm64)
-with a 32 KiB image the test writes itself (a Z80 program of ours, MIT like the rest of the repo, that
-steps the background colour once a frame, so the repository holds no ROM and the test downloads none).
-It needs `data/cores/` from `gth cores fetch data` and skips without it or when it isn't the pinned
-build; CI doesn't run it.
+`genesis_plus_gx` also runs Master System games (`.sms`; `games/power-strike-sms`,
+`games/power-strike-ii-sms`), so SMS needs no core of its own. `tests/test_sms_load.py` checks it on
+the build `cores.lock` pins (checked on macOS arm64) with a 32 KiB image the test writes itself (a Z80
+program of ours, MIT like the rest of the repo, that steps the background colour once a frame, so the
+repository holds no ROM and the test downloads none). It needs `data/cores/` from `gth cores fetch
+data` and skips without it or when it isn't the pinned build; CI doesn't run it.
 
 - `sms` is in the core's `valid_extensions`. An image with a `TMR SEGA` header loads from the
   path with no BIOS in the system directory (the core only mentions the optional `bios_*.sms`

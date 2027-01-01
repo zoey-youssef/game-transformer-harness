@@ -413,15 +413,20 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   protected ship can ram a boss to death.
 - **Continues**: look at the title after a GAME OVER in a later stage. M.U.S.H.A. has a CONTINUE there,
   but not after its first stage.
+
 #### Master System games
 
-`games/power-strike-sms` (Genesis Plus GX) is in the same table. What differs:
+`games/power-strike-sms` and `games/power-strike-ii-sms` (Genesis Plus GX) are in the same table. What
+differs:
 
-- **Memory**: `system_ram` is the 8 KB of $C000 to $DFFF, a byte at its address. Scores are BCD, the
-  highest digits first.
+- **Memory**: `system_ram` is the 8 KB of $C000 to $DFFF, a byte at its address. A score may be BCD
+  with its lowest digits first: read 2 bytes with `swap16` and add the third (Power Strike II).
+- **50 Hz**: a European cartridge runs at 49.7 frames a second under the core's default region.
 - **Buttons**: RetroPad B is button 1 and A is button 2.
 - **HUD**: it is made of sprites. The console drops those beyond eight on a line, so digits go missing
-  for a frame (`unread`).
+  for a frame (`unread`, and `hud.steady` where it happens often).
+- **`playing`**: a byte that is right from power-on may be stale after a game or a demo. Look at the
+  intro, menu and demos that come after a game too, and at a continued game (Power Strike II's `scene`).
 - **Continues** are on the title, in the menu, and may go back to an earlier round.
 
 
