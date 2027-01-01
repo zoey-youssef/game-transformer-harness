@@ -61,6 +61,9 @@ pub struct StepInfo {
     /// during a continue's script: a `terminate` there is a continue screen, not the game
     /// over.
     pub continue_follows: bool,
+    /// Whether the game's `playing` RAM variable is 1 at the observation; `None` for a game
+    /// without it.
+    pub playing: Option<bool>,
 }
 
 /// Decides which samples a shard keeps, in order, one call per observation that has a
@@ -87,15 +90,19 @@ impl SampleFilter for KeepAll {
 }
 
 /// Keeps the samples from the observation before the first non-neutral action (where the
-/// player decided to start) through game over, and drops the rest: the attract mode or idle
-/// start before play, and anything after the game ended. Game over is the first observation
-/// where `episode.terminate` holds after it has not held at least once from the start (the
-/// kept observation before the first input included), so a title screen or attract mode that
-/// looks like game over (`lives == 0` until the game sets them) doesn't end the episode at
-/// once; the game-over observation is kept. A terminate the recording continues after (its
+/// player decided to start), or from the first after it where the game's `playing` is 1 if it
+/// isn't yet, through game over, and drops the rest: the attract mode or idle start before
+/// play, and anything after the game ended. Before `playing` is 1 the RAM isn't the game's:
+/// the title and the select screens leave a demo's score there, or a stage of 255 (Gunbird),
+/// which a reward would pay. Game over is the first observation where `episode.terminate`
+/// holds after it has not held at least once from the start (the first kept observation
+/// included), so in a game without `playing` a title screen or attract mode that looks like
+/// game over (`lives == 0` until the game sets them) doesn't end the episode at once; the
+/// game-over observation is kept. A terminate the recording continues after (its
 /// `[credit] continues`) is a continue screen, not game over: play goes on there.
 #[derive(Debug, Default)]
 pub struct Playing {
+    pressed: bool,
     started: bool,
     armed: bool,
     over: bool,
@@ -111,14 +118,14 @@ impl SampleFilter for Playing {
             return false;
         }
         if !self.started {
-            let input = step
+            self.pressed |= step
                 .action
                 .is_some_and(|a| a.direction != Direction::Neutral || a.buttons != 0);
             // The observation the first input answers is kept; a terminate there isn't game
             // over, but its absence arms it.
-            self.started = input;
-            self.armed = input && !step.terminated;
-            return input;
+            self.started = self.pressed && step.playing != Some(false);
+            self.armed = self.started && !step.terminated;
+            return self.started;
         }
         if !step.terminated {
             self.armed = true;
@@ -492,6 +499,7 @@ fn write_shard(
                 continue_follows: continues
                     .last()
                     .is_some_and(|&n| observation.episode_frame <= n + script_frames),
+                playing: observation.playing,
             };
             let keep = filter.keep(&step);
             match action {
@@ -555,6 +563,7 @@ fn write_shard(
                 frames => replayer.recording().meta.credit_of_frame(frames - 1),
             },
             terminated: replayer.recording().game.terminated(&ram)?,
+            playing: ram.get("playing").map(|&playing| playing == 1),
             ram: ram.into_values().collect(),
             episode_frame,
             frames: std::mem::take(&mut step_frames),
@@ -891,6 +900,8 @@ struct Observation {
     /// Its index among the replay's observations.
     index: u64,
     terminated: bool,
+    /// [`StepInfo::playing`].
+    playing: Option<bool>,
     /// The credit it was taken on.
     credit: u32,
     ram: Vec<i64>,
@@ -1207,6 +1218,7 @@ mod tests {
             episode_frame: 0,
             credit: 1,
             continue_follows: false,
+            playing: None,
         }
     }
 
@@ -1222,6 +1234,7 @@ mod tests {
             episode_frame: 0,
             credit: 1,
             continue_follows: false,
+            playing: None,
         };
         let steps = [
             step(Direction::Neutral, 0, false),
@@ -1278,6 +1291,41 @@ mod tests {
         assert_eq!(
             keeps(&mut Playing::default(), &credits),
             [true, true, true, true, true, false]
+        );
+        // A game with `playing`: what the title and the select screens leave in the RAM is
+        // dropped, though the player pressed there; later, `playing` 0 is part of the game
+        // (between two stages).
+        let screen = |buttons, playing, terminated| StepInfo {
+            playing: Some(playing),
+            ..step(Direction::Neutral, buttons, terminated)
+        };
+        let selected = [
+            screen(0, false, true),
+            screen(1, false, false), // the character is picked
+            screen(0, false, false), // the stage loads
+            screen(0, false, true),
+            screen(0, true, false), // the game's first reading: kept, pressed or not
+            screen(1, true, false),
+            screen(0, false, false), // between two stages
+            screen(0, true, false),
+            screen(1, true, true), // game over: kept
+            screen(1, true, false),
+        ];
+        assert_eq!(
+            keeps(&mut Playing::default(), &selected),
+            [
+                false, false, false, false, true, true, true, true, true, false
+            ]
+        );
+        // Play under way at the first input: from there, as without `playing`.
+        let under_way = [
+            screen(0, true, false),
+            screen(1, true, false),
+            screen(0, true, false),
+        ];
+        assert_eq!(
+            keeps(&mut Playing::default(), &under_way),
+            [false, true, true]
         );
         assert_eq!(filter_by_name("playing").unwrap().name(), "playing");
         assert_eq!(filter_by_name("all").unwrap().name(), "all");

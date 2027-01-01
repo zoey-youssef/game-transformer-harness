@@ -293,31 +293,57 @@ def test_an_episode_of_the_env_ends_at_game_over(rom, core, game: str):
         env.close()
 
 
+PSIKYO = ("gunbird", "s1945")
+"""Two games whose own tests are in tests/test_psikyo.py."""
 JUNK = (
-    "the boot RAM test's junk is read as `score` and `stage`, for 0 only where `playing` is: that \
-is 0 between the stages too, where a score of 0 would be paid again after it"
+    "`score` and `stage` read the boot RAM test's junk, the demo's and (Gunbird) a stage of 255 at"
+    " the character select; they can't be 0 where `playing` is, as it is between the stages too"
 )
-"""What is wrong with the Psikyo games, whose own tests are in tests/test_psikyo.py."""
 
 
 @pytest.mark.parametrize(
     "game",
     [
         *GAMES,
-        *(
-            pytest.param(game, marks=pytest.mark.xfail(strict=True, reason=JUNK))
-            for game in ("gunbird", "s1945")
-        ),
+        *(pytest.param(g, marks=pytest.mark.xfail(strict=True, reason=JUNK)) for g in PSIKYO),
     ],
 )
 def test_a_recording_from_power_on_exports(machine, rom, core, game: str, tmp_path: Path):
-    """As a person's recording starts, with the d-pad pressed on the title, which is an input to
-    the "playing" filter: every variable can be read on every frame of the boot, its RAM test
-    included, and `playing` and `game_over` are never both 1 before a ship is lost. The reward's
-    score term adds up to the game's own score, so nothing before the game is paid as points, nor
-    is a score that reads wrong for a while, up or down; no stage is paid. The filter keeps the
-    play to its last sample."""
-    loaded = machine(game)
+    """As a person's recording starts (`power_on_recording`): every variable can be read on every
+    frame of the boot, its RAM test included, and `playing` and `game_over` are never both 1 before
+    a ship is lost. The reward's score term adds up to the game's own score, so nothing before the
+    game is paid as points, nor is a score that reads wrong for a while, up or down; no stage is
+    paid."""
+    recording, first, ram = power_on_recording(machine(game), game, tmp_path)
+    samples = exported(rom, core, game, recording, tmp_path / "all", "all")
+    assert samples[-1]["playing"] == 1 and samples[0]["playing"] == 0
+    assert ram["score"] >= samples[-1]["score"] > 0
+    pays_the_game(game, samples, first)
+    pairs = itertools.pairwise(samples)
+    alive = itertools.takewhile(lambda pair: not lost_a_life(*pair), pairs)
+    assert not [now for _, now in alive if now["playing"] and now["game_over"]]
+
+
+@pytest.mark.parametrize("game", [*GAMES, *PSIKYO])
+def test_the_playing_filter_keeps_the_game_and_nothing_before_it(
+    machine, rom, core, game: str, tmp_path: Path
+):
+    """The same recording, exported with the "playing" filter: from the first sample with
+    `playing` 1, though the player pressed buttons on the title and the select screens before, to
+    the recording's last. What those screens leave in the RAM is never paid."""
+    recording, first, ram = power_on_recording(machine(game), game, tmp_path)
+    samples = exported(rom, core, game, recording, tmp_path / "playing", "playing")
+    assert samples[0]["playing"] == samples[-1]["playing"] == 1
+    # 600 frames of random play are 150 samples.
+    assert len(samples) >= 148 and ram["score"] >= samples[-1]["score"]
+    pays_the_game(game, samples, first)
+
+
+def power_on_recording(loaded, game: str, tmp_path: Path) -> tuple[Path, int, dict[str, int]]:
+    """A recording as a person makes it: from power-on, with the d-pad pressed on the title, which
+    is an input to the "playing" filter, then the reset script's presses and 600 frames of random
+    play (or `recorded` of the table). Returns it, the `stage` the game starts with, and the last
+    frame's variables."""
     loaded.reset()
     first = loaded.ram["stage"]
     recording = tmp_path / f"{game}.gthrec"
@@ -338,19 +364,16 @@ def test_a_recording_from_power_on_exports(machine, rom, core, game: str, tmp_pa
     loaded.core.finish_recording()
     ram = loaded.ram
     loaded.core.close()
-    everything = exported(rom, core, game, recording, tmp_path / "all", "all")
-    assert everything[-1]["playing"] == 1 and everything[0]["playing"] == 0
-    assert ram["score"] >= everything[-1]["score"] > 0
-    pairs = list(itertools.pairwise(everything))
+    return recording, first, ram
+
+
+def pays_the_game(game: str, samples: list[dict[str, int]], first: int) -> None:
+    """The reward's terms over `samples` are those of a game from its start: the points of its
+    score (with `demo.opening`'s), and no stage beyond the `first`."""
     opening = GAMES.get(game, {"demo": {}})["demo"].get("opening", 0)
-    assert sum(points_gained(*pair) for pair in pairs) == everything[-1]["score"] + opening
+    pairs = list(itertools.pairwise(samples))
+    assert sum(points_gained(*pair) for pair in pairs) == samples[-1]["score"] + opening
     assert not [now for was, now in pairs if stages_cleared(was, now) and now["stage"] > first]
-    lost = [bool(lost_a_life(*pair)) for pair in pairs]
-    alive = everything[1 : 1 + (lost.index(True) if any(lost) else len(lost))]
-    assert not [now for now in alive if now["playing"] and now["game_over"]]
-    playing = exported(rom, core, game, recording, tmp_path / "playing", "playing")
-    kept = sum(sample["playing"] for sample in everything)
-    assert len(playing) >= kept and playing[-1] == everything[-1]
 
 
 def exported(rom, core, game: str, recording: Path, out: Path, keep: str) -> list[dict[str, int]]:

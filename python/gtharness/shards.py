@@ -76,7 +76,8 @@ class ShardOptions:
         frameskip: frames per sample (the model's rate), or "recorded" for the recording's own
             steps.
         filter: "all" keeps every labelled sample; "playing" keeps from the observation
-            before the first input through game over.
+            before the first input, or from the game's first after it if ``playing`` isn't 1
+            yet, through game over.
         chunk_samples: samples per frame chunk: larger compresses better, smaller decodes less
             to reach one sample.
         interpolation: "area", "bilinear" or "bicubic".

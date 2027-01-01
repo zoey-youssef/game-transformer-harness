@@ -544,19 +544,26 @@ no label and is dropped (`unlabelled`). A sample filter (`gth_record::SampleFilt
 chooses which labelled samples a shard keeps (`filtered` counts the rest):
 
 - `all` keeps every one.
-- `playing` keeps from the observation before the first non-neutral action (the one the
-  first input answers) through game over, and drops the attract mode or idle start before
-  and anything after. Game over is the first observation where `episode.terminate` holds
-  after it hasn't held at least once from the start (the observation before the first input
-  included), so a title screen whose RAM looks like game over (`lives == 0` until the game
-  sets them) doesn't end the episode at once; the game-over observation is kept. A
-  `terminate` the recording continues after (a `[credit] continues` mark at or after the
-  observation, or one whose script the observation is in) is a continue screen, not game
-  over: the filter keeps going to the terminate no continue follows.
+- `playing` keeps from the observation before the first non-neutral action (the one the first
+  input answers) through game over, and drops the attract mode or idle start before and anything
+  after. In a game with a `playing` variable that isn't 1 there yet (a press on the title or a
+  select screen), it keeps from the first observation after where it is: until then the RAM
+  isn't the game's. Gunbird's `stage` is 255 from its character select to the start of play,
+  which a reward would pay as 255 stages. **A shard exported before this rule may hold
+  such samples: export it again before training on it.** Its `shard_version` doesn't tell: look
+  whether the harness build in its metadata has the commit 'The "playing" filter starts where
+  the game does' (2026-12-31). Game over is the
+  first observation where `episode.terminate` holds after it hasn't held at least once from the
+  start (the observation before the first input included), so a title screen whose RAM looks
+  like game over (`lives == 0` until the game sets them) doesn't end the episode at once; the
+  game-over observation is kept. A `terminate` the recording continues after (a `[credit]
+  continues` mark at or after the observation, or one whose script the observation is in) is a
+  continue screen, not game over: the filter keeps going to the terminate no continue follows.
 
 A filter sees each sample's action (`None` when unlabelled), whether it terminates, its
-`episode_frame`, its credit and whether a continue follows, so new ones are a small trait implementation. Every gap a drop leaves bumps
-`segment`. Dropped observations are rendered but never written.
+`episode_frame`, its credit, whether a continue follows and whether the game is on (`playing`),
+so new ones are a small trait implementation. Every gap a drop leaves bumps `segment`. Dropped
+observations are rendered but never written.
 
 Episode returns aren't stored: the reward is a choice made at training time (docs/
 architecture.md, "Observations and RAM"), so the trainer computes it from `ram`.
