@@ -350,9 +350,11 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   play sinks it only with the byte that marks a round flown again in `held.hold`. A held byte may hide a
   wrong `cleared`, so reach the ending without it too, with a plane that aims (`tests/test_1943kai.py`).
 - **A clear that comes too early**: what looks like the last boss's fall may come in the fight as well, in
-  some plays only (a flash, say). Play the last stage a dozen times with other seeds, to the
+  some plays only (a flash, in Super Aleste). Play the last stage a dozen times with other seeds, to the
   ending. If the game pays the boss's points just after `cleared`, put them into `held.pays`: the whole
-  game and the last ships lost near its end then fail if they don't come.
+  game and the last ships lost near its end then fail if they don't come. If the held game has no such
+  moment, or `tested` stops it before the end, add a test with a seed that does
+  (`tests/test_super_aleste.py`).
 - **The title between a GAME OVER and its continue** is in a person's recording. If `stage` is 0 there,
   the continue pays the cleared stages again. The test's continues from a later stage find that. Where
   the game keeps the stage in a byte, read it on the title too (`games/power-strike-sms`); else set
@@ -429,6 +431,20 @@ differs:
   intro, menu and demos that come after a game too, and at a continued game (Power Strike II's `scene`).
 - **Continues** are on the title, in the menu, and may go back to an earlier round.
 
+#### Super Nintendo games
+
+`games/super-aleste` (Snes9x) is in the same table. What differs:
+
+- **Memory**: `system_ram` is the 128 KB of $7E0000 to $7FFFFF, a byte at its address. Much of it, the
+  direct page, game flags and object tables, is in the first 8 KB.
+- **Power-on**: the core fills the memory with 0x55 (85), not 0, so a variable that means something by
+  being small or 0 is also right before the game has written it.
+- **Buttons**: each RetroPad button is the console's button of that name. Shooters fire with Y or A and
+  drop the bomb with B, where random play on the other consoles expects the shot: it presses the button
+  `[buttons]` calls `shot`.
+- **Protecting the ship**: the invulnerability after a start may not cover everything. Super Aleste's
+  scroll crushes the ship against the bottom edge all the same, so `held.hold` also puts its `y` back at
+  mid-height.
 
 ### Example: Gunhed
 

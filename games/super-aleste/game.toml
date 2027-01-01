@@ -1,0 +1,181 @@
+# Super Aleste (Super Famicom; Japan), Compile's shooter of 1992, published by Toho; Space Megaforce in
+# America. RAM variables, buttons, reset and reward: README.md here.
+
+title = "Super Aleste"
+core = "snes9x"
+settle_frames = 0
+orientation = 0
+
+[content]
+file = "Super Aleste (Japan).sfc"
+size = 1048576
+sha1 = "da4f108d894dabe16aba9c25f04443df3ed4945a"
+crc32 = "94d28ff9"
+
+[buttons]
+y = "shot"                # fires while held, as A does
+b = "bomb"
+x = "aux1"                # a press changes how the weapon in use fires, as R does
+
+[reset]
+script = [
+  { press = [], frames = 200 },
+  { press = ["start"], frames = 8 },     # ends the story
+  { press = [], frames = 222 },
+  { press = ["start"], frames = 8 },     # the title: opens the menu, on GAME START
+  { press = [], frames = 72 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 263 },          # the ship answers from here on
+]
+
+# Offsets in the 128 KB work RAM ($7E0000-$7FFFFF).
+# The score: eight BCD digits, the lowest two in the first byte. `swap16` reads each two bytes the
+# other way round.
+[ram.points_low]
+memory = "system_ram"
+offset = 0x58
+size = 2
+encoding = "bcd"
+swap16 = true
+
+[ram.points_high]
+memory = "system_ram"
+offset = 0x5a
+size = 2
+encoding = "bcd"
+swap16 = true
+scale = 10000
+
+[ram.reserve]             # ships in reserve, the HUD's icons
+memory = "system_ram"
+offset = 0x157
+size = 1
+encoding = "bcd"
+
+[ram.area]                # the area, from 1; in the demos theirs, 4 or 1
+memory = "system_ram"
+offset = 0x242
+size = 1
+encoding = "le"
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0x152
+size = 1
+encoding = "bcd"
+
+[ram.demo]                # an attract demo runs; stays after it, until the next game starts
+memory = "system_ram"
+offset = 0x53
+size = 1
+encoding = "le"
+mask = 0x80
+equals = 0x80
+
+[ram.dead]                # from the last ship's loss to the next launch
+memory = "system_ram"
+offset = 0x53
+size = 1
+encoding = "le"
+mask = 0x08
+equals = 0x08
+
+[ram.short]               # SHORT GAME, which has 4 areas of its own
+memory = "system_ram"
+offset = 0x53
+size = 1
+encoding = "le"
+mask = 0x01
+equals = 0x01
+
+[ram.ship]                # the ship's object: 0, 1, 10 or 15 in a game and in its continue menu,
+memory = "system_ram"     # 173 to 175 in the story, on the title and in the ending, 85 at power-on
+offset = 0x700
+size = 1
+encoding = "le"
+
+[ram.fallen]              # the last boss's core: 131 from its fall until the ending comes up
+memory = "system_ram"
+offset = 0x776
+size = 1
+encoding = "le"
+mask = 0xff
+equals = 0x83
+
+[ram.story]               # the story, the title and the ending are on the screen
+memory = "system_ram"
+offset = 0x137
+size = 1
+encoding = "le"
+mask = 0xff
+equals = 0x06
+
+[ram.left]                # from GAME OVER until the next game has started
+memory = "system_ram"
+offset = 0x54
+size = 1
+encoding = "le"
+mask = 0x40
+equals = 0x40
+
+[ram.score]               # 0 outside a game
+sum = [
+  { var = "points_low", when = "demo == 0 && (ship < 16 || area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0))" },
+  { var = "points_high", when = "demo == 0 && (ship < 16 || area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0))" },
+]
+
+[ram.lives]               # with the ship in play: 3 at the start, 0 from the last one's loss
+sum = [
+  { var = "reserve", when = "demo == 0 && (ship < 16 || area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0))" },
+  { when = "demo == 0 && (ship < 16 || area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0)) && dead == 0" },
+]
+
+[ram.stage]               # areas cleared: 0 in AREA 1, 12 from the last boss's fall on; 0 outside a
+sum = [                   # game
+  { var = "area", when = "demo == 0 && (ship < 16 || area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0))" },
+  { times = -1, when = "demo == 0 && (ship < 16 || area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0))" },
+  { when = "demo == 0 && area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0)" },
+]
+
+[ram.playing]             # from the launch until the continue menu is left with GAME OVER; through the
+sum = [{ when = "demo == 0 && (ship < 16 || area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0))" }]   # ending
+
+[ram.game_over]           # from the frame the last ship is lost until a continue
+sum = [{ when = "demo == 0 && (ship < 16 || area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0)) && dead == 1" }]
+
+[ram.cleared]             # from the last boss's fall on, before the 1,000,000 points it pays
+sum = [                   # SHORT GAME's results screen is the other one
+  { when = "demo == 0 && area == 12 && dead == 0 && (fallen == 1 || story == 1 && left == 0)" },
+  { when = "demo == 0 && ship < 16 && short == 1 && area == 5 && dead == 0" },
+]
+
+# The ship's position in pixels, x from the left, y from the top. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0x821
+size = 1
+encoding = "le"
+
+[ram.y]
+memory = "system_ram"
+offset = 0x881
+size = 1
+encoding = "le"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 300 },
+  { press = ["start"], frames = 8 },     # GAME OVER: brings the continue menu, on POINT CONTINUE
+  { press = [], frames = 300 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 263 },          # the ship answers from here on
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md here, "Reward"): a typical area of random play
+# pays 363,000 points, so about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000027

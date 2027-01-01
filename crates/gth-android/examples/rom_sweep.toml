@@ -905,6 +905,16 @@ aspect = 0.75
 auto_rewind = true
 answers = ["up", "down", "left", "right", "b", "a"]
 
+[super-aleste]
+seed = 1
+deaths = [1613, 2576, 3632]
+game_over = 3632
+first_playing = 529
+shown = [256, 224]
+aspect = 1.3333
+auto_rewind = true
+answers = ["up", "down", "left", "right", "y"]
+
 [super-star-soldier-pce]
 seed = 1
 deaths = [935, 1519, 2059]
