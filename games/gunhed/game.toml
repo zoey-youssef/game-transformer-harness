@@ -30,11 +30,30 @@ script = [
 ]
 
 # Offsets in the 8 KB work RAM (CPU $2000-$3FFF); searches/ holds the scripts that find them.
-[ram.score]
+[ram.points]
 memory = "system_ram"
 offset = 0x36a
 size = 4                  # 8 BCD digits, most significant first; the ones digit is always 0
 encoding = "bcd"
+
+# `score` is `points` from Run on the title to the end of the credits, and 0 outside a game: the
+# attract demo scores in the same bytes. A new game still holds the last one's points for up to 157
+# frames after Run, long before its ship flies, and the title's tune plays on through them.
+[ram.score]
+sum = [{ var = "points", when = "(playing == 1 && tune != 13) || cleared == 1" }]
+
+[ram.tune]
+memory = "system_ram"
+offset = 0x56
+size = 1                  # the number of the tune: 13 on the title, in the demos and in a new
+encoding = "le"           # game until its area's own starts
+
+# `area` in a game, and 1 outside it, as a game starts: the demo goes on to other areas.
+[ram.stage]
+sum = [
+  { var = "area", when = "playing == 1 || cleared == 1" },
+  { when = "playing != 1 && cleared != 1" },
+]
 
 [ram.lives]
 memory = "system_ram"
@@ -48,7 +67,7 @@ offset = 0x381
 size = 1
 encoding = "le"
 
-[ram.stage]
+[ram.area]
 memory = "system_ram"
 offset = 0x90
 size = 1                  # the area, from 1 to 9: +1 during each area clear (while `mode` is
@@ -131,9 +150,9 @@ equals = 3
 # says so (at row 30 in two sections, 32 in the others).
 [ram.position]
 sum = [
-  { var = "stage", times = 1000000, when = "playing == 1 && mode == 0" },
+  { var = "area", times = 1000000, when = "playing == 1 && mode == 0" },
   { var = "section", times = 100000, when = "playing == 1 && mode == 0" },
-  { times = 100000, when = "playing == 1 && mode == 0 && flying == 1 && stage < 9 && scroll_row < 30" },
+  { times = 100000, when = "playing == 1 && mode == 0 && flying == 1 && area < 9 && scroll_row < 30" },
   { var = "scroll_row", times = 8, when = "playing == 1 && mode == 0" },
   { var = "scroll_pixel", when = "playing == 1 && mode == 0" },
 ]

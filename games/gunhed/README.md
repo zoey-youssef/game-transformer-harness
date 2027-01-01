@@ -24,7 +24,7 @@ Checked on 2026-11-30 with the ROM and the pinned core, without the savestates i
 `test_dump.py`'s gunhed test (a recording at the default framing dumps 242 rows and replays
 with the dump's options without a desync) and `test_gunhed.py`'s scripted session and search
 scripts that need no savestate passed. `test_an_area_clear_does_not_end_the_episode` and the
-`stage` search were skipped.
+`area` search were skipped.
 
 ## Reset
 
@@ -43,10 +43,13 @@ variable's bytes alone, and `tests/test_gunhed.py` reruns them.
 
 | Variable | Offset | Encoding | Source | Script |
 |---|---|---|---|---|
-| `score` | 0x36a | `bcd`, 4 bytes, most significant first | found by search | `searches/score.toml`: shooting from the reset, against the HUD (1300, 2300, 8210, 18750); the last needs five digits, which rules out the 2-byte view of 0x36c |
+| `points` | 0x36a | `bcd`, 4 bytes, most significant first | found by search | `searches/points.toml`: shooting from the reset, against the HUD (1300, 2300, 8210, 18750); the last needs five digits, which rules out the 2-byte view of 0x36c |
+| `score` | | `points` from Run on the title to the end of the credits but while the title's tune plays, else 0 | | none: the whole-game, demo and new-game tests |
+| `stage` | | `area` from Run on the title to the end of the credits, else 1 | | the same |
+| `tune` | 0x56 | `le`, 1 byte | of the bytes that read one value in the first frames of a new game and never in a whole game, the one that follows the tune | none: the same |
 | `lives` | 0x37d | `le`, 1 byte | the libretro-database cheat files for Gunhed, Gunhed Special Version and Blazing Lazers (one source, three versions); confirmed by search | `searches/lives.toml`: no input from the reset, against the HUD (2, 1, 0) |
 | `bombs` | 0x381 | `le`, 1 byte | the same cheat files; confirmed by search | `searches/bombs.toml`: one bomb from the reset, against the HUD (3, then 2) |
-| `stage` | 0x90 | `le`, 1 byte | found by search | `searches/stage.toml`: savestates after the "AREA-1" to "AREA-4" banners (below) |
+| `area` | 0x90 | `le`, 1 byte | found by search | `searches/area.toml`: savestates after the "AREA-1" to "AREA-4" banners (below) |
 | `mode` | 0x375 | `le`, 1 byte | found by search | `searches/mode.toml`: no input from the reset through GAME OVER, CONTINUE and the next GAME OVER; the area-clear value from `states/area1-end.state` (below), in `tests/test_gunhed.py` |
 | `game_over` | 0x375, `equals = 64` | `le`, 1 byte | `mode` at GAME OVER | none (`mode.toml`) |
 | `playing` | 0xc7, `equals = 2` | `le`, 1 byte | the game's state byte, found by comparing work-RAM dumps of the attract demo with a player's game, then traced frame by frame from power-on to the ending | none: `tests/test_gunhed.py` (below, "A whole game, checked") |
@@ -56,7 +59,7 @@ variable's bytes alone, and `tests/test_gunhed.py` reruns them.
 | `scroll_pixel` | 0x98 | `le`, 1 byte | the same | `searches/scroll_pixel.toml`: every 6 frames from the reset, and in two fights |
 | `fight` | 0xb6 | `le`, 1 byte | work-RAM dumps around the bosses | `searches/fight.toml`: the run's savestates |
 | `flying` | 0x1400, `equals = 3` | `le`, 1 byte | the ship's slot in the table of objects ("Items" below) | `searches/flying.toml`: no input from the reset, through two lost ships |
-| `position` | the sum of `stage`, `section`, `scroll_row` and `scroll_pixel` | | | none: `test_gunhed_s_ram_through_a_whole_game` follows it through the game |
+| `position` | the sum of `area`, `section`, `scroll_row` and `scroll_pixel` | | | none: `test_gunhed_s_ram_through_a_whole_game` follows it through the game |
 | `weapon`, `power`, `option`, `gems` | 0x37e, 0x37f, 0x380, 0x384 | `le`, 1 byte | the bytes beside `lives` and `bombs` that change as an item is picked up ("What the ship has" below) | `searches/weapon.toml`, `power.toml`, `option.toml`, `gems.toml`: the run's savestates |
 | `respawns` | 0x389 | `le`, 1 byte | of the bytes that differ between ships that come back in place and ones that don't, the one that changes it when written | none: `test_a_lost_ship_comes_back_in_place_while_respawns_are_left` |
 
@@ -68,6 +71,13 @@ What the values mean:
 - `lives` counts the ships in reserve, as the HUD does: 2 at the start, 0 while the last ship
   plays. So `lives == 0` isn't the end of the game, and `mode` is needed. Points add a
   ship (the first at 20000 in a shooting-only run).
+- On the title and in the attract demo `score` is 0 and `stage` 1, which is also what a new game starts
+  with. The demo has points of its own and goes from area to area in the same bytes: after the ending
+  it took `area` up by 3 and by 4, which would pay as stages.
+- **A new game after GAME OVER** holds the last one's `points` for up to 157 frames after Run, with `playing`
+  at 1. `tune` is 13 on them, the title's tune, which plays until the area's own starts. It was 13 in
+  214 such starts: at once, with the intro skipped at any moment, and after demos. It was never 13 in
+  a whole game, in the ending, at GAME OVER or after a continue.
 - `bombs` is 3 at the start, rises with pickups and goes back to 3 when a ship is lost.
 - `stage` is the area, 1 to 9. It goes up by one during each area clear, while `mode` is
   0x80, about 110 steps (at frameskip 4) after the clear starts; a continue keeps it. Area
@@ -137,7 +147,7 @@ to 16 pixels a frame), and stands still in fights. An area is cut into 2 to 4 se
 
   Only the item of kind 0x1c was seen to raise it, by one: once each in two of the user's
   recordings, late in Area 1 and in Area 2. The whole-game test picks up three.
-- `position` is all of it in one number, in pixels: `stage` times 1000000, `section` times 100000,
+- `position` is all of it in one number, in pixels: `area` times 1000000, `section` times 100000,
   and the pixels. It is 0 in an area clear, at GAME OVER and from the ending on, where the parts
   don't belong together (`stage` goes up before `section` goes back to 0). In Areas 1 to 8 it only
   goes up, except:
@@ -293,7 +303,7 @@ The scripts that load `states/run-<step>.state` need nothing made by hand for th
 them first, from an invincible run (`run_searches` in `tests/test_gunhed.py`). To run one with
 `gth ram-search`, write that fixture's savestates to `searches/states/`.
 
-`stage.toml` (and its test) needs
+`area.toml` (and its test) needs
 `area1.state` to `area4.state`, each taken a few seconds into the area, after its "AREA-n"
 banner. Any way of reaching the areas works, since the script only checks the value in each.
 The ones used here were made by driving a `RetroEnv` with the invincibility byte (above) and
@@ -312,5 +322,5 @@ change with it.
 
 With the ROM in `GTH_ROM_DIR` and the pinned core in `data/cores/` (`uv run gth cores fetch
 data`), run each search, for example
-`uv run gth ram-search gunhed data games/gunhed/searches/score.toml`, or the ROM tests:
+`uv run gth ram-search gunhed data games/gunhed/searches/points.toml`, or the ROM tests:
 `GTH_ROM_DIR=~/roms uv run pytest tests/test_gunhed.py`.

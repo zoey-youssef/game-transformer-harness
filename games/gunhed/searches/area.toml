@@ -2,7 +2,7 @@
 # from the user's ROM, so they are never committed (*.state is git-ignored): record them
 # with gth-play (key 1, docs/human-play.md) into states/ beside this script. README.md says
 # how the ones used here were made.
-# gth ram-search gunhed data games/gunhed/searches/stage.toml
+# gth ram-search gunhed data games/gunhed/searches/area.toml
 space = "system_ram"
 views = ["le1", "bcd1"]
 

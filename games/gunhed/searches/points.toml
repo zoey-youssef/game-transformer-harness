@@ -1,5 +1,5 @@
 # The score: shoot from the reset, then compare with the HUD ("SC" at the top left).
-# gth ram-search gunhed data games/gunhed/searches/score.toml
+# gth ram-search gunhed data games/gunhed/searches/points.toml
 space = "system_ram"
 views = ["all"]
 

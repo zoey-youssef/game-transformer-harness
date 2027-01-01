@@ -500,8 +500,8 @@ differs:
   End the script there (`RetroEnv.reset` then runs `frameskip` more frames before the
   first action), so a policy's first action counts.
 - **RAM**: confirm the published addresses and find the rest with one script each, against
-  the HUD, from the reset where possible (`score.toml`, `lives.toml`, `bombs.toml`,
-  `mode.toml`), else from savestates (`stage.toml`). Each must end with the variable
+  the HUD, from the reset where possible (`points.toml`, `lives.toml`, `bombs.toml`,
+  `mode.toml`), else from savestates (`area.toml`). Each must end with the variable
   alone (the BCD and plain views of the same byte count as one); "RAM search" below has the
   tricks that get there.
 - **Episode end**: check `terminate` across a stage clear, not only across deaths. Gunhed's

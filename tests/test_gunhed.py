@@ -17,7 +17,14 @@ from gtharness import _native
 from gtharness.env import GAMES_DIR, RetroEnv
 from gtharness.ramsearch import assert_ram, run_script
 from gtharness.record import Record, Replayer
-from gtharness.rewards import TERMS, GameReward, score_delta
+from gtharness.rewards import (
+    TERMS,
+    GameReward,
+    lost_a_life,
+    points_gained,
+    score_delta,
+    stages_cleared,
+)
 from ram_support import poke_work_ram
 
 FRAMESKIP = 4
@@ -57,10 +64,13 @@ def test_a_scripted_session_scores_dies_ends_and_replays(rom, core, tmp_path: Pa
     try:
         _, info = env.reset()
         assert info["ram"] == {
+            "points": 0,
             "score": 0,
+            "tune": 1,
+            "stage": 1,
             "lives": 2,
             "bombs": 3,
-            "stage": 1,
+            "area": 1,
             "mode": 0,
             "game_over": 0,
             "playing": 1,
@@ -204,7 +214,7 @@ def run_searches(rom, core, tmp_path_factory):
     return directory
 
 
-SCRIPTS = ["score", "lives", "bombs", "mode", "stage", "section", "scroll_row", "scroll_pixel"]
+SCRIPTS = ["points", "lives", "bombs", "mode", "area", "section", "scroll_row", "scroll_pixel"]
 SCRIPTS += ["fight", "flying", "weapon", "power", "gems", "option"]
 
 
@@ -519,6 +529,98 @@ def items_near_ship(memory):
     ]
 
 
+class Paid:
+    """The game's variables on every frame that `run` plays from now on, none of them paid."""
+
+    def __init__(self, env):
+        self.core, self.config, self.demos = env._core, env.config, 0
+        self.ram, _ = self.core.read_ram(self.config)
+
+    def run(self, buttons: int, frames: int) -> None:
+        for _ in range(frames):
+            self.core.run_inputs([(buttons, 1)])
+            was, now = self.ram, self.core.read_ram(self.config)[0]
+            stages, points = stages_cleared(was, now), points_gained(was, now)
+            # In a soft reset's first frames a ship may still be hit or score.
+            played = was["playing"] and was["flying"] and now["playing"]
+            assert not stages and points <= 2000 * played, (was, now)
+            assert played or not lost_a_life(was, now), (was, now)
+            self.demos += not now["playing"] and now["area"] > max(was["area"], 1)
+            self.ram = now
+
+    def new_game(self) -> None:
+        """Run, pressed again and again, skips the intro and starts a game from the title."""
+        for _ in range(20):
+            self.run(START, 4)
+            if self.ram["playing"]:
+                break
+            self.run(0, 60)
+        for _ in range(700):
+            if self.ram["flying"]:
+                break
+            self.run(0, 1)
+        ram = self.ram
+        assert ram["playing"] and ram["flying"], ram
+        assert (ram["score"], ram["stage"], ram["lives"]) == (0, 1, 2), ram
+
+
+def after_the_ending(env) -> None:
+    """Without input to the title and its demos, then a new game: the score and the area of the game
+    that was cleared aren't paid again, nor the demos'."""
+    paid = Paid(env)
+    paid.run(0, 60000)
+    assert paid.demos and not paid.ram["playing"] and not paid.ram["cleared"], paid.ram
+    paid.new_game()
+
+
+START, SELECT = 1 << 3, 1 << 2
+
+
+def test_a_new_game_after_game_over_or_a_soft_reset_pays_nothing(rom, core):
+    """From a game lost in Area 2, by GAME OVER on its last screen to the title: a new game at once,
+    with the intro skipped, and after the demos. Then after the game's soft reset (Run with Select),
+    at GAME OVER and in Area 2. From Run on, `playing` is 1 for up to 157 frames with the old
+    points."""
+    env, _, _ = _env(rom, core, credits=1)
+    rng = random.Random(0)
+    try:
+        _, info = env.reset()
+        for step in itertools.count():
+            if env._core.memory(2)[INVINCIBLE] != 0xFF:
+                poke_work_ram(env, INVINCIBLE, 0xFF)
+            if step % 20 == 0:
+                direction = rng.randrange(9)
+            _, _, over, _, info = env.step(direction * 16 + SHOT)
+            assert not over and step < 20_000
+            if info["ram"]["stage"] == 2 and info["ram"]["mode"] == 0:
+                break
+        poke_work_ram(env, INVINCIBLE, 0)
+        in_play = env._core.serialize()
+        while not over:
+            _, _, over, _, info = env.step(SHOT)
+        assert info["ram"]["game_over"] and info["ram"]["score"] > 50_000, info["ram"]
+        lost = env._core.serialize()
+        for demo in (0, 9000):
+            env._core.unserialize(lost)
+            paid = Paid(env)
+            paid.run(0, 720)
+            for buttons, frames in ((SELECT, 4), (0, 20), (START, 8), (0, 200 + demo)):
+                paid.run(buttons, frames)
+            assert not paid.ram["playing"] and paid.ram["points"] > 50_000, paid.ram
+            assert bool(paid.demos) == bool(demo)
+            paid.new_game()
+        for state in (lost, in_play):
+            env._core.unserialize(state)
+            paid = Paid(env)
+            paid.run(START, 10)
+            paid.run(START | SELECT, 10)
+            paid.run(0, 400)
+            assert not paid.ram["playing"], paid.ram
+            paid.new_game()
+    finally:
+        env.close()
+
+
 def test_gunhed_s_ram_through_a_whole_game(rom, core):
     """Gunhed's RAM rules over a scripted game to its ending, on two credits: the shot held and
     a seeded random direction every 20 steps, from the reset. Credit 1 plays invincible (the
@@ -554,6 +656,7 @@ def test_gunhed_s_ram_through_a_whole_game(rom, core):
             assert not truncated
             course.step(step, dict(ram), env.memory(2), info["credit"] == 2 and credit_2 is None)
             assert ram["playing"] == 1 - ram["cleared"], (step, ram)
+            assert (ram["score"], ram["stage"]) == (ram["points"], ram["area"]), (step, ram)
             if ram["lives"] < before["lives"]:
                 assert terms["life_loss"] == 1, (step, before, ram)
             if credit_2 is None and info["credit"] == 2:
@@ -578,6 +681,7 @@ def test_gunhed_s_ram_through_a_whole_game(rom, core):
                 break
             assert step < 100_000, "no ending"
             before = dict(ram)
+        after_the_ending(env)
     finally:
         env.close()
     observed = {
@@ -629,7 +733,7 @@ def test_the_attract_demo_is_not_play(rom, core):
     config = env.config
     try:
         env._core.reset()
-        before, falls = None, []
+        before, falls, areas = None, [], 0
         for frame in range(1, 17001):
             env._core.run_inputs([(0, 1)])
             ram, _ = env._core.read_ram(config)
@@ -638,8 +742,10 @@ def test_the_attract_demo_is_not_play(rom, core):
             ):
                 falls.append(frame)
                 assert before["playing"] == 0 and ram["cleared"] == 0, (frame, before, ram)
-            assert ram["playing"] == 0, (frame, ram)
+            assert (ram["playing"], ram["score"], ram["stage"]) == (0, 0, 1), (frame, ram)
+            areas += before is not None and ram["area"] > max(before["area"], 1)
             before = ram
+        assert areas > 0, "the demo goes on to a later area"
         assert len(falls) >= 6, falls  # two demo games: two spares and a GAME OVER each
         env._core.reset()
         playing = []
