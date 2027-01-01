@@ -55,7 +55,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "tests" / "pce_ram.toml"
 
 # RetroPad buttons as the core maps them: B is II, A is I (ONE), start is Run.
-# On the Mega Drive B is B, A is C and Y is A.
+# On the Mega Drive B is B, A is C and Y is A; on the Super Nintendo each is the button of its name.
 II, Y, SELECT, RUN, UP, DOWN, LEFT, RIGHT, ONE = 1, 2, 4, 8, 16, 32, 64, 128, 256
 DIRECTIONS = (0, UP, UP | RIGHT, RIGHT, DOWN | RIGHT, DOWN, DOWN | LEFT, LEFT, UP | LEFT)
 BUTTONS = {"b": II, "a": ONE, "y": Y, "select": SELECT}
@@ -76,9 +76,11 @@ class Machine:
         entry = table().get(game_id, {})
         self.fire, self.torn = tuple(entry.get("fire", (1, 0))), entry.get("torn", False)
         self.every = entry.get("extend_every", 0)
-        # The shot and the other main button: II and I, or the other way round (M.U.S.H.A.).
-        swapped = raw_config(game_id)["buttons"].get("a") == "shot"
-        self.shot, self.other = (ONE, II) if swapped else (II, ONE)
+        # The shot and the other main button: II and I, the other way round (M.U.S.H.A.), or Y and B
+        # on the Super Nintendo.
+        named = raw_config(game_id)["buttons"]
+        self.shot = next((BUTTONS[key] for key in BUTTONS if named.get(key) == "shot"), II)
+        self.other = ONE if self.shot == II else II
         # What goes on after GAME OVER: the config's continue script from its first to its last
         # press, or Run.
         self.start = list(
