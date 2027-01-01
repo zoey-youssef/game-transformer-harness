@@ -24,7 +24,7 @@ import numpy.typing as npt
 from gtharness import _native, cores
 from gtharness.errors import ConfigError, HarnessError
 from gtharness.record import Record
-from gtharness.rewards import GameReward, Reward, required_ram
+from gtharness.rewards import GameReward, Reward, SteadyScore, required_ram
 
 Observation = npt.NDArray[np.uint8]
 Action = int | np.integer | Mapping[str, Any]
@@ -274,6 +274,7 @@ class RetroEnv(gym.Env[Observation, Action]):
         self._config = config
         self._reward = reward
         self._game_reward = reward if isinstance(reward, GameReward) else None
+        self._steady = SteadyScore(reward)
         self._reset_state = reset_state
         self._reset_inputs = config.reset_inputs or []
         # The reset cache (`_reload`): the script's last settle_frames + 1 frames run live
@@ -586,6 +587,7 @@ class RetroEnv(gym.Env[Observation, Action]):
         # No sticky draws: the frame before holds nothing, as the action does.
         observation = self._run(0, self._frameskip, 0.0)
         self._ram, _ = self._core.read_ram(self._config)
+        self._steady.start(self._ram)
         terms = None
         if self._game_reward is not None:
             terms = self._game_reward.terms(self._ram, self._ram)
@@ -601,12 +603,13 @@ class RetroEnv(gym.Env[Observation, Action]):
             frames = min(frames, cap - self._capped_frames)
         observation = self._run(buttons, frames, self._sticky_prob)
         ram, terminated = self._core.read_ram(self._config)
+        before, after = self._steady.step(ram)
         terms = None
         if self._game_reward is not None:
-            terms = self._game_reward.terms(self._ram, ram)
+            terms = self._game_reward.terms(before, after)
             reward = self._game_reward.total(terms)
         else:
-            reward = float(self._reward(self._ram, ram))
+            reward = float(self._reward(before, after))
         # A credit is spent only when the script ends before the cap, with play left after it:
         # the cap never cuts a continue, and a truncated episode spends none.
         fits = cap is None or self._capped_frames + self._continue_frames < cap
@@ -623,6 +626,7 @@ class RetroEnv(gym.Env[Observation, Action]):
                     " Gunbird's, Strikers 1945's and Gunhed's `cleared` end it: the env doesn't"
                     " yet tell a clear from a GAME OVER, so such a game needs credits=1)"
                 )
+            self._steady.start(ram)
         self._ram = ram
         if cut:
             # The cap, not the game, ends this episode: a continue would have followed.

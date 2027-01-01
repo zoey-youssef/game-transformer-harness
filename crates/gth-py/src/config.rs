@@ -160,6 +160,14 @@ impl GameConfig {
         ]))
     }
 
+    /// Whether `[reward]` says the score can read too low for a step (`score_can_dip`).
+    #[getter]
+    fn score_can_dip(&self) -> bool {
+        self.config
+            .reward
+            .is_some_and(|reward| reward.score_can_dip)
+    }
+
     /// The action space's button slots, in bit order, the same in every game: `"shot"`,
     /// `"bomb"`, `"aux1"`, `"aux2"`.
     #[getter]

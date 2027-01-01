@@ -525,7 +525,7 @@ pub struct Episode {
     pub continue_script: Vec<ResetStep>,
 }
 
-/// The weights of the reward's terms, all required (docs/games.md, "Reward"): the reward of a
+/// The weights of the reward's terms, each required (docs/games.md, "Reward"): the reward of a
 /// step is `stage_clear * stages + life_loss * losses + score * points`, each term
 /// non-negative and each weight signed, so a penalty is a negative weight. A weight of 0 turns
 /// its term off and needs no RAM variable.
@@ -540,6 +540,10 @@ pub struct RewardWeights {
     /// Per point of `score` gained; a drop (a new game or a continue resetting the score)
     /// counts the new score, not a loss.
     pub score: f64,
+    /// Whether a step may end while the game is adding to `score`, which then reads too low for
+    /// that step: a drop is told from a new game by the next step (`gtharness.rewards.SteadyScore`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub score_can_dip: bool,
 }
 
 impl RewardWeights {
@@ -753,6 +757,9 @@ impl GameConfig {
                     return Err(format!("reward.{term} is {weight}, not a finite number"));
                 }
             }
+            if weights.score_can_dip && !self.ram.contains_key("score") {
+                return Err("reward.score_can_dip needs the RAM variable score".into());
+            }
             for (term, names) in weights.needs() {
                 if !names.iter().any(|name| self.ram.contains_key(*name)) {
                     return Err(format!(
@@ -959,6 +966,13 @@ gth_testcore_step = "4"
         assert_eq!((weights.stage_clear, weights.life_loss), (0.0, -1.0));
         let needs: Vec<_> = weights.needs().into_iter().map(|(term, _)| term).collect();
         assert_eq!(needs, ["life_loss", "score"], "a weight of 0 needs nothing");
+
+        // Off, and not written out, unless the game asks for it.
+        assert!(!weights.score_can_dip && !config.to_toml().contains("score_can_dip"));
+        let text = full().replacen("score = 0.01", "score = 0.01\nscore_can_dip = true", 1);
+        let config = GameConfig::parse(&text, "dips").unwrap();
+        assert!(config.reward.unwrap().score_can_dip);
+        assert!(config.to_toml().contains("score_can_dip = true"));
 
         // Both are optional: a game without them has no continue and no config reward.
         let start_of_reward = full().find("continue = ").unwrap();

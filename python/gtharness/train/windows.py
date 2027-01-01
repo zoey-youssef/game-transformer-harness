@@ -18,7 +18,7 @@ import numpy as np
 import numpy.typing as npt
 
 from gtharness.errors import ConfigError, HarnessError
-from gtharness.rewards import Reward, reads_previous_only, required_ram
+from gtharness.rewards import Reward, SteadyScore, reads_previous_only, required_ram
 from gtharness.shards import Shard
 
 ActionFormat = Literal["flat", "dict"]
@@ -51,10 +51,16 @@ def sample_rewards(shard: Shard, reward: Reward) -> npt.NDArray[np.float64]:
     ends = [dict(zip(names, row, strict=True)) for row in shard.continue_ram.tolist()]
     credit = shard.credit.tolist()
     rewards = np.zeros(len(rows), dtype=np.float64)
+    steady = SteadyScore(reward)
+    if rows:
+        steady.start(rows[0])
     for i in range(len(rows) - 1):
         # Across a continue, the reward ends where the credit's play did, as RetroEnv's does.
-        after = rows[i + 1] if credit[i + 1] == credit[i] else ends[credit[i] - shard.credit_start]
-        rewards[i] = float(reward(rows[i], after))
+        continued = credit[i + 1] != credit[i]
+        after = ends[credit[i] - shard.credit_start] if continued else rows[i + 1]
+        rewards[i] = float(reward(*steady.step(after)))
+        if continued:
+            steady.start(rows[i + 1])
     if rows and reads_previous_only(reward):
         rewards[-1] = float(reward(rows[-1], rows[-1]))
     return rewards

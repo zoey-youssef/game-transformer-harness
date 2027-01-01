@@ -85,6 +85,11 @@ class GameReward:
     `terms` gives each term's count before weighting, which `RetroEnv` puts in
     ``info["reward_terms"]`` so each can be logged on its own. A term is counted when the game
     has its RAM variables, whatever its weight, so a weight of 0 still logs it.
+
+    It is a function of the two readings alone, so one can serve many environments and shards.
+    Where the score can read too low for a step (`score_can_dip`), give it the readings of a
+    `SteadyScore`, as `RetroEnv` and `gtharness.train` do: on the game's own, a dip is taken for
+    a new game and the whole score paid again.
     """
 
     def __init__(self, config: _native.GameConfig) -> None:
@@ -94,6 +99,8 @@ class GameReward:
         names = set(config.ram_names)
         self.weights: dict[str, float] = {term: weights[term] for term in TERMS}
         """Each term's weight, by name."""
+        self.score_can_dip: bool = config.score_can_dip
+        """The `[reward]` key of that name: whether `SteadyScore` holds the score on a drop."""
         reads = {
             "stage_clear": ("stage",),
             "life_loss": tuple(n for n in ("lives", "game_over", "playing") if n in names),
@@ -128,6 +135,41 @@ class GameReward:
 
     def __repr__(self) -> str:
         return f"GameReward({self.weights})"
+
+
+class SteadyScore:
+    """The readings to pay over one run of play, in order: the game's own, but where its
+    ``[reward]`` has ``score_can_dip``, a drop of ``score`` is held for a step. The step that
+    drops reads the last score again, and pays no points; the next tells what it was. At or above
+    that score, it was a dip (the step ended while the game was adding, before a carry), and the
+    points since are paid. Below it, a new game began, and its score is paid, as `points_gained`
+    does. Ships and stages are read as they are, at once.
+
+    One per environment or shard, as it keeps the last reading: `start` it again at a reset and
+    after a continue. With any other reward or game it changes nothing.
+
+    Three limits: a dip on the last step of an episode pays nothing for that step's points, as no
+    step follows to tell; two steps in a row that dip below the last whole score are taken for a
+    new game, and the whole score is paid again; and a new game that passes the old score within
+    one step pays only the difference.
+    """
+
+    def __init__(self, reward: Reward) -> None:
+        base = _base(reward)
+        self._can_dip = isinstance(base, GameReward) and base.score_can_dip
+        self._last: Mapping[str, int] = {}
+        self._held = False
+
+    def start(self, ram: Mapping[str, int]) -> None:
+        """Play begins, or goes on after a continue, at the reading ``ram``."""
+        self._last, self._held = ram, False
+
+    def step(self, ram: Mapping[str, int]) -> tuple[Mapping[str, int], Mapping[str, int]]:
+        """The readings before and after a step that ends at ``ram``, for the reward."""
+        before = self._last
+        self._held = self._can_dip and not self._held and ram["score"] < before["score"]
+        self._last = {**ram, "score": before["score"]} if self._held else ram
+        return before, self._last
 
 
 REQUIRED_RAM: dict[Reward, tuple[str, ...]] = {

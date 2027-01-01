@@ -965,6 +965,15 @@ game has it), `score` for `score`, and the config is rejected without them.
 - **score** counts the points gained. A drop in `score` is a reset (a new game, or a continue
   that clears the score), not a loss: the step then counts the new score from 0. A game whose
   score can legitimately fall (some Atari games) needs a weight of 0 here.
+- `score_can_dip = true`, optional, is for a score that a step may end in the middle of adding to
+  (ESP Ra.De.: 237,900, then 237,010, then 238,010), where a drop would pay the whole score again.
+  The step that drops then pays no points, and the next tells: at or above the last score, it pays
+  the difference to it; below, it was a new game. `gtharness.rewards.SteadyScore` does it, one for
+  each environment and shard, for `RetroEnv` and the training windows. Three limits: `GameReward`
+  called on the game's own readings doesn't know of it and pays a dip wrong; a dip on an
+  episode's last step pays nothing for that step's points, since no step follows to tell; and two
+  steps in a row that dip are taken for a new game, whose whole score is paid (none seen in the
+  whole games of ESP Ra.De. played for it).
 
 `gtharness.rewards.GameReward(config)` is this reward, for `RetroEnv` and the training
 windows (docs/training.md). The env reports each term's unweighted count over the step in
