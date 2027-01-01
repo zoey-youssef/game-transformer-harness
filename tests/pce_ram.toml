@@ -42,6 +42,9 @@
 # held game up to, and loses ships around. The rest of `held`, `near` and `near_continued` is what
 # `pin` measured: running it again and finding no change checks the whole game.
 #
+# `recorded`, by hand, is how many frames of play the recording test exports, for a game whose random
+# play scores nothing in the 600 it takes otherwise.
+#
 # `unsearched`, by hand, names variables no search script can find, with the reason, and `copies` the
 # offsets that hold the same as a variable on every frame, so that its script leaves them too.
 

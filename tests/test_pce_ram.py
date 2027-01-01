@@ -240,7 +240,7 @@ def test_a_recording_from_power_on_exports(machine, rom, core, game: str, tmp_pa
     loaded.core.start_recording(
         recording, loaded.config, game, None, "human", "player", "CC0-1.0", 60
     )
-    play = itertools.islice(loaded.random_play(1), 600)
+    play = itertools.islice(loaded.random_play(1), GAMES[game].get("recorded", 600))
     for buttons in itertools.chain(
         *([buttons] * frames for buttons, frames in loaded.config.reset_inputs), play
     ):
