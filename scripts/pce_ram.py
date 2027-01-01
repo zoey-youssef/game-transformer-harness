@@ -433,6 +433,8 @@ def held_game(
     game.check(frame, machine.config.terminated(ending) and not ending["game_over"], ending)
     if fights is not None:
         game.check(frame, fought(fights, len(game.stages) + 1), ending | {"fights": fights})
+    if "pays" in entry:
+        paid_out(machine, entry["pays"], ending, frame)
     off, on = (sorted(map(list, values)) for values in seen)
     found = {} if fights is None else {"fights": fights, "names": names, "on": on, "off": off}
     return found | {
@@ -443,6 +445,21 @@ def held_game(
         "lost": len(game.losses),
         "points": points(game.scores, ending["score"]),
     }
+
+
+def paid_out(machine: Machine, pays: list[int], ram: dict[str, int], frame: int) -> None:
+    """After the frame `cleared` turned 1: the game pays the last boss's points, `pays[0]` at once,
+    within `pays[1]` frames, and `cleared` stays 1 until then. So a flash in the fight that looks
+    like the boss's fall isn't taken for it."""
+    for _ in range(pays[1]):
+        before = ram
+        machine.run(0)
+        ram = machine.ram
+        if not ram["cleared"]:
+            break
+        if ram["score"] - before["score"] >= pays[0]:
+            return
+    raise HarnessError(f"frame {frame}: `cleared`, but the game doesn't pay for it: {ram}")
 
 
 # Frames `game_over` has to stay 1 for after a credit of `choices`, with nothing pressed.
@@ -470,10 +487,12 @@ def chosen_game(machine: Machine, entry: dict, choice: dict) -> dict:
     if extra:
         for frame in play(machine, itertools.islice(inputs, extra["at"]), holds):
             game.step(frame, machine.ram)
-        points = raw_config(machine.game_id)["ram"]["points"]
-        for start in extra.get("offsets", [points["offset"]]):
-            for offset, byte in encoded(points | {"offset": start}, extra["score"]):
-                machine.write(offset, byte)
+        config = raw_config(machine.game_id)["ram"]
+        for name in ("points", "points_low", "points_high"):
+            points = config.get(name, {"offset": 0})
+            for start in extra.get("offsets", [points["offset"]]) if name in config else []:
+                for offset, byte in encoded(points | {"offset": start}, extra["score"]):
+                    machine.write(offset, byte)
         holds = [tuple(hold) for hold in extra.get("hold", [])]
     protected = Protected(machine, game, holds) if holds else None
     for frame in play(machine, inputs, holds):
@@ -501,11 +520,16 @@ def chosen_game(machine: Machine, entry: dict, choice: dict) -> dict:
 
 
 def encoded(variable: dict, value: int) -> list[tuple[int, int]]:
-    """The bytes of a big-endian binary variable at `value`, as (offset, byte)."""
-    if variable["encoding"] != "be":
+    """The bytes of a big-endian binary or BCD variable at `value`, as (offset, byte): of a number
+    kept in two variables, the digits this one has."""
+    swapped, size = 1 if variable.get("swap16") else 0, variable["size"]
+    value //= variable.get("scale", 1)
+    if variable["encoding"] == "be":
+        data = value.to_bytes(size, "big")
+    elif variable["encoding"] == "bcd":
+        data = bytes.fromhex(f"{value % 100**size:0{2 * size}d}")
+    else:
         raise HarnessError(f"can't write a {variable['encoding']} variable")
-    swapped = 1 if variable.get("swap16") else 0
-    data = (value // variable.get("scale", 1)).to_bytes(variable["size"], "big")
     return [(variable["offset"] + (at ^ swapped), byte) for at, byte in enumerate(data)]
 
 
@@ -1017,6 +1041,8 @@ def continue_near(
             if ram["cleared"]:
                 if ram["lives"] < was["lives"] or ram["game_over"] > was["game_over"]:
                     raise HarnessError(f"the clear loses the last ship: {was} -> {ram}")
+                if "pays" in entry["held"]:
+                    paid_out(machine, entry["held"]["pays"], ram, start)
                 found[-1].append("ending")
                 continue
             if not ram["game_over"]:
@@ -1648,7 +1674,7 @@ def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     the whole game even if the test doesn't (`tested`)."""
     entry = {key: value for key, value in table()[game_id].items() if key != "tested"}
     held, settings = entry["held"], entry["demo"]
-    kept = {key: held[key] for key in ("seed", "hold", "tap") if key in held}
+    kept = {key: held[key] for key in ("seed", "hold", "tap", "pays") if key in held}
     games = [random_game(machine, seed) for seed in range(1, args.games + 1)]
     measured = ["games = [", *(f"  {inline(game)}," for game in games), "]"]
     again = continued(machine, entry) if machine.config.continue_inputs else []

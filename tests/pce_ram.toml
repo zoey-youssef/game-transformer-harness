@@ -56,6 +56,10 @@
 #   demo       without input, from power-on and after a game: how often `lives` or `game_over`
 #              says a ship is lost in each
 #
+# `held.pays`, by hand, is what the game itself pays once the last boss has fallen, and within how many
+# frames after `cleared` turns 1: [points, frames]. So a clear that comes too early is found out, if the
+# held game has one: by the test, or with `tested` only by `pin`.
+#
 # `restaged`, by hand, is true where `stage` is 0 on a screen a continue goes through, as the title: in
 # a person's recording it rises again after the continue, and pays the cleared stages once more.
 #

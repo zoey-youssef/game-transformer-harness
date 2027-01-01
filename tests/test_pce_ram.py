@@ -222,7 +222,8 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
             run, frame = Path(step["state"]).stem.split("-")
             wanted[run].append(int(frame))
     held = dict.fromkeys(itertools.chain(wanted.pop("held"), *pce_ram.boundary_frames(entry)))
-    settings = {key: entry["held"][key] for key in ("seed", "hold", "tap") if key in entry["held"]}
+    kept = ("seed", "hold", "tap", "pays")
+    settings = {key: entry["held"][key] for key in kept if key in entry["held"]}
     ends, stop = entry.get("tested"), pce_ram.tested_until(entry)
     whole = pce_ram.held_game(loaded, settings, held, stop=stop)
     paid = whole.pop("points", None)
@@ -649,6 +650,15 @@ class Frames:
         self.ram = self.rams.pop(0) if self.rams else self.ram
 
 
+def test_a_clear_is_one_the_game_pays_for():
+    won = START | {"cleared": 1}
+    paid = won | {"score": 1000}
+    pce_ram.paid_out(Frames(won, won, paid), [1000, 2], won, 7)
+    for rams, pays in (((won, won, won, paid), [1000, 2]), ((won, START, paid), [1000, 9])):
+        with pytest.raises(HarnessError, match="frame 7: `cleared`, but"):
+            pce_ram.paid_out(Frames(*rams), pays, won, 7)
+
+
 def test_a_continue_script_clears_no_stage():
     """The title between the two has a `stage` of 0."""
     over = START | {"stage": 2, "playing": 0}
@@ -791,6 +801,13 @@ def test_a_score_is_written_as_the_68k_keeps_it():
     assert pce_ram.encoded(points | {"scale": 10}, 0x0102030 * 10)[0] == (0x11, 0)
     with pytest.raises(HarnessError, match="can't write"):
         pce_ram.encoded(points | {"encoding": "bcd_le"}, 1)
+
+
+def test_a_score_in_two_bcd_variables_is_written_to_both():
+    low = {"offset": 0x90, "size": 2, "encoding": "bcd", "swap16": True, "scale": 10}
+    high = {"offset": 0x92, "size": 1, "encoding": "bcd", "scale": 100000}
+    assert sorted(pce_ram.encoded(low, 1234560)) == [(0x90, 0x56), (0x91, 0x34)]
+    assert pce_ram.encoded(high, 1234560) == [(0x92, 0x12)]
 
 
 def test_a_slow_game_is_tested_up_to_some_stage_ends():

@@ -349,6 +349,10 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 - **An ending random play never reaches**: 1943 Kai's last round repeats until its ship is sunk, and random
   play sinks it only with the byte that marks a round flown again in `held.hold`. A held byte may hide a
   wrong `cleared`, so reach the ending without it too, with a plane that aims (`tests/test_1943kai.py`).
+- **A clear that comes too early**: what looks like the last boss's fall may come in the fight as well, in
+  some plays only (a flash, say). Play the last stage a dozen times with other seeds, to the
+  ending. If the game pays the boss's points just after `cleared`, put them into `held.pays`: the whole
+  game and the last ships lost near its end then fail if they don't come.
 - **The title between a GAME OVER and its continue** is in a person's recording. If `stage` is 0 there,
   the continue pays the cleared stages again. The test's continues from a later stage find that. Where
   the game keeps the stage in a byte, read it on the title too; else set `restaged` and say so in the README.
