@@ -257,8 +257,8 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 `games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/esprade`, `games/espgal`,
 `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`,
 `games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`, `games/dragnblz`,
-`games/donpachi`, `games/bgaregga`, `games/batrideru`, `games/bbakraidj`, `games/dogyuun`).
-What differs:
+`games/donpachi`, `games/bgaregga`, `games/batrideru`, `games/bbakraidj`, `games/dogyuun`,
+`games/vfive`). What differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
@@ -272,8 +272,9 @@ What differs:
 - **The reset and the continue** begin with a coin. Many games then ask for a ship: the continue
   script picks one with the shot, and `timing` uses the presses of that script. A score that enters
   the ranking may bring a name entry before CONTINUE? (Same! Same! Same!, Sorcer Striker,
-  Dogyuun), so the script has to end that too, and do no harm without one. A game may refuse a
-  continue in some scenes (Sorcer Striker's "Stage clear"): it then needs `credits=1`.
+  Dogyuun, V-V), so the script has to end that too, and do no harm without one (in V-V, Start
+  does). A game may refuse a continue in some scenes (Sorcer Striker's "Stage clear"): it then needs
+  `credits=1`.
 - **The RAM test at power-on** writes one value after another through all of the RAM, so a flag read
   from one byte may turn on for a few frames. The `demo` run finds that; a second condition cures
   it.
@@ -327,7 +328,7 @@ What differs:
   may hold `lives` too. The run then loses ships, which its `lost` counts.
 - **What keeps the ship alive** may be a flag that it can be hit, as in Dogyuun: then the hold is 0,
   and `held.freed` what ends it. A byte may seem to do it and not: watch that the ship moves, shoots
-  and scores, and that bosses fall.
+  and scores, and that bosses fall (V-V has one that stops a boss from dying).
 - **Losses that never happened**: a protected game may not lose a ship at all, or, with `lives`
   refilled, only when the byte the game counts them in goes down too. A credit has to lose as many
   ships as it had, none of them back within 30 frames. On the frame `cleared` turns 1 `lives` may

@@ -7,7 +7,6 @@
 # Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_vfive.cpp,
 # vfiveRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/vfive.cpp), whose CRC-32 matches for
 # every member (docs/roms.md, "Content tables").
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
 
 title = "V-V (Grind Stormer)"
 core = "fbneo"
@@ -44,5 +43,105 @@ script = [
   { press = [], frames = 290 },          # the launch
 ]
 
+[ram.points]
+memory = "system_ram"
+offset = 0x42e
+size = 4                  # the HUD's number, eight digits. The demos score too
+encoding = "bcd"
+swap16 = true
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "points", when = "(mode == 4 || mode == 7) && phase != 0" }]
+
+[ram.ships]
+memory = "system_ram"
+offset = 0x63a
+size = 1                  # ships with the one in play: 3 at the start. One comes off 128
+encoding = "le"           # frames after the hit, once the explosion is over
+
+[ram.hit]
+memory = "system_ram"
+offset = 0x5ec
+size = 1                  # the ship's sprites: 5 is its explosion, from the hit until `ships`
+encoding = "le"           # falls; 3 while it flies
+equals = 5
+
+[ram.lives]               # one less from the hit on. The last ship counts until `ships` is 0, since
+sum = [                   # points still to come may bring an extra one, and then the game goes on
+  { var = "ships", when = "(mode == 4 || mode == 7) && phase != 0" },
+  { when = "(mode == 4 || mode == 7) && phase != 0 && hit != 0 && ships > 1", times = -1 },
+]
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x5dc
+size = 1                  # 4 in a game and with a coin on the title, 7 from CONTINUE? on, after a
+encoding = "le"           # continue too. 1, 2, 3 and 5 on the title, in the rankings and in the demos
+
+[ram.phase]
+memory = "system_ram"
+offset = 0x5de
+size = 1                  # 32 in play, 179 from the last ship lost, 48 at CONTINUE?, 0 outside a
+encoding = "le"           # game
+
+[ram.area]
+memory = "system_ram"
+offset = 0x644
+size = 1                  # stages cleared in this loop, 0 to 5, and 6 once the last bonus is counted
+encoding = "le"
+
+[ram.loops]
+memory = "system_ram"
+offset = 0x642
+size = 1                  # loops done
+encoding = "le"
+
+[ram.playing]
+sum = [{ when = "(mode == 4 || mode == 7) && phase != 0" }]
+
+[ram.game_over]           # from the frame the last ship is off until a continue. The second loop ends
+                          # with `ships` at 0 too, but still in play (`phase` 32)
+sum = [{ when = "(mode == 4 || mode == 7) && phase != 0 && phase != 32 && ships == 0" }]
+
+[ram.cleared]             # from the end of the last bonus, after ALL STAGES CLEAR
+sum = [{ when = "(mode == 4 || mode == 7) && phase != 0 && area == 6" }, { when = "(mode == 4 || mode == 7) && phase != 0 && area != 6 && loops > 0" }]
+
+[ram.stage]               # stages cleared, over the loops; 0 outside a game
+sum = [
+  { var = "area", when = "(mode == 4 || mode == 7) && phase != 0" },
+  { var = "loops", times = 6, when = "(mode == 4 || mode == 7) && phase != 0" },
+]
+
+# The ship's position, in 1/128 of a pixel of the upright screen (240 wide, 320 tall), y from the
+# bottom. For evaluation readouts only: no observation ever includes RAM.
+[ram.y]
+memory = "system_ram"
+offset = 0x5e8
+size = 2                  # from the bottom
+encoding = "le"
+
+[ram.x]
+memory = "system_ram"
+offset = 0x5ea
+size = 2                  # from the left
+encoding = "le"
+
 [episode]
-terminate = "0"           # stub until the RAM variables are mapped: never ends
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 300 },          # GAME OVER; CONTINUE? comes up after 193 frames, but a
+  { press = ["start"], frames = 8 },     # score that ranks asks for a name first: Start ends that,
+  { press = [], frames = 120 },          # and does nothing at CONTINUE? without a coin
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 110 },          # the stage comes up again
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A stage is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.0000048, so a
+# typical stage's points (a median of 208000 over 18 stages of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000048

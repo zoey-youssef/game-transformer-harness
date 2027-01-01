@@ -1019,10 +1019,12 @@ answers = ["up", "down", "left", "right", "b", "a"]
 
 [vfive]
 seed = 1
-deaths = []
+deaths = [1627, 2707, 3739]
+game_over = 3739
+first_playing = 640
 shown = [240, 320]
 aspect = 0.75
-auto_rewind = false
+auto_rewind = true
 answers = ["up", "down", "left", "right", "b"]
 
 [w-ring-the-double-rings-pce]
