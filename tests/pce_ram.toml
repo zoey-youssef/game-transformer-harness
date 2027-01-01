@@ -168,6 +168,7 @@ points = [[255300, 241300, 190300, 375300, 358600, 457300, 1086100], [257100, 27
 odd = [-1, 1]
 # The first pass ends below a million, so `score_millions` stays 0 (its README).
 unsearched = ["score_millions"]
+new_game = { leave = [["", 210], ["right", 4], ["", 20], ["start", 8]], pick = [["start", 8], ["", 400]], demo = 14000 }
 games = [
   { seed = 1, losses = [[581, 1, 0], [1019, 0, 0], [1171, 0, 1]], score = 3540, stage = 0 },
   { seed = 2, losses = [[643, 1, 0], [1136, 0, 0], [1648, 0, 1]], score = 5380, stage = 0 },
@@ -179,7 +180,7 @@ continued = [{ lives = 2, score = 0, stage = 1 }, { lives = 2, score = 0, stage 
 held = { seed = 1, hold = [[87, 100, 20]], stages = [19665, 42200, 60636, 81356], cleared = 109587, score = 846280, lives = 6, lost = 0 }
 near = [[275, 254, 248, 203, 711, 523, 203, 399], [555, 483, 288, 454, 313, 297, 701, 267], [404, 590, 305, 2150, 388, 307, 338, 1074], [808, 1309, 944, 963, 763, 1800, 222, 717], [323, 0, 0]]
 near_continued = [[0, 1, 1, 0, 0, 0, 0, 0], [0, 0, 0, -1, -1, -1, 0, 0], [0, -1, -1, 0, -1, -1, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 15000, pays = true, falls = [7, 6] }
+demo = { frames = 15000, still = ['stage'], falls = [7, 6] }
 
 [batsugun]
 fire = [2, 6]

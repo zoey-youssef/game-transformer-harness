@@ -96,8 +96,20 @@ encoding = "le"           # has passed it, then 30
 # Stages passed: 0 in the first, 4 in the last. It is progress through the scroll, which goes on
 # whether or not the boss is beaten. It is right for one credit (`credits=1`): a continue near the end
 # of stage 2 or 3 can take it back by one, and it then rises again.
+# 0 outside a game, as the demos move `place`. A new game (`credits` 4) keeps the last one's `place`
+# until `routine` leaves 227; a continue keeps it for good. With `tune` 1 the ship is in play, and
+# `routine` doesn't count.
 [ram.stage]
-sum = [{ var = "place" }, { when = "place == 2 && area == 18", times = -1 }]
+sum = [
+  { var = "place", when = "credits < 5 && (credits < 4 || tune == 1 || routine != 227)" },
+  { when = "place == 2 && area == 18 && credits < 5 && (credits < 4 || tune == 1 || routine != 227)", times = -1 },
+]
+
+[ram.routine]
+memory = "system_ram"
+offset = 0x1ff
+size = 1                  # the bottom of the stack, so which main routine runs: 227 on the title,
+encoding = "le"           # between a start or a continue and its stage, and for 68 frames in the ending
 
 [ram.ending]
 memory = "system_ram"

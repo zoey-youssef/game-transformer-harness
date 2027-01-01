@@ -30,7 +30,8 @@ Offsets in the 8 KB work RAM. Each byte but `score_millions` has a search script
 | `playing` | | 1 from the launch of a credit's first ship to the end of GAME OVER: `credits` below 5, with `tune` 1, or 2 with no ship left |
 | `place` | 0x52 | the stage the scroll has reached, 0 to 4, which isn't always a stage cleared (below) |
 | `area` | 0x92 | the part of the stage; 18 from before the stage 2 boss until the scroll has passed it, then 30 |
-| `stage` | | stages passed since the start, 0 to 4: `place`, less one while it is 2 with `area` 18 |
+| `routine` | 0x1ff | the bottom of the stack, so which main routine runs: 227 on the title, between a start or a continue and its stage, and for 68 frames in the ending. Between that and the stage's 228 or 229 it holds other numbers for 7 to 15 frames; a new game has cleared `place` by then |
+| `stage` | | stages passed since the start, 0 to 4: `place`, less one while it is 2 with `area` 18. 0 outside a game (`credits` 5), and in a new one (`credits` 4) before its launch (`tune` not 1) while `routine` is 227 |
 | `ending` | 0xa4 | 73 as the staff roll starts, up to 76 later. It stays 76 in the pass after it |
 | `cleared` | | `ending` above 0, in a game, until the second pass is launched: there `ending` is 76 and `tune` 1 again |
 | `tune` | 0x16b4 | a byte of the sound driver: 1 in a game, 2 from GAME OVER to the next launch and in the ending, 0 before the first game |
@@ -64,7 +65,8 @@ Offsets in the 8 KB work RAM. Each byte but `score_millions` has a search script
 - **`score_millions`** counts up to 3 in a run of three passes, as the HUD does, but the first pass
   ends at 846,280 points, so no script finds it.
 - **The attract demos** set `lives` to 3 and take one off as the ship comes up, and lose no ship in
-  the runs watched. `credits` is 5 in them, after a game too.
+  the runs watched. `credits` is 5 in them, after a game too. They move `place`, and a new game keeps the
+  last one's for about 80 frames, until `routine` leaves 227, so `stage` leaves out both.
 - 0x57 protects the ship while it isn't 0 (the demos set it). The test's whole game holds it at 100.
 
 The pictures of 15 lost ships (5 games of random play, `pce_ram.py losses`) show the same `lives`

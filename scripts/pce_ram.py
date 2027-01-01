@@ -1077,7 +1077,8 @@ def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list
     """From `over`, a savestate at the end of a game, to a new one and not a continue: the presses
     `leave`, to the title and there, then `pick` until a game starts (in a demo the first ones only
     end it), and 300 frames of the game. The reward's terms count nothing on the way, whatever the
-    last game and the demos left. Returns how many ships the demos lost."""
+    last game and the demos left. Returns how many ships the demos on the title lost and, in a game
+    with `demo`, how often one began."""
     first, ships = entry["games"][0]["stage"], entry["continued"][0]["lives"]
     machine.core.unserialize(over)
     was, falls = machine.ram, 0
@@ -1090,6 +1091,7 @@ def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list
                 machine.run(MENU[name])
                 now = machine.ram
                 falls += now["lives"] + 1 == was["lives"] and not was["playing"]
+                falls += now.get("demo", 0) > was.get("demo", 0)
                 started = now["playing"] and not was["playing"]
                 # A few hundred points: enemies that run into the idle ship.
                 # The `first` stage may count as one, as in `Start`.
@@ -1103,12 +1105,13 @@ def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list
         return False
 
     run(leave, start=False)
+    demos = falls  # before the first launch of the new game, which may take a ship off too
     started = any(run(pick, start=True) for _ in range(5))
     run([["", 300]], start=False)
     begun = was["playing"] and not was["game_over"]
     if not (started and begun and (was["stage"], was["lives"]) == (first, ships)):
         raise HarnessError(f"no new game after GAME OVER: {was}")
-    return falls
+    return demos
 
 
 def second_stage(machine: Machine, held: dict, inputs: Iterator[int]) -> Game:
