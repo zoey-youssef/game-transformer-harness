@@ -661,6 +661,13 @@ mod tests {
             };
             Uploads::with(mac, recordings.clone(), path.clone()).unwrap()
         };
+        // `lines` shows an answer before the file holds it, and a dropped `Uploads` still writes
+        // its file: the next start, or removing the file, has to wait for that.
+        let kept = |outcome: &str| {
+            until(&format!("{outcome} in the file"), || {
+                std::fs::read_to_string(&path).is_ok_and(|text| text.contains(outcome))
+            });
+        };
         let mut uploads = start(r#"{"status": "verified"}"#);
         uploads.set_playing(true);
         // Let a look that began before that end.
@@ -673,6 +680,7 @@ mod tests {
             uploads.lines(&["gunbird/"]) == ["The server: 1 checked"]
         });
         assert_eq!(uploads.lines(&["s1945/"]), [""; 0]);
+        kept("\"verified\"");
         drop(uploads);
 
         // Another start knows it, and asks nothing.
@@ -689,11 +697,13 @@ mod tests {
         until("stored", || {
             uploads.lines(&[""]) == ["The server: 1 safe there"]
         });
+        kept("\"stored\"");
         drop(uploads);
         let uploads = start(r#"{"status": "verified"}"#);
         until("checked", || {
             uploads.lines(&[""]) == ["The server: 1 checked"]
         });
+        kept("\"verified\"");
         drop(uploads);
 
         // What couldn't be checked is asked about again at the next start.
@@ -702,6 +712,7 @@ mod tests {
         until("no ROM", || {
             uploads.lines(&[""]) == ["1 can't be checked there now: no ROM"]
         });
+        kept("\"unverifiable\"");
         drop(uploads);
         let uploads = start(r#"{"status": "verified"}"#);
         until("checked", || {
