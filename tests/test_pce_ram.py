@@ -773,6 +773,81 @@ def test_an_energy_bar_empties_with_the_ship():
             pce_ram.lit_bars(bars(*shown), energy)
 
 
+def tallied(
+    monkeypatch, ram: dict, steps: list[dict[str, int]], between: str = ""
+) -> pce_ram.Tally:
+    """A tally after `steps`, each what changes and how many frames it lasts (`for`)."""
+    monkeypatch.setattr(pce_ram, "raw_config", lambda game: {"ram": ram})
+    start = START | {"lives": 3} | dict.fromkeys(ram, 0) | {"lives": 3, "ships": 3}
+    game = pce_ram.Game(start)
+    tally, frame = pce_ram.Tally("a", game, between), 0
+    for step in steps:
+        for _ in range(step.get("for", 1)):
+            frame += 1
+            new = {name: value for name, value in step.items() if name != "for"}
+            game.step(frame, game.before | new)
+            tally.step(frame)
+    return tally
+
+
+SUMMED = {"lives": {"sum": [{"var": "ships"}]}, "ships": {"offset": 7}}
+
+
+def test_a_lost_ship_is_one_the_game_takes_too(monkeypatch):
+    """`lives` falls on the hit and the count 40 frames later; an extra ship may come between."""
+    real = [{"lives": 2, "for": 40}, {"ships": 2, "for": 700}]
+    assert tallied(monkeypatch, SUMMED, real).settled(740)
+    early = [{"lives": 2}, {"lives": 3, "ships": 4, "for": 30}, {"ships": 3, "for": 700}]
+    tally = tallied(monkeypatch, SUMMED, early)
+    assert (tally.taken, tally.given) == (1, 1)
+    assert not tallied(monkeypatch, SUMMED, [{"lives": 2, "for": 100}]).settled(100)
+
+
+def test_an_extra_ship_is_seen_in_every_kind_of_count(monkeypatch):
+    below = {"lives": {"sum": []}, "reserve": {"offset": 7}}
+    steps = [{"reserve": 255, "for": 9}, {"reserve": 0, "for": 9}]
+    tally = tallied(monkeypatch, below, steps)
+    assert (tally.taken, tally.given) == (1, 1)
+    flags = {"lives": {"sum": []}, "first_down": {"offset": 7}}
+    steps = [{"first_down": 1, "for": 9}, {"first_down": 0, "for": 9}]
+    tally = tallied(monkeypatch, flags, steps)
+    assert (tally.taken, tally.given) == (1, 1)
+
+
+def test_a_hit_that_costs_no_ship_is_refused(monkeypatch):
+    """As Dogyuun's robot takes them: `lives` comes back, and the count never falls."""
+    absorbed = [{"lives": 2, "for": 6}, {"lives": 3, "for": 700}]
+    with pytest.raises(HarnessError, match="0 by the game's count"):
+        tallied(monkeypatch, SUMMED, absorbed)
+    own = {"lives": {"offset": 7}}
+    with pytest.raises(HarnessError, match="extra ships at"):
+        tallied(monkeypatch, own, absorbed)
+    flags = {"lives": {"sum": []}, "first_down": {"offset": 7}}
+    with pytest.raises(HarnessError, match="0 by the game's count"):
+        tallied(monkeypatch, flags, absorbed)
+    assert tallied(monkeypatch, flags, [{"lives": 2}, {"first_down": 1, "for": 700}]).taken == 1
+
+
+def test_the_ship_in_play_counted_into_the_reserve_covers_no_loss(monkeypatch):
+    """As Robo Aleste does from one stage to the next: `reserve` up, and down again."""
+    ram = {"lives": {"sum": []}, "reserve": {"offset": 7}, "change": {"offset": 9}}
+    stage = [{"change": 1}, {"reserve": 1, "for": 300}, {"change": 0, "reserve": 0, "for": 9}]
+    absorbed = [{"lives": 2, "for": 200}, {"lives": 3, "for": 700}]
+    assert tallied(monkeypatch, ram, stage + absorbed).taken == 1  # the fall covers the loss
+    with pytest.raises(HarnessError, match="0 by the game's count"):
+        tallied(monkeypatch, ram, stage + absorbed, "change")
+    real = [{"reserve": 4}, *stage[:1], {"reserve": 5, "for": 300}, {"change": 0, "reserve": 4}]
+    real += [{"lives": 2, "for": 91}, {"reserve": 3, "for": 700}]
+    assert tallied(monkeypatch, ram, real, "change").taken == 1
+
+
+def test_ships_are_lost_from_the_frames_of_absorbed_hits_too():
+    entry = {"held": {"stages": [5000, 20000], "cleared": 30000}}
+    plain = pce_ram.boundary_frames(entry)
+    more = pce_ram.boundary_frames(entry | {"absorbed": [900, 12000]})
+    assert more == [[900, *plain[0]], [12000, *plain[1]], plain[2]]
+
+
 def test_the_offsets_of_lives_are_those_it_sums():
     ram = {"lives": {"offset": 5, "size": 1}, "reserve": {"offset": 7}, "mode": {"offset": 9}}
     assert pce_ram.lives_offsets(ram) == {5}

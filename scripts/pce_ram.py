@@ -30,6 +30,7 @@ Pictures and dumps come from the user's ROM: never commit them.
 from __future__ import annotations
 
 import argparse
+import bisect
 import itertools
 import json
 import random
@@ -76,6 +77,7 @@ class Machine:
         entry = table().get(game_id, {})
         self.fire, self.torn = tuple(entry.get("fire", (1, 0))), entry.get("torn", False)
         self.every = entry.get("extend_every", 0)
+        self.between = entry.get("between", "")
         # The shot and the other main button: II and I, the other way round (M.U.S.H.A.), or Y and B
         # on the Super Nintendo.
         named = raw_config(game_id)["buttons"]
@@ -358,6 +360,69 @@ class Protected:
             )
 
 
+# Frames the game's own count may take to follow a loss in `lives`: Same! Same! Same! takes the ship
+# off as the next one starts, 308 frames after the hit.
+FOLLOW = 600
+
+
+class Tally:
+    """The ships the game itself takes and gives in an unprotected run, where `lives` is a sum: by
+    its count (`ships`, `reserve`) or its flags (`*_down`), which may follow `lives` by a while. A
+    hit that costs no ship takes `lives` down and brings it back, and no count falls (Dogyuun's
+    robot). Where `lives` is the game's own byte there is no count to ask, and a ship back within
+    `BLINK` frames has to do.
+
+    `between`: the variable that is 1 while the game counts the ship in play into `reserve`, as
+    Robo Aleste does from one stage to the next. What the counts do then is no ship taken or given:
+    the fall at the next stage's start would stand for a lost ship that never was."""
+
+    def __init__(self, game_id: str, game: Game, between: str = ""):
+        ram = raw_config(game_id)["ram"]
+        own = "offset" in ram["lives"]
+        self.counts = [] if own else [name for name in ("ships", "reserve") if name in ram]
+        self.flags = [] if own else [name for name in ram if name.endswith("_down")]
+        self.game, self.before, self.had = game, game.before, len(game.losses)
+        self.between = between
+        self.taken = self.given = self.since = 0
+
+    def step(self, frame: int) -> None:
+        """After `Game.step`."""
+        was, now = self.before, self.game.before
+        self.before = now
+        # A reserve of 255 is one below 0: the last ship is in play, or gone.
+        changes = [(now[name] - was[name] + 128) % 256 - 128 for name in self.counts]
+        changes += [(was[name] > 0) - (now[name] > 0) for name in self.flags]
+        if self.between and (was[self.between] or now[self.between]):
+            changes = []
+        self.taken += sum(change < 0 for change in changes)
+        # CONTINUE? clears the flags and fills the counts too, for nothing won.
+        self.given += any(change > 0 for change in changes) and not now["game_over"]
+        owed = len(self.game.losses) - self.had - now["game_over"] > self.taken
+        self.since = self.since + 1 if owed and (self.counts or self.flags) else 0
+        lost = [loss for loss, *_ in self.game.losses]
+        back = any(0 < frame - loss <= BLINK for loss in lost) and frame in self.game.extends
+        if self.since > FOLLOW or (back and not self.counts and not self.flags):
+            raise HarnessError(
+                f"frame {frame}: {self.game.losses[-3:]} lost, {self.taken} by the game's count, "
+                f"extra ships at {self.game.extends[-3:]}"
+            )
+
+    def settled(self, frame: int) -> bool:
+        """Whether the last loss can't turn out to be none any more."""
+        return not self.since and frame - self.game.losses[-1][0] >= BLINK
+
+
+def stays_over(machine: Machine) -> bool:
+    """Whether `game_over` stays 1 for `BLINK` frames from here. Leaves the machine as it was."""
+    state = machine.core.serialize()
+    stays = True
+    for _ in range(BLINK):
+        machine.run(0)
+        stays = stays and machine.ram["game_over"] == 1
+    machine.core.unserialize(state)
+    return stays
+
+
 def scripted(machine: Machine, script: list[tuple[int, int]], pays: bool = True) -> None:
     """Runs a reset or continue script; no frame of it may count as a lost ship, as `lives` going
     down with the launch of the first one would with `playing` 1 (docs/human-play.md, "Rewind").
@@ -482,17 +547,22 @@ def chosen_game(machine: Machine, entry: dict, choice: dict) -> dict:
     else it is one credit, with as many ships as the reset script's, all of them lost, and its
     `game_over` has to stay. `extra` is a score written
     at the frame `at`, just below an extra ship's, to `offsets` if the game keeps it elsewhere than
-    `points`; with a `hold` of its own, from then on, the game ends with that ship."""
+    `points`, and has to bring that ship; with a `hold` of its own, from then on, the game ends
+    with it."""
     machine.power_on()
     machine.core.run_inputs([(MENU[name], n) for name, n in [*entry["boot"], *choice["menu"]]])
     game = Game(machine.ram, machine.torn, machine.every)
     ships = entry["continued"][0]["lives"]
     game.check(0, game.before["lives"] == ships, game.before)
     extra, holds = choice.get("extra", {}), [tuple(hold) for hold in choice.get("hold", [])]
+    tally = Tally(machine.game_id, game, machine.between)
     inputs = machine.random_play(choice["seed"], tap=0.1)
     if extra:
         for frame in play(machine, itertools.islice(inputs, extra["at"]), holds):
             game.step(frame, machine.ram)
+            if not holds:
+                tally.step(frame)
+            tally.before = game.before
         config = raw_config(machine.game_id)["ram"]
         for name in ("points", "points_low", "points_high"):
             points = config.get(name, {"offset": 0})
@@ -501,6 +571,7 @@ def chosen_game(machine: Machine, entry: dict, choice: dict) -> dict:
                     machine.write(offset, byte)
         holds = [tuple(hold) for hold in extra.get("hold", [])]
     protected = Protected(machine, game, holds) if holds else None
+    had = tally.given, len(game.extends)
     for frame in play(machine, inputs, holds):
         frame += extra.get("at", 0)
         ram = machine.ram
@@ -513,12 +584,15 @@ def chosen_game(machine: Machine, entry: dict, choice: dict) -> dict:
         game.step(frame, ram)
         if protected:
             protected.step(frame)
+        else:
+            tally.step(frame)
         game.check(frame, not ram["cleared"], ram)
         if holds and extra and game.extends:
             return {"losses": game.losses, "extends": game.extends}
         if ram["game_over"]:
             break
     game.over(frame, ships)
+    game.check(frame, not extra or (tally.given, len(game.extends)) != had, {"extra": "no ship"})
     for _ in range(STAYS):
         machine.run(0)
         game.check(frame, machine.ram["game_over"] == 1, machine.ram)
@@ -574,10 +648,14 @@ NEAR = (-1500, -400, -100, 20, 100, 300, 700, 1500)
 
 def boundary_frames(entry: dict) -> list[list[int]]:
     """The frames of the held game to lose ships from, a list for each time `stage` goes up and one
-    for the ending. With `tested`, only for the first stages it counts."""
+    for the ending, with the entry's `absorbed` in the list of the stage they are in. With `tested`,
+    only for the first stages it counts."""
     held = entry["held"]
     ends = [*held["stages"], held["cleared"]]
     frames = [[end + gap for gap in NEAR if end + gap < held["cleared"]] for end in ends]
+    for frame in entry.get("absorbed", []):
+        frames[bisect.bisect_left(ends, frame)].append(frame)
+    frames = [sorted(found) for found in frames]
     return [found for found in frames if found][: entry.get("tested")]
 
 
@@ -605,8 +683,8 @@ def let_go(machine: Machine, held: dict) -> None:
 def lose_near(machine: Machine, entry: dict, states: dict[int, bytes | None]) -> list[list[int]]:
     """Loses two ships from each of `boundary_frames` (or the last one), under `Game`'s rules: a
     `stage` that rises before the game keeps the progress goes back with the ship, and would
-    then count twice. Returns how many frames later the first is lost, 0 if the ending comes
-    before."""
+    then count twice. Each ship has to be one the game takes too (`Tally`), and GAME OVER has to
+    stay. Returns how many frames later the first is lost, 0 if the ending comes before."""
     found = []
     for frames in boundary_frames(entry):
         found.append([])
@@ -614,15 +692,18 @@ def lose_near(machine: Machine, entry: dict, states: dict[int, bytes | None]) ->
             machine.core.unserialize(states[start])
             let_go(machine, entry["held"])
             game = Game(machine.ram, machine.torn, machine.every)
+            tally = Tally(machine.game_id, game, machine.between)
             for frame in play(machine, machine.random_play(start), []):
                 ram = machine.ram
                 if ram["cleared"]:
                     break
                 try:
                     game.step(frame, ram)
+                    tally.step(frame)
+                    game.check(frame, not ram["game_over"] or stays_over(machine), ram)
                 except HarnessError as error:
                     raise HarnessError(f"from frame {start} of the held game, {error}") from error
-                if len(game.losses) == 2 or ram["game_over"]:
+                if ram["game_over"] or (len(game.losses) >= 2 and tally.settled(frame)):
                     break
                 game.check(frame, frame < 60000, game.before)
             found[-1].append(game.losses[0][0] if game.losses else 0)
@@ -980,8 +1061,10 @@ def second_stage(machine: Machine, held: dict, inputs: Iterator[int]) -> Game:
 
 def to_game_over(machine: Machine, game: Game, inputs: Iterator[int]) -> int:
     """Random play from here to GAME OVER, without a hold. Returns its frame."""
+    tally = Tally(machine.game_id, game, machine.between)
     for frame in play(machine, inputs, []):
         game.step(frame, machine.ram)
+        tally.step(frame)
         if game.before["game_over"]:
             return frame
         game.check(frame, frame < 60000, game.before)
@@ -1043,9 +1126,18 @@ def continue_near(
             let_go(machine, entry["held"])
             last_ship(machine, entry)
             ram = machine.ram
-            for _ in play(machine, itertools.islice(machine.random_play(start), 60000), []):
+            game = Game(ram, machine.torn, machine.every)
+            tally = Tally(machine.game_id, game, machine.between)
+            for frame in play(machine, itertools.islice(machine.random_play(start), 60000), []):
                 was, ram = ram, machine.ram
-                if ram["game_over"] or ram["cleared"]:
+                if ram["cleared"]:
+                    break
+                try:
+                    game.step(frame, ram)
+                    tally.step(frame)
+                except HarnessError as error:
+                    raise HarnessError(f"from frame {start} of the held game, {error}") from error
+                if ram["game_over"]:
                     break
             if ram["cleared"]:
                 if ram["lives"] < was["lives"] or ram["game_over"] > was["game_over"]:
@@ -1056,6 +1148,8 @@ def continue_near(
                 continue
             if not ram["game_over"]:
                 raise HarnessError(f"from frame {start} of the held game: no GAME OVER")
+            if not stays_over(machine):
+                raise HarnessError(f"from frame {start} of the held game: GAME OVER goes at once")
             machine.core.run_inputs(machine.config.continue_inputs)
             now = machine.ram
             back = now["playing"] and not now["game_over"] and not now["cleared"]

@@ -329,6 +329,11 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   ships as it had, none of them back within 30 frames. On the frame `cleared` turns 1 `lives` may
   not fall: a condition that ends with the last stage makes it 0 there, which on the last ship
   reads as a loss.
+- **Hits that cost no ship**: a flag in `lives` that says "hit" may also turn on where something else
+  takes the hit (Dogyuun's robot), and each one is paid as a ship. A protected game can't show that.
+  So where `lives` is a sum, each loss of an unprotected run has to be followed by the game's own
+  count, within 600 frames. `absorbed` names frames where such a hit comes soon. Try the late stages
+  from savestates: random play from the reset doesn't reach them.
 - **After the episode** nothing is checked, but the players go on recording into the ending, and it
   may look like a lost ship there. Their rule knows an ending that puts `lives` to 0 without
   `game_over`, and a GAME OVER after the staff roll (docs/human-play.md, "Rewind"). If the ending
@@ -359,6 +364,9 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   the continue pays the cleared stages again. The test's continues from a later stage find that. Where
   the game keeps the stage in a byte, read it on the title too (`games/power-strike-sms`); else set
   `restaged` and say so in the README.
+- **A byte that looks like a state may be the buttons held**, as a demo presses them too. Random play
+  presses the shot and one other button, so its tests don't see it. Press every button and pause
+  before trusting one; `rom_sweep` does press them all, so run it on every change of a config.
 - **The last boss may fall after the last ship**: most games then show GAME OVER. `cleared` needs a ship
   left.
 - **Rounds**: a game may start over after its last stage, and not from the first (Batsugun's Special

@@ -68,11 +68,17 @@
 # held game up to, and loses ships around. The rest of `held`, `near` and `near_continued` is what
 # `pin` measured: running it again and finding no change checks the whole game.
 #
+# `absorbed`, by hand, lists frames of the held game from which random play soon takes a hit that costs
+# no ship: ships are lost from there too, and `lives` may only count those the game takes.
+#
 # `recorded`, by hand, is how many frames of play the recording test exports, for a game whose random
 # play scores nothing in the 600 it takes otherwise.
 #
 # `extend_every`, by hand, is the points between two extra ships of a game whose bonuses can pass two
 # marks in one frame, which then wins two ships.
+# `between`, by hand, names the variable that is 1 while the game counts the ship in play into
+# `reserve`, as from one stage to the next: what `reserve` does then is no ship lost or won.
+#
 # `torn`, by hand, is true where a frame may end in the middle of an addition to the score, which then
 # reads too low for that frame.
 #
