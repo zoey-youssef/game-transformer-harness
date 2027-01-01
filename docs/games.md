@@ -256,7 +256,8 @@ Run them with the core `cores.lock` pins (`--data-dir`), as the tests do.
 The same script, table and tests serve the arcade games on FBNeo (`games/batsugun`,
 `games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/esprade`, `games/espgal`,
 `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`,
-`games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`). What differs:
+`games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`, `games/dragnblz`). What
+differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
@@ -291,7 +292,10 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   `lives` (`screen` in the table), each digit once it has settled for 40 frames. A digit that
   differs fails the test, wherever the variable changes, and so does one left of the number. The
   other keys of `hud`, in the table's header, are for a HUD that comes late, moves, or draws ships
-  that turn; `torn` is for a score that a frame may end in the middle of adding to.
+  that turn; `torn` is for a score that a frame may end in the middle of adding to. For a HUD that
+  comes a fixed time after the ship, `hud.start` is enough. `hud.mark` is for one that goes at any
+  other time, or a game that tints the whole picture (Dragon Blaze's bomb): it names a part of the
+  HUD that never changes, and the frames in which that looks otherwise aren't read.
 - **IGS PGM** (Ketsui, DoDonPachi III, Espgaluda): the programs share a layout. The ships in
   reserve, the stage (one word, then its double and its fourfold) and the mode are in one block. Five
   bytes after the mode one is 1 only in a real game, but on the ship select too, and for 2 or 3

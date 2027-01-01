@@ -137,6 +137,7 @@ The work is `GameConfig::audit` in `gth-config` (`audit.rs`); the CLI is
 | Samurai Aces, Tengai | `samuraia`, `tengai` | as the arcade rows above, with RAM variables (each game's README); all of it is final. Both keep their set's default settings |
 | Gunbird 2, Strikers 1945 II | `gunbird2`, `s1945ii` | as the row above, with RAM variables (each game's README); all of it is final. Both keep FBNeo's default region (International Ver B, World), as the Japanese one plays the same |
 | Strikers 1945 III | `s1945iii` | as the row above, with RAM variables (`games/s1945iii/README.md`); all of it is final. It runs as the Japanese version, Strikers 1999, a region switch set in its config; its README compares it with the international one |
+| Dragon Blaze | `dragnblz` | as the row above, with RAM variables (`games/dragnblz/README.md`); all of it is final. It runs as the Japanese version, a region switch set in its config |
 | Grind Stormer (Genesis, USA) | `grind-stormer-md` | No-Intro, from libretro-database's `metadat/no-intro/` at `ede7f0e`; play-only, as the row above |
 
 FBNeo's driver tables list each member's name, size and CRC-32 but no SHA-1, which `members`
@@ -168,7 +169,7 @@ MAME's CRC-32 and size match FBNeo's:
 | `dspirit` | [`pre90s/d_namcos1.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/pre90s/d_namcos1.cpp) | [`namco/namcos1.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/namco/namcos1.cpp) |
 | `pulstar`, `sonicwi2` | [`neogeo/d_neogeo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/neogeo/d_neogeo.cpp) | [`hash/neogeo.xml`](https://github.com/mamedev/mame/blob/mame0289/hash/neogeo.xml), [`snk/neogeo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/snk/neogeo.cpp) |
 | `samuraia`, `tengai` | [`psikyo/d_psikyo.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/psikyo/d_psikyo.cpp) | [`psikyo/psikyo.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/psikyo/psikyo.cpp) |
-| `gunbird2`, `s1945ii`, `s1945iii` | [`psikyo/d_psikyosh.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/psikyo/d_psikyosh.cpp) | [`psikyo/psikyosh.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/psikyo/psikyosh.cpp) |
+| `gunbird2`, `s1945ii`, `s1945iii`, `dragnblz` | [`psikyo/d_psikyosh.cpp`](https://github.com/libretro/FBNeo/blob/a836e52198aa5ce1f54be7b050e44872a1223797/src/burn/drv/psikyo/d_psikyosh.cpp) | [`psikyo/psikyosh.cpp`](https://github.com/mamedev/mame/blob/mame0289/src/mame/psikyo/psikyosh.cpp) |
 
 MAME 0.289 is the latest MAME release before the FBNeo pin (2026-07-30; the pin is from
 2026-11-10), so its tables are the closest to what FBNeo follows, and the user's sets are MAME
@@ -216,14 +217,17 @@ and Soldier Blade, made for score contests, are games of their own, not releases
 | Veigues (USA) | Veigues - Tactical Gladiator (Japan) (En) |
 | Sinistron (USA) | Violent Soldier (Japan) (En) |
 
-An arcade game that would run as its European or Korean version runs as the Japanese one
-instead, unless the [Shmups Wiki](https://shmups.wiki) says players treat another as the
-reference; an American set stays American, and a World set changes only for a difference in
-play. The other releases in a merged set get no config of their own. Of the sets here:
+A new arcade game runs as its Japanese version, whether or not that plays differently, unless the
+[Shmups Wiki](https://shmups.wiki) says players treat another as the reference; an American set
+stays American. A World set that had its config before this rule stays too where no difference in
+play was found, as agents and recordings of it exist: `gunbird`, `s1945`, `gunbird2`, `s1945ii`. The
+other releases in a merged set get no config of their own. Of the sets here:
 
 - `dogyuun` and `truxton2` switch by a core option, and `sonicwi2` and `pulstar` by the BIOS they
   run on;
-- `s1945iii` switches by a core option too, though no difference in play was found (its README);
+- `s1945iii` and `dragnblz` switch by a core option too, though no difference in play was found
+  (their READMEs);
+- `samuraia` and `tengai` (World) can't switch, and the Japanese sets aren't in their zips;
 - Fire Shark and Grind Stormer can't switch, but their zips hold the Japanese sets, `samesame`
   (the one-player original) and `vfive`, which play by other rules (their `game.toml`s say how);
 - `sstriker` stays European: FBNeo offers no Japan for it, and the Japanese set, `mahoudai`, isn't

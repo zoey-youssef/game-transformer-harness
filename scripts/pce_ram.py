@@ -505,6 +505,18 @@ def shapes(values: np.ndarray, patches: np.ndarray) -> dict[int, tuple[np.ndarra
     return found
 
 
+def in_own_colors(marks: np.ndarray) -> np.ndarray:
+    """Which frames show a piece of the HUD that never changes as most of them do: its steady
+    pixels, those with one color in over half the frames, have that color, 95% of them. In the
+    others the whole picture is tinted, or the HUD isn't there."""
+    colors = (marks.astype(np.int64) @ (1 << 16, 1 << 8, 1)).reshape(len(marks), -1)
+    usual = np.sort(colors, axis=0)[len(colors) // 2]
+    steady = (colors == usual).mean(axis=0) > 0.5
+    if steady.sum() < LEAST:
+        raise HarnessError(f"`hud.mark` has {steady.sum()} steady pixels")
+    return (colors[:, steady] == usual[steady]).mean(axis=1) >= 0.95
+
+
 def read_back(
     patches: np.ndarray, known: dict[int, tuple[np.ndarray, np.ndarray]], share: float = 0.95
 ) -> np.ndarray:
@@ -555,16 +567,21 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
     they move); `hud.share`: how much of a digit's shape has to be there; `hud.teal`: the ships
     are teal icons that turn, counted by `filled` (its width and least), the fewest in 30 frames,
     as teal shots pass behind the empty places; `hud.flicker`: they are drawn every other frame
-    at times (`flickering`); `hud.lead`: frames the picture loses a ship before `lives`. Returns
-    the digits compared, how many of them the picture didn't show clearly, how often the place
-    left of the number was looked at, and the ships whose loss the picture shows too."""
+    at times (`flickering`); `hud.lead`: frames the picture loses a ship before `lives`;
+    `hud.mark`: top, left, height and width of a part that never changes, for a game that tints the
+    whole picture now and then, or hides the HUD: the frames in which it looks otherwise
+    (`in_own_colors`) aren't read and are counted as `hidden`. Returns the digits compared, how many
+    of them the picture didn't show clearly, how often the place left of the number was looked at,
+    and the ships whose loss the picture shows too."""
     top, left, height, width = entry["hud"]["digits"]
     # Without ships in reserve, the bar of the one ship's energy.
     y, x, tall, wide = entry["hud"].get("ships") or entry["hud"]["bar"]
     pusher, lower = entry["hud"].get("pushed", (None, 0))
     quiet, places = entry["hud"].get("after", 0), entry["hud"].get("zeros", 0)
     start, blank = entry["hud"].get("start", 0), entry["hud"].get("blank", False)
-    digits, left_of, ships, energy = [], [], [], []
+    mark = entry["hud"].get("mark")
+    digits, left_of, ships, energy, marks = [], [], [], [], []
+    look, looks = -1, []  # the frame's place in `marks`, and that of each of `ships`
     for number, game in enumerate(entry["games"]):
         machine.reset()
         last, since, same = "", np.zeros(12, int), 0
@@ -575,18 +592,22 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
             if frame <= start:
                 continue
             ram, picture = machine.ram, machine.picture
+            if mark:
+                marks.append(picture[mark[0] : mark[0] + mark[2], mark[1] : mark[1] + mark[3]])
+            look += 1
             text = str(ram["score"])[::-1]
             for place, digit in enumerate(text):
                 since[place] = since[place] + 1 if last[place : place + 1] == digit else 0
                 hidden = blank and not ram["score"]
                 if since[place] >= SETTLED and frame not in fell and not hidden:
                     at = left - place * width
-                    digits.append((int(digit), picture[top : top + height, at : at + width]))
+                    shown = picture[top : top + height, at : at + width]
+                    digits.append((int(digit), shown, look))
             # Not before the first points: the HUD may write a score of 0 with two digits.
             same = same + 1 if len(text) == len(last) and ram["score"] else 0
             if same >= SETTLED and frame not in fell and len(text) != places:
                 at = left - len(text) * width
-                left_of.append(picture[top : top + height, at : at + width])
+                left_of.append((picture[top : top + height, at : at + width], look))
             last = text
             if pusher is not None and pushed != bool(machine.work[pusher]):
                 pushed, moving = not pushed, SETTLED
@@ -599,6 +620,11 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
                 patch, drawn = flickering(patch, patch if drawn is None else drawn), patch
             ships.append((number, frame, ram["lives"], patch))
             energy.append(ram.get("energy", 0))
+            looks.append(look)
+    clear = in_own_colors(np.array(marks)) if mark else np.ones(look + 1, bool)
+    digits = [(value, patch) for value, patch, at in digits if clear[at]]
+    left_of = [patch for patch, at in left_of if clear[at]]
+    ships, energy = (list(itertools.compress(rows, clear[looks])) for rows in (ships, energy))
     values = np.array([value for value, _ in digits])
     patches = np.array([patch for _, patch in digits])
     known = shapes(values, patches)
@@ -618,6 +644,8 @@ def screen(machine: Machine, entry: dict) -> dict[str, int]:
     if more:
         raise HarnessError(f"{more} of {len(left_of)} numbers on the screen are longer")
     counts = {"digits": len(values), "unread": int((seen < 0).sum()), "ends": len(left_of)}
+    if mark:
+        counts["hidden"] = int((~clear).sum())
     if "bar" in entry["hud"]:
         return counts | lit_bars(ships, energy)
     shown = None

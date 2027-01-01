@@ -687,6 +687,19 @@ def test_a_slow_game_is_tested_up_to_some_stage_ends():
     assert pce_ram.tested_until(entry) == 21500
 
 
+def test_a_tinted_picture_is_told_by_a_mark_that_never_changes():
+    """A mark of 20 pixels before a background that moves; the picture flashes red in every fourth
+    frame. A mark without a steady pixel tells nothing."""
+    rng = np.random.default_rng(1)
+    marks = rng.integers(0, 256, (200, 6, 10, 3), dtype=np.uint8)
+    nothing = marks.copy()
+    marks[:, 1:3, :] = (240, 220, 40)
+    marks[::4] = marks[::4] // 2 + np.array([120, 0, 0], np.uint8)
+    assert pce_ram.in_own_colors(marks).tolist() == [frame % 4 > 0 for frame in range(200)]
+    with pytest.raises(HarnessError, match="steady"):
+        pce_ram.in_own_colors(nothing)
+
+
 @pytest.mark.parametrize(
     ("fights", "right"),
     [

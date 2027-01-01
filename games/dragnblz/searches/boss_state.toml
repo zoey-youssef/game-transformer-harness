@@ -1,0 +1,26 @@
+# Finds `boss_state` (0xac8d0) again, by its value in savestates of the
+# runs tests/test_pce_ram.py makes (`play-`: random play, `held-`: the ship kept
+# alive, `demo-`: power-on without input; the number is the frame). Written by
+# scripts/pce_ram.py searches.
+space = "system_ram"
+views = ["le1"]
+
+[[step]]
+state = "states/held-8809.state"
+expect = "equals"
+value = 1
+
+[[step]]
+state = "states/held-9000.state"
+expect = "equals"
+value = 0
+
+[[step]]
+state = "states/held-12500.state"
+expect = "equals"
+value = 1
+
+[[step]]
+state = "states/play-3530.state"
+expect = "equals"
+value = 1

@@ -1,0 +1,169 @@
+# Dragon Blaze, Psikyo, on its SH-2 board.
+# Content: names, sizes and CRC-32s from FBNeo (src/burn/drv/psikyo/d_psikyosh.cpp,
+# dragnblzRomDesc), SHA-1s from MAME 0.289 (src/mame/psikyo/psikyosh.cpp), whose CRC-32 matches for
+# every member (docs/roms.md, "Content tables"). The region is Japan.
+# Buttons, reset, RAM variables, episode and reward: README.md here.
+
+title = "Dragon Blaze"
+core = "fbneo"
+settle_frames = 1
+orientation = 270
+
+[content]
+file = "dragnblz.zip"
+members = [
+  { name = "10h.u59", size = 2097152, crc32 = "30e304c4", sha1 = "1d866276bfe7f7524306a880d225aaf11ac2e5dd" },
+  { name = "10l.u58", size = 2097152, crc32 = "a3f5c7f8", sha1 = "d17478ca3e7ef46270f350ffa35d43acb05b1185" },
+  { name = "1h.u12", size = 2097152, crc32 = "23cb46b7", sha1 = "005b7cc40eea103688a64a72c219c7535970dbfb" },
+  { name = "1l.u4", size = 2097152, crc32 = "c2eb565c", sha1 = "07e41b36cc03a87f28d091754fdb0d1a7316a532" },
+  { name = "1prog_l.u22", size = 524288, crc32 = "95d6fd02", sha1 = "2b2830e7fa66cbd13666191762bfddc40571caec" },
+  { name = "2h.u13", size = 2097152, crc32 = "b75f59ec", sha1 = "a6cde94bc972e46e54c962fde49fc2174b312882" },
+  { name = "2l.u5", size = 2097152, crc32 = "bc256aea", sha1 = "1f1d678e8a63513a95f296b8a07d2ea485d1e53f" },
+  { name = "2prog_h.u21", size = 524288, crc32 = "fc5eade8", sha1 = "e5d05543641e4a3900b0d42e0d5f75734683d635" },
+  { name = "3h.u14", size = 2097152, crc32 = "abe5cbbf", sha1 = "c2fb1d8ea8772572c08b36496cf9fc5b91cf848b" },
+  { name = "3l.u6", size = 2097152, crc32 = "4284f008", sha1 = "610b13304043411b3088fd4299b3cb0a4d8b0cc2" },
+  { name = "4h.u15", size = 2097152, crc32 = "0ab0a12a", sha1 = "1b29b6dc79e69edb56634517365d0ee8e6ea78ae" },
+  { name = "4l.u7", size = 2097152, crc32 = "c9fcf2e5", sha1 = "7cecdf3406da11289b54aaf58d12883ddfdc5e6b" },
+  { name = "5h.u16", size = 2097152, crc32 = "5450fbca", sha1 = "7a804263549cea951782a67855e69cb8cb417e98" },
+  { name = "5l.u8", size = 2097152, crc32 = "68d03ccf", sha1 = "d2bf6da5fa6e346b05872ed9616ffe51c3768f50" },
+  { name = "6h.u2", size = 2097152, crc32 = "7362f929", sha1 = "9ced06202e3f104d30377aeef489021d26e87f73" },
+  { name = "6l.u1", size = 2097152, crc32 = "8b52c90b", sha1 = "e1067ef252870787e46c62015e5778b4e641e68d" },
+  { name = "7h.u20", size = 2097152, crc32 = "44b7b9cc", sha1 = "3f8122b62ea1183d9fb3aad32d0e47bd32244f87" },
+  { name = "7l.u19", size = 2097152, crc32 = "b4f4d86e", sha1 = "2ad786c5626c98e6943ae05688a1b66307ceac84" },
+  { name = "8h.u29", size = 2097152, crc32 = "3edb508a", sha1 = "72b07fb34a94cc127de02070604b1ff31f3d46c7" },
+  { name = "8l.u28", size = 2097152, crc32 = "cd079f89", sha1 = "49c46eb36bc0458428a7fad3fe622f5ed974073b" },
+  { name = "9h.u42", size = 2097152, crc32 = "bc61998a", sha1 = "75dbefe712104c64576196c27c25dbed59ae3923" },
+  { name = "9l.u41", size = 2097152, crc32 = "0b53cd78", sha1 = "e2071d9fe6c7be4e289b491587ab431c164e59da" },
+  { name = "eeprom-dragnblz.u44", size = 256, crc32 = "46e85da9", sha1 = "673cf974fd23a20e6bfa7b2b234206d550011f54" },
+  { name = "snd0.u52", size = 2097152, crc32 = "7fd1b225", sha1 = "6aa61021ada51393bbb34fd1aea00b8feccc8197" },
+]
+
+[core_options]
+fbneo-dipswitch-dragnblz-Region = "Japan"   # the region switch; FBNeo's default is World
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires
+a = "bomb"                # FBNeo's button 2: bombs
+y = "aux1"                # FBNeo's button 3: sends the dragon ahead, or calls it back
+
+[reset]
+# One player and the first rider. The end is where the d-pad and the buttons answer.
+script = [
+  { press = [], frames = 1200 },         # boot, the notice and the title sequence
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 90 },           # the select screen comes up
+  { press = ["b"], frames = 8 },         # shot: take the rider under the cursor
+  { press = [], frames = 120 },          # the launch
+]
+
+# The SH-2's work RAM comes as host-endian 32-bit words: a long is `le` at its address, a word `le`
+# at its address with the bit of 2 flipped, a byte at its address with the last two bits flipped.
+[ram.points]              # the first player's score, a long, in the attract demos too
+memory = "system_ram"
+offset = 0xa1134
+size = 4
+encoding = "le"
+
+[ram.score]               # 0 outside a game
+sum = [{ var = "points", when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.ships]
+memory = "system_ram"
+offset = 0xa1132
+size = 1                  # ships with the one in play: 3 at the start, 0 from GAME OVER. A lost
+encoding = "le"           # ship that isn't the last comes off only 91 frames after the hit
+
+[ram.respawn]
+memory = "system_ram"
+offset = 0xa170e
+size = 2                  # counts down from 90 to 0 between a lost ship and the next, also from
+encoding = "le"           # 90 as the last one is lost; 65535 otherwise
+
+[ram.lives]               # `ships`, but a lost one comes off on the frame it is hit
+sum = [{ var = "ships" }, { when = "ships > 0 && respawn < 65535", times = -1 }]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0xa1130
+size = 1                  # the HUD's bombs: 2 for a new ship
+encoding = "le"
+
+[ram.power]
+memory = "system_ram"
+offset = 0xa116a
+size = 1                  # the shot's level, seen from 0 to 3
+encoding = "le"
+
+[ram.clears]
+memory = "system_ram"
+offset = 0x96bc1
+size = 1                  # stages cleared: goes up as a stage's results end, 14 at the ending;
+encoding = "le"           # the demos set it too
+
+[ram.mode]
+memory = "system_ram"
+offset = 0x96aa4
+size = 1                  # 10 in play, 8 between stages, 3 at the endings, 6 in the rankings, 5 and
+encoding = "le"           # 9 before the launch, 0 or 2 on the title and in the demos
+
+[ram.demo]
+memory = "system_ram"
+offset = 0x96aa8
+size = 1                  # 1 in the attract demos
+encoding = "le"
+
+[ram.boss_state]
+memory = "system_ram"
+offset = 0xac8d0
+size = 1                  # 1 from a boss's arrival until the next stage begins
+encoding = "le"
+
+[ram.boss]                # 1 from a boss's arrival until its stage is cleared
+sum = [{ when = "demo == 0 && mode == 10 && boss_state == 1" }]
+
+[ram.stage]               # stages cleared: 0 in the first, 7 as the second loop starts; 0 outside
+sum = [{ var = "clears", when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.playing]             # 1 from the launch to the end of the continue screen or of the ending
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3)" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3) && ships == 0" }]
+
+[ram.cleared]             # the second loop is cleared: the ending
+sum = [{ when = "demo == 0 && (mode == 10 || mode == 8 || mode == 3) && clears == 14" }]
+
+# The ship's position, in pixels of the upright screen (224 wide, 320 tall): x from the left, y
+# from the bottom, the high words of two 16.16 longs. `y` is -32 from a hit until the next ship
+# flies in, but stays where it was once the last ship is lost. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.x]
+memory = "system_ram"
+offset = 0xa10fa
+size = 2
+encoding = "sle"
+
+[ram.y]
+memory = "system_ram"
+offset = 0xa10fe
+size = 2
+encoding = "sle"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 90 },
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the ship flies in
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md here, "Reward"): a typical stage of random
+# play pays 35,650 points, so about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000028

@@ -25,7 +25,10 @@
 #              the ships are then; `share`, how much of a digit's shape has to be there, 0.95 without
 #              it; `teal`, for teal icons that turn: how wide a ship's place is, and the least teal
 #              pixels in a full one; `lead`, how many frames before `lives` the picture loses a
-#              ship; `flicker`, true where the ships are at times drawn every other frame only)
+#              ship; `flicker`, true where the ships are at times drawn every other frame only;
+#              `mark`, a part that never changes, for a game that tints the whole picture now and
+#              then, or hides the HUD: the frames in which it looks otherwise, `hidden`, aren't
+#              read)
 #   continued  the variables after three continues in a row, the first in the second stage
 #   held       a whole game: the frames `stage` goes up at and `cleared` turns 1 at; for a game with
 #              `boss` and no `scroll`, `fights` too, each as [frame `boss` turns 1, frame it turns 0],
@@ -483,3 +486,24 @@ near = [[595, 911, 604, 662, 900, 468, 14, 70], [581, 2051, 1203, 1165, 1737, 14
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
 demo = { frames = 12000, still = ['score', 'stage'], falls = [4, 2] }
 points = [[428470, 1260800, 3276980, 2350130, 2326340, 4836070], [414170, 1377910, 2783110, 2454850, 2627580, 4868750], [431190, 1159040, 2643920, 1832690, 2218320, 3845080], [453260, 1612540, 2598970, 2457370, 2437940, 4508190], [444050, 1174470, 2646960, 3089970, 2747830, 4640210]]
+
+[dragnblz]
+tested = 2
+# Both follow `demo`, a few frames late as a demo starts.
+copies = { demo = [0x90214, 0xa14d0] }
+fire = [2, 6]
+hud = { digits = [7, 84, 9, 8], ships = [15, 4, 23, 34], mark = [6, 11, 11, 16], after = 100 }
+games = [
+  { seed = 1, losses = [[2198, 2, 0], [3197, 1, 0], [3530, 0, 1]], score = 14500, stage = 0 },
+  { seed = 2, losses = [[1294, 2, 0], [1733, 1, 0], [2478, 0, 1]], score = 13800, stage = 0 },
+  { seed = 3, losses = [[899, 2, 0], [2159, 1, 0], [2588, 0, 1]], score = 13300, stage = 0 },
+  { seed = 4, losses = [[850, 2, 0], [1804, 1, 0], [2562, 0, 1]], score = 17200, stage = 0 },
+  { seed = 5, losses = [[1693, 2, 0], [2703, 1, 0], [3770, 0, 1]], score = 19800, stage = 0 },
+]
+continued = [{ lives = 3, score = 1, stage = 1 }, { lives = 3, score = 2, stage = 1 }, { lives = 3, score = 3, stage = 1 }]
+screen = { digits = 41588, unread = 0, ends = 11464, hidden = 1450, ships = 10 }
+held = { seed = 1, hold = [[659762, 3, 20]], tap = 0.1, fights = [[3316, 8809], [12109, 17429], [20672, 26780], [30420, 36210], [40184, 45345], [50073, 55569], [61794, 70122], [73806, 78459], [81651, 86436], [89586, 95195], [98736, 103633], [107506, 113007], [117681, 123788], [129922, 138106]], names = ['boss_state', 'demo', 'mode'], on = [[1, 0, 10]], off = [[0, 0, 10], [1, 0, 3], [1, 0, 8]], stages = [8809, 17429, 26780, 36210, 45345, 55569, 70122, 78459, 86436, 95195, 103633, 113007, 123788], cleared = 138106, score = 895800, lives = 3, lost = 255 }
+near = [[502, 1265, 777, 710, 863, 327, 310, 316], [69, 1072, 622, 590, 703, 544, 124, 265], [309, 1111, 832, 950, 583, 141, 292, 190], [202, 838, 477, 399, 288, 268, 207, 229], [75, 776, 510, 433, 261, 224, 335, 113], [150, 977, 757, 403, 292, 147, 211, 167], [272, 1069, 728, 652, 494, 305, 191, 209], [101, 874, 384, 309, 167, 326, 222, 12], [313, 835, 488, 467, 404, 186, 111, 383], [83, 953, 358, 553, 211, 58, 210, 61], [268, 723, 422, 236, 314, 237, 52, 185], [65, 702, 384, 294, 190, 45, 307, 171], [184, 789, 538, 374, 464, 190, 279, 271], [144, 0, 0]]
+near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
+demo = { frames = 9000, still = ['score', 'stage', 'boss'], falls = [4, 3] }
+points = [[24800, 52900, 31500, 22300, 68700, 38200, 50000, 46800, 57800, 28000, 39700, 76700, 21400, 337000], [16200, 48700, 33600, 34000, 53200, 34600, 30800, 36400, 74300, 20500, 17800, 69900, 19100, 356600], [39500, 32500, 35700, 20700, 61900, 20000, 29600, 30500, 54300, 22400, 36600, 64600, 23200, 321800]]

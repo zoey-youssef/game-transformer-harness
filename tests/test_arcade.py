@@ -25,6 +25,7 @@ GAMES = {
     "bbakraid": (320, 240),
     "ddonpach": (320, 240),
     "dogyuun": (320, 240),
+    "dragnblz": (320, 224),
     "dspirit": (288, 224),
     "espgal": (448, 224),
     "esprade": (320, 240),
