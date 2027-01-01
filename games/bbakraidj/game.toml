@@ -1,0 +1,212 @@
+# Battle Bakraid, Unlimited Version (Japan) (Tue Jun 8 1999), Eighting: a clone of the American
+# set, inside the merged bbakraid.zip (in_parent). Only the first program ROM differs.
+# The DIP switches are the set's defaults: start rank Normal, 3 lives, a life every 2000000.
+# Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_bbakraid.cpp,
+# bkraidujRomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/raizing_batrider.cpp), whose CRC-32
+# matches for every member (docs/roms.md, "Content tables").
+
+title = "Battle Bakraid Unlimited"
+core = "fbneo"
+settle_frames = 1         # Toaplan GP9001 driver, as Battle Garegga's (docs/games.md)
+orientation = 270         # turned 270 clockwise: the core draws the vertical screen on its side
+                          # (its left at the top); 270 is the one where text reads upright
+
+[content]
+file = "bbakraidj.zip"
+in_parent = true
+members = [
+  { name = "prg0u022.new", size = 524288, crc32 = "fa8d38d3", sha1 = "aba91d87a8a62d3fe1139b4437b16e2f844264ad" },
+]
+parents = [{ file = "bbakraid.zip", members = [
+  { name = "prg2u021.bin", size = 524288, crc32 = "ffba8656", sha1 = "6526bb65fad3384de3f301a7d1095cbf03757433" },
+  { name = "prg1u023.new", size = 524288, crc32 = "4ae9aa64", sha1 = "45fdf72141c4c9f24a38d4218c65874799b9c868" },
+  { name = "prg3u024.bin", size = 524288, crc32 = "834b8ad6", sha1 = "0dd6223bb0749819ad29811eeb04fd08d937abb0" },
+  { name = "gfxu0510.bin", size = 4194304, crc32 = "9cca3446", sha1 = "1123f8b8bfbe59a2c572cdf61f1ad27ff37f0f0d" },
+  { name = "gfxu0512.bin", size = 4194304, crc32 = "a2a281d5", sha1 = "d9a6623f9433ad682223f9780c26cd1523ebc5c5" },
+  { name = "gfxu0511.bin", size = 4194304, crc32 = "e16472c0", sha1 = "6068d679a8b3b65e05acd58a7ce9ead90177049f" },
+  { name = "gfxu0513.bin", size = 4194304, crc32 = "8bb635a0", sha1 = "9064f1a2d8bb88ddbca702fb8556d0dfe6a5cadc" },
+  { name = "sndu0720.bin", size = 131072, crc32 = "e62ab246", sha1 = "00d23689dd423ecd4024c58b5903d16e890f1dff" },
+  { name = "rom6.829", size = 4194304, crc32 = "8848b4a0", sha1 = "e0dce136c5d5a4c1a92b863e57848cd5927d06f1" },
+  { name = "rom7.830", size = 4194304, crc32 = "d6224267", sha1 = "5c9b7b13effbef9f707811f84bfe50ca85e605e3" },
+  { name = "rom8.831", size = 4194304, crc32 = "a101dfb0", sha1 = "4b729b0d562e09df35438e9e6b457b8de2690a6e" },
+  { name = "eeprom-bbakraid-new.bin", size = 512, crc32 = "35c9275a", sha1 = "1282034adf3c7a24545fd273729867058dc93027" },
+] }]
+
+[buttons]
+b = "shot"                # FBNeo's button 1: fires while held
+a = "bomb"                # FBNeo's button 2: bombs
+y = "aux1"                # FBNeo's button 3: a tap changes the options' formation (none at first)
+
+[reset]
+# One player, NORMAL course and the first plane (SKY DRAGON): the choices the menus start on. The
+# end is where round 1 begins, still dark; the d-pad and the buttons answer by then.
+script = [
+  { press = [], frames = 1300 },         # the ROM check, the notices
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },           # the title comes up
+  { press = ["start"], frames = 8 },     # one player
+  { press = [], frames = 90 },           # the course menu comes up on NORMAL
+  { press = ["b"], frames = 8 },         # shot: take that
+  { press = [], frames = 120 },          # the plane select comes up
+  { press = ["b"], frames = 8 },         # shot: take the first plane
+  { press = [], frames = 210 },          # the launch
+]
+
+[ram.points]
+memory = "system_ram"
+offset = 0xb1aa
+size = 4                  # the HUD's number, a 68k long. The demos score too
+encoding = "be"
+swap16 = true
+
+[ram.score]               # the same in a game, 0 outside it
+sum = [{ var = "points", when = "screen == 0 && area > 0 && area < 128" }]
+
+# Five places for ships, in the order they fly in, 1 when empty or once its ship is lost, as the next
+# one arrives. A game starts with the last two empty, and an extra ship fills one. In a TEAM EDIT game
+# there are three, the fourth is 255, and the fifth means nothing.
+[ram.first_down]
+memory = "system_ram"
+offset = 0xb078
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.second_down]
+memory = "system_ram"
+offset = 0xb07a
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.third_down]
+memory = "system_ram"
+offset = 0xb07c
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.fourth_down]
+memory = "system_ram"
+offset = 0xb07e
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.fifth_down]
+memory = "system_ram"
+offset = 0xb080
+size = 1
+encoding = "le"
+mask = 0x01
+
+[ram.fourth]              # the fourth place, whole
+memory = "system_ram"
+offset = 0xb07e
+size = 1
+encoding = "le"
+
+[ram.shield]
+memory = "system_ram"
+offset = 0xb1bc
+size = 1                  # counts down from 240 as a ship arrives; 255 from the hit until the next
+encoding = "le"           # one arrives
+
+[ram.lives]               # ships with the one in play: 3 at the start, 0 from the last one's hit
+sum = [
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && first_down == 0" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && second_down == 0" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && third_down == 0" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && fourth_down == 0" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && fifth_down == 0 && fourth != 255" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && shield == 255", times = -1 },
+]
+
+[ram.bombs]
+memory = "system_ram"
+offset = 0xb1bb
+size = 1                  # the bombs the HUD draws
+encoding = "le"
+
+[ram.screen]
+memory = "system_ram"
+offset = 0x14fbe
+size = 1                  # 0 in a game and its menus, 32 in the rankings, 96 in the staff roll,
+encoding = "le"           # 128 in the demos, 160 on the title
+
+[ram.asking]
+memory = "system_ram"
+offset = 0x14fc4
+size = 1                  # 255 from CONTINUE? until a continue or the title
+encoding = "le"
+
+[ram.area]
+memory = "system_ram"
+offset = 0x14fca
+size = 1                  # the round, from 1. 0 in the menus, 128 or more on the title and in the
+encoding = "le"           # ranking after the ending
+
+[ram.course]
+memory = "system_ram"
+offset = 0x14fcb
+size = 1                  # 0 TRAINING (4 rounds), 2 NORMAL (6), 4 ADVANCE (8), 6 ONLY BOSS (8)
+encoding = "le"
+
+[ram.scene]
+memory = "system_ram"
+offset = 0xa4d8
+size = 1                  # 16 from the fall of a round's last boss
+encoding = "le"
+
+[ram.playing]
+sum = [{ when = "screen == 0 && area > 0 && area < 128" }]
+
+[ram.game_over]           # from the frame the last ship is lost, until a continue
+sum = [
+  { when = "screen == 0 && area > 0 && area < 128 && asking == 0 && shield == 255 && ((first_down && second_down && third_down && fourth_down) || (first_down && second_down && third_down && (fifth_down || fourth == 255)) || (first_down && second_down && fourth_down && (fifth_down || fourth == 255)) || (first_down && third_down && fourth_down && (fifth_down || fourth == 255)) || (second_down && third_down && fourth_down && (fifth_down || fourth == 255)))" },
+  { when = "screen == 0 && area > 0 && area < 128 && asking != 0" },
+]
+
+[ram.cleared]             # the course's last boss is down
+sum = [{ when = "screen == 0 && area > 0 && area < 128 && scene == 16 && ((course == 0 && area == 4) || (course == 2 && area == 6) || (course == 4 && area == 8) || (course == 6 && area == 8))" }]
+
+[ram.stage]               # rounds cleared: up to the course's 4 to 8, 0 outside a game
+sum = [
+  { var = "area", when = "screen == 0 && area > 0 && area < 128" },
+  { when = "screen == 0 && area > 0 && area < 128", times = -1 },
+  { when = "screen == 0 && area > 0 && area < 128 && scene == 16 && ((course == 0 && area == 4) || (course == 2 && area == 6) || (course == 4 && area == 8) || (course == 6 && area == 8))" },
+]
+
+# The ship's position in the field, in 1/128 of a pixel. For evaluation readouts only: no
+# observation ever includes RAM.
+[ram.y]
+memory = "system_ram"
+offset = 0xb1a4
+size = 2                  # from the bottom
+encoding = "le"
+
+[ram.x]
+memory = "system_ram"
+offset = 0xb1a6
+size = 2                  # from the left; the field is wider than the screen
+encoding = "le"
+
+[episode]
+terminate = "game_over || cleared"
+continue = [
+  { press = [], frames = 160 },          # CONTINUE? comes up
+  { press = ["select"], frames = 8 },    # coin
+  { press = [], frames = 30 },
+  { press = ["start"], frames = 8 },
+  { press = [], frames = 60 },           # the plane comes up at the top
+  { press = ["b"], frames = 8 },         # shot: take it
+  { press = [], frames = 60 },
+]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). A round is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.0000035, so a
+# typical round's points (a median of 286000 over 18 rounds of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.0000035

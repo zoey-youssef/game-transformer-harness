@@ -257,7 +257,7 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 `games/batsugunsp`, `games/ddonpach`, `games/ket`, `games/ddp3`, `games/esprade`, `games/espgal`,
 `games/sstriker`, `games/samesame`, `games/sonicwi2`, `games/1943kai`, `games/samuraia`,
 `games/gunbird2`, `games/tengai`, `games/s1945ii`, `games/s1945iii`, `games/dragnblz`,
-`games/donpachi`, `games/bgaregga`, `games/batrideru`). What differs:
+`games/donpachi`, `games/bgaregga`, `games/batrideru`, `games/bbakraidj`). What differs:
 
 - **Byte order**: a 68000's work RAM comes as host-endian 16-bit words. A 68k word is `le` at its
   even offset, a long is `be` or `bcd` with `swap16`, and a byte sits at its address with the last
@@ -307,15 +307,21 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   in place of a count. Name the flags `first_down` and so on, with a `mask`. `pin` and the test
   can't leave one ship there, as they do elsewhere near the ends of stages: they play on until all
   are lost (marking a member as lost makes Batrider reset). Try what an extra ship does, too: here it
-  revives a lost member, and is wasted on a whole team.
+  revives a lost member, and is wasted on a whole team. Battle Bakraid's list has two empty places
+  more, which extra ships fill.
 - **What other people choose**: recordings take other planes, teams and courses than the reset
   script. A value that looks like "flying" may be that plane's speed (Battle Garegga), another team
-  may be kept in another way, and another course may be longer. Put some in the
+  may be kept as a shorter list (Battle Bakraid), and another course may be longer. Put some in the
   entry's `choices`: presses from power-on (`boot`, then `menu`), a seed, and a `hold` for a whole
   game. `pin` measures them.
 - **An extra ship as the last one goes down**: force it, with `extra` in `choices` (a score just
   below the next extra ship's, written at the last hit). If the game goes on, `game_over` and the
   last of `lives` have to wait for CONTINUE?.
+- **Raizing's mode bytes** (Armed Police Batrider, Battle Bakraid): 12 bytes before the round is the
+  kind of screen, 0 only in a game and its menus. Bytes that are 255 in a game and 0 in the demos
+  aren't what they seem: try a continue, and a game started with a coin during a demo.
+  Six bytes before the round, 255 means CONTINUE? or GAME OVER (Battle Garegga too); the byte after
+  it is the course.
 - **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
   may hold `lives` too. The run then loses ships, which its `lost` counts.
 - **Losses that never happened**: a protected game may not lose a ship at all, or, with `lives`
@@ -326,7 +332,7 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 - **After the episode** nothing is checked. In many games `lives` is 0 once `playing` is, so if the
   ending starts on the last ship, that frame reads as a lost ship. `RetroEnv` has stopped by then,
   but a player who goes on recording into the staff roll is rewound out of it (Batsugun, Aero
-  Fighters 2, Espgaluda, DonPachi and Final Soldier, among others).
+  Fighters 2, Espgaluda, DonPachi, Final Soldier and the Raizing games, among others).
 - **One plane with an energy bar** (1943 Kai): `lives` is 1 until it is lost, and `hud.bar` instead of
   `hud.ships` says where the bar is. The test counts its lit pixels on every frame against
   `energy`.
@@ -580,7 +586,7 @@ docs/upload.md "Statuses"); `tests/receive/test_game_config.py` fails until it i
 Some cores keep state they derive while running outside their savestates, so the first frame
 after a load shows what the process ran before it, and a recording doesn't replay in a fresh
 process (its first frame hash differs while RAM matches). FBNeo's Toaplan GP9001 drivers
-(`bgaregga`, `batsugun`, `batsugunsp`, `batrideru`, `bbakraid`, `dogyuun`, `sstriker`,
+(`bgaregga`, `batsugun`, `batsugunsp`, `batrideru`, `bbakraidj`, `dogyuun`, `sstriker`,
 `truxton2`, `vfive`) draw each frame with the palette computed after the previous one, which is
 outside the state, and nothing recomputes it on load (docs/performance.md, "FBNeo and
 savestates"). `1941` (CPS-1) needs it too: the first frame differed in 7 of 16 states, for a

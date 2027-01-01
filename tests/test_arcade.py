@@ -22,7 +22,7 @@ GAMES = {
     "1943j": (256, 224),
     "1943kai": (256, 224),
     "batrideru": (320, 240),
-    "bbakraid": (320, 240),
+    "bbakraidj": (320, 240),
     "ddonpach": (320, 240),
     "dogyuun": (320, 240),
     "donpachi": (320, 240),
@@ -50,7 +50,7 @@ GAMES = {
 # Mapped buttons that do nothing at the reset's end, each explained in its game.toml.
 NOT_YET = {
     ("batrideru", "y"),
-    ("bbakraid", "y"),
+    ("bbakraidj", "y"),
     ("dogyuun", "a"),
     ("pulstar", "a"),
     ("rtype", "a"),
