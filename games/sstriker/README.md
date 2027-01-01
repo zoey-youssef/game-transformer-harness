@@ -73,5 +73,8 @@ Then the shot takes a character. The ship is out 24 frames later and answers the
 (measured in stages 1 to 3; the script waits 60). The game goes on in the same stage with 2 ships in
 reserve and the score at 0.
 
+In a person's recording a continue pays the cleared stages again: `stage` is 0 on the character select,
+then goes back up (`restaged` in the table). The env starts its readings again after a continue.
+
 A run that may reach the ending needs `credits=1`: the env can't yet tell a clear from a GAME OVER
 (docs/games.md, "Credits").

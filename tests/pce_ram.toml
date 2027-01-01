@@ -56,6 +56,9 @@
 #   demo       without input, from power-on and after a game: how often `lives` or `game_over`
 #              says a ship is lost in each
 #
+# `restaged`, by hand, is true where `stage` is 0 on a screen a continue goes through, as the title: in
+# a person's recording it rises again after the continue, and pays the cleared stages once more.
+#
 # `tested`, by hand, is for a game too slow to play whole in the test: how many stage ends it plays the
 # held game up to, and loses ships around. The rest of `held`, `near` and `near_continued` is what
 # `pin` measured: running it again and finding no change checks the whole game.
@@ -85,6 +88,8 @@ demo = { frames = 20000, down = 1, falls = [8, 8] }
 
 [soldier-blade-pce]
 # No run scores ten million, so `score_e7` stays 0 (its README).
+# A continue goes through the title, where `stage` is 0.
+restaged = true
 unsearched = ["score_e7"]
 games = [
   { seed = 1, losses = [[655, 2, 0], [1221, 1, 0], [1469, 0, 1]], score = 4600, stage = 1 },
@@ -180,6 +185,8 @@ fight_lost = [2, 372, 422, 401, 353, 437]
 points = [[945270, 1283960, 1391970, 1620140, 4884430, 3584850], [760600, 1311030, 1435890, 1879570, 2203950, 2068050], [575830, 1326100, 1322090, 2182690, 1942980, 3525850], [780160, 1289200, 1400680, 1585180, 2899990, 3282470], [862880, 1690600, 1139600, 2156490, 4480190, 2986390]]
 
 [sstriker]
+# `stage` is 0 on the character select, which a continue goes through too.
+restaged = true
 fire = [2, 6]
 hud = { digits = [16, 56, 8, 8], ships = [24, 8, 8, 32] }
 games = [

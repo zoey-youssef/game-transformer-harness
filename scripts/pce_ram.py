@@ -352,9 +352,10 @@ class Protected:
             )
 
 
-def scripted(machine: Machine, script: list[tuple[int, int]]) -> None:
+def scripted(machine: Machine, script: list[tuple[int, int]], pays: bool = True) -> None:
     """Runs a reset or continue script; no frame of it may count as a lost ship, as `lives` going
-    down with the launch of the first one would with `playing` 1 (docs/human-play.md, "Rewind")."""
+    down with the launch of the first one would with `playing` 1 (docs/human-play.md, "Rewind").
+    Without `pays`, none may clear a stage either."""
     before = machine.ram
     frame = 0
     for buttons, frames in script:
@@ -365,6 +366,8 @@ def scripted(machine: Machine, script: list[tuple[int, int]]) -> None:
             fell = ram["lives"] < before["lives"] or ram["game_over"] > before["game_over"]
             if before["playing"] and fell:
                 raise HarnessError(f"frame {frame} of a script loses a ship: {before} -> {ram}")
+            if not pays and stages_cleared(before, ram):
+                raise HarnessError(f"frame {frame} of a script clears a stage: {before} -> {ram}")
             before = ram
 
 
@@ -953,14 +956,16 @@ def to_game_over(machine: Machine, game: Game, inputs: Iterator[int]) -> int:
 
 
 def continued(machine: Machine, entry: dict, times: int = 3) -> list[dict[str, int]]:
-    """The variables after each of `times` continues in a row, the first in the second stage."""
+    """The variables after each of `times` continues in a row, the first in the second stage. A
+    person's recording has the frames in between, so none may pay the cleared stages again
+    (but where `restaged` says `stage` is 0 on a screen in between)."""
     held = entry["held"]
     inputs = machine.random_play(held["seed"], held.get("tap", 0.0))
     game = second_stage(machine, held, inputs)
     found = []
     for _ in range(times):
         frame = to_game_over(machine, game, inputs)
-        scripted(machine, machine.config.continue_inputs)
+        scripted(machine, machine.config.continue_inputs, pays=entry.get("restaged", False))
         ram = machine.ram
         back = ram["playing"] == 1 and not ram["game_over"] and not ram["cleared"]
         game.check(frame, back and ram["stage"] == game.before["stage"], ram)

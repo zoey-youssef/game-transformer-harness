@@ -353,16 +353,14 @@ def test_the_playing_filter_keeps_the_game_and_nothing_before_it(
     pays_the_game(game, samples, first)
 
 
-RESTAGED = {"soldier-blade-pce"}
-"""Games whose continue goes through the title, where `stage` is 0: it then rises again."""
-
-
 @pytest.mark.parametrize("game", [*(game for game in GAMES if "continued" in GAMES[game]), *PSIKYO])
 def test_a_continue_pays_for_nothing_but_play(machine, game: str):
     """Each frame of the continue script, twice: a recording of a person who continues has them. No
     step pays more than a few enemies, whatever the RAM holds while the next credit is set up, and
-    no stage is paid."""
+    no stage is paid (but where `restaged` says that `stage` is 0 on the title). After a later
+    stage, `pce_ram.continued` checks that."""
     loaded = machine(game)
+    restaged = GAMES.get(game, {}).get("restaged", False)
     loaded.reset()
     for seed in (1, 2):
         plays = itertools.islice(loaded.random_play(seed), 60000)
@@ -372,7 +370,7 @@ def test_a_continue_pays_for_nothing_but_play(machine, game: str):
                 loaded.run(buttons)
                 now = loaded.ram
                 assert points_gained(was, now) <= 2000, (was, now)
-                assert game in RESTAGED or not stages_cleared(was, now), (was, now)
+                assert restaged or not stages_cleared(was, now), (was, now)
                 was = now
         assert was["playing"] and not was["game_over"]
 
@@ -639,6 +637,25 @@ def test_a_digit_inside_another_is_read_as_itself():
     for patch, size in zip(patches, sizes.values(), strict=True):
         patch[:size] = 255
     assert pce_ram.read_back(patches.reshape(3, 8, 8, 3), known).tolist() == [3, 6, 8]
+
+
+class Frames:
+    """A machine whose RAM on each frame is the next of `rams`, the last one from then on."""
+
+    def __init__(self, *rams: dict[str, int]):
+        self.rams, self.ram = list(rams[1:]), rams[0]
+
+    def run(self, _buttons: int, _frames: int = 1) -> None:
+        self.ram = self.rams.pop(0) if self.rams else self.ram
+
+
+def test_a_continue_script_clears_no_stage():
+    """The title between the two has a `stage` of 0."""
+    over = START | {"stage": 2, "playing": 0}
+    rams = (over, over | {"stage": 0}, over | {"playing": 1})
+    pce_ram.scripted(Frames(*rams), [(0, 2)])
+    with pytest.raises(HarnessError, match="frame 2 of a script clears a stage"):
+        pce_ram.scripted(Frames(*rams), [(0, 2)], pays=False)
 
 
 @pytest.mark.parametrize(

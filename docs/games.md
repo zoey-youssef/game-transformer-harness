@@ -349,6 +349,9 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 - **An ending random play never reaches**: 1943 Kai's last round repeats until its ship is sunk, and random
   play sinks it only with the byte that marks a round flown again in `held.hold`. A held byte may hide a
   wrong `cleared`, so reach the ending without it too, with a plane that aims (`tests/test_1943kai.py`).
+- **The title between a GAME OVER and its continue** is in a person's recording. If `stage` is 0 there,
+  the continue pays the cleared stages again. The test's continues from a later stage find that. Where
+  the game keeps the stage in a byte, read it on the title too; else set `restaged` and say so in the README.
 - **Rounds**: a game may start over after its last stage, and not from the first (Batsugun's Special
   Version: four rounds of five, four, three and two stages). A `stage` that falls fails the test's whole
   game. Find the byte that counts the rounds among those that only change there, and make `stage` a
