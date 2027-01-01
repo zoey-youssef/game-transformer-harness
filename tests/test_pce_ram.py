@@ -415,6 +415,34 @@ def test_a_new_game_after_game_over_pays_nothing(machine, game: str):
     assert pce_ram.new_game(loaded, over, entry, [*title, ["", new["demo"]]], new["pick"])
 
 
+@pytest.mark.parametrize("game", [game for game in GAMES if "timed" in GAMES[game]])
+def test_the_timed_modes_are_not_play(machine, game: str):
+    """The 2 and 5 minute games, which only a person can choose: until their time is up they pay no
+    stage, point or lost ship, and never read as cleared. Nor does the way from there to a normal
+    game, which starts at the first stage."""
+    loaded, timed = machine(game), GAMES[game]["timed"]
+    for menu, frames, after in timed["menus"]:
+        loaded.power_on()
+        was = loaded.ram
+        presses = [[pce_ram.MENU[name]] * n for name, n in menu]
+        inputs = itertools.islice(loaded.random_play(3, 0.1), frames)
+        hold = [tuple(held) for held in GAMES[game]["held"]["hold"]]
+        for buttons in itertools.chain(*presses):
+            loaded.run(buttons)
+            assert not loaded.ram["playing"]
+        scored = 0
+        for _ in pce_ram.play(loaded, inputs, hold):
+            now = loaded.ram
+            assert not now["playing"] and not now["cleared"], now
+            paid = points_gained(was, now) + stages_cleared(was, now) + lost_a_life(was, now)
+            assert not paid, (was, now)
+            scored = max(scored, *(now[name] for name in now if name.startswith("score_")))
+            was = now
+        assert scored, "no game started"
+        over = loaded.core.serialize()
+        pce_ram.new_game(loaded, over, GAMES[game], after, [["start", 8], ["", 300]])
+
+
 def power_on_recording(loaded, game: str, tmp_path: Path) -> tuple[Path, int, dict[str, int]]:
     """A recording as a person makes it: from power-on, with the d-pad pressed on the title, which
     is an input to the "playing" filter, then the reset script's presses and 600 frames of random

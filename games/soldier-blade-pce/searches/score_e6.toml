@@ -6,9 +6,14 @@ space = "system_ram"
 views = ["le1"]
 
 [[step]]
-state = "states/held-214232.state"
+state = "states/held-129282.state"
 expect = "equals"
 value = 1
+
+[[step]]
+state = "states/held-69589.state"
+expect = "equals"
+value = 0
 
 [[step]]
 state = "states/held-102245.state"

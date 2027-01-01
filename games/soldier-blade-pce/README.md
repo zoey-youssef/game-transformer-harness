@@ -7,7 +7,9 @@ every PC Engine game (docs/games.md, "RAM variables of a PC Engine game"):
 
 ## Buttons
 
-- II (`b`, the shot) fires, and keeps firing while held.
+- II (`b`, the shot) fires, and keeps firing while held. Tapping it is no better: in 8,000 protected
+  frames of random play (six seeds) the shot held scored 19,017 on average, tapped 2 frames on and
+  2 off 22,133, 8 and 8 22,467, and one seed made that difference.
 - I (`a`, the bomb) spends the power-up in stock on a special attack: the helper's charge, green
   spheres or a wide beam, by the power-up's colour. It does nothing without one. Seen by playing on
   from 100 moments of a game with a press of I and without: the picture differed in 95, and `bombs`
@@ -26,21 +28,26 @@ Offsets in the 8 KB work RAM. Each byte but `score_e7` has a search script in `s
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0x15dc to 0x15e1 | a digit a byte, from the hundreds up. No encoding reads the lowest digit first, so `score_e2` to `score_e7` read a digit each and `score` adds them up. The HUD's last two digits are always 0 |
+| `score` | 0x15dc to 0x15e1 | a digit a byte, from the hundreds up. No encoding reads the lowest digit first, so `score_e2` to `score_e7` read a digit each and `score` adds them up, in a game and its ending; 0 outside them. The HUD's last two digits are always 0 |
 | `lives` | 0x16aa | the ships with the one in play, one more than the HUD shows: 3 at the start |
 | `game_over` | | `lives` at 0 in a game, from the hit that takes the last ship. A ship written into `lives` after that doesn't bring the game back, so the episode can end there |
 | `bombs` | 0x1750 | power-ups in stock, 0 to 3, the icons under the ships |
-| `stage` | 0x456 | the operation, 1 to 7, up by one about 110 frames before the next one's picture. It stays 7 in the ending, so the last clear is `cleared` alone |
+| `area` | 0x3, 0x4 | the operation, 1 to 7, as CONTINUE keeps it: the title and the demos leave it, and it is 0 from power-on and from the last boss's fall on |
+| `place` | 0x456 | the operation as well, 118 frames ahead: 7 through the ending, but 0 on the title, and 10 to 12 in CHALLENGE. The demos move it |
+| `stage` | | `area`, or `place` where that is 0 in a game and its ending, and 8 from `cleared` on. The demos after power-on, where `area` is 0 too, leave it at 0 |
 | `scene` | 0x455 | 0 while an operation plays, 1 on the title, 7 in the intro, 8 then 4 in the ending |
 | `demo` | 0x1f | 1 from the start of an attract demo until Run is pressed |
 | `story` | 0x15eb | 1 in the ending |
-| `playing` | | `scene` 0 and `demo` 0, with `stage` above 0, since `scene` is 0 in the first frames from power-on too |
+| `playing` | | `scene` 0 and `demo` 0, with `place` 1 to 7: above 0, since `scene` is 0 in the first frames from power-on too |
 | `cleared` | | `scene` 8 or `story` 1: `scene` moves on to 4 later, and `story` turns 1 about 150 frames after `scene` turns 8 |
 
 - **The attract demo** ends with a lost ship, `lives` going down as in a game. `story` is 2 in the
   demos from power-on, which looks like the flag for them, but it stays 0 in the first demo after
   a game. The number of the demo (0x15e5) isn't one either: it stays set in a game started from the
   title after a demo.
+- **Only NORMAL GAME is play.** Select on the title, which no policy can press, also offers
+  CHALLENGE, with a 2 and a 5 minute game. They pay nothing, and no variable says that they
+  are played or cleared; the apps don't rewind their lost ships either.
 - **`score_e7`** was seen by writing 9999900 into the digits: the next points made the HUD show
   10000200 and the byte 1. No run gets there, so no script finds it.
 - **Points add ships**: seven in the whole game of the test, 9 on the HUD at the end.
@@ -53,6 +60,16 @@ variables change, so they can't show a ship the variables miss. For that, the HU
 off every frame of 20 more games and of the test's whole game in review, with a script that isn't
 kept: `lives` fell where the HUD's number did, 40 times out of 40, and the score was never apart for
 longer than the HUD takes to follow (16 frames).
+
+## Reward
+
+`stage_clear = 1.0`, `life_loss = -1.0`, `score = 0.000004` (docs/games.md, "Reward").
+
+- **Points**: three whole games of random play with the ship kept alive paid 86,900 to
+  284,800 an operation before the last one, and about 167,800 in that. The median
+  over all 21 is 250,300 (`points` in the table), so 1.00 at this weight (1.04 for
+  the median without the last operations).
+- **The last operation** pays its +1 as `cleared` turns 1, which ends the episode.
 
 ## Credits
 

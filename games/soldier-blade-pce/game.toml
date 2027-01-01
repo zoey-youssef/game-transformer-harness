@@ -1,5 +1,5 @@
 # Soldier Blade (PC Engine HuCard, USA), Hudson. README.md here says where the
-# buttons, reset, RAM variables and continue come from. No [reward] yet.
+# buttons, reset, RAM variables and continue come from.
 
 title = "Soldier Blade"
 core = "mednafen_pce_fast"
@@ -64,14 +64,14 @@ offset = 0x15e1
 size = 1
 encoding = "digits"
 
-[ram.score]
+[ram.score]               # 0 outside a game and its ending: the demos score too
 sum = [
-  { var = "score_e2", times = 100 },
-  { var = "score_e3", times = 1000 },
-  { var = "score_e4", times = 10000 },
-  { var = "score_e5", times = 100000 },
-  { var = "score_e6", times = 1000000 },
-  { var = "score_e7", times = 10000000 },
+  { var = "score_e2", times = 100, when = "demo == 0 && place > 0 && place <= 7 && (scene == 0 || scene == 8 || story == 1)" },
+  { var = "score_e3", times = 1000, when = "demo == 0 && place > 0 && place <= 7 && (scene == 0 || scene == 8 || story == 1)" },
+  { var = "score_e4", times = 10000, when = "demo == 0 && place > 0 && place <= 7 && (scene == 0 || scene == 8 || story == 1)" },
+  { var = "score_e5", times = 100000, when = "demo == 0 && place > 0 && place <= 7 && (scene == 0 || scene == 8 || story == 1)" },
+  { var = "score_e6", times = 1000000, when = "demo == 0 && place > 0 && place <= 7 && (scene == 0 || scene == 8 || story == 1)" },
+  { var = "score_e7", times = 10000000, when = "demo == 0 && place > 0 && place <= 7 && (scene == 0 || scene == 8 || story == 1)" },
 ]
 
 [ram.lives]
@@ -86,11 +86,18 @@ offset = 0x1750
 size = 1                  # power-ups in stock, 0 to 3: button I spends one on a special attack
 encoding = "le"
 
-[ram.stage]
+[ram.place]
 memory = "system_ram"
 offset = 0x456
-size = 1                  # the operation, 1 to 7, still 7 in the ending; 0 at power-on
-encoding = "le"
+size = 1                  # the operation too, 118 frames ahead of `area`: 7 to the ending, but 0 on
+encoding = "le"           # the title, where a continue would pay the cleared operations again. 10 to
+                          # 12 in CHALLENGE, the 2 and 5 minute games
+
+[ram.area]
+memory = "system_ram"
+offset = 0x3
+size = 1                  # the operation, 1 to 7, as CONTINUE keeps it: the title and the demos leave
+encoding = "le"           # it. 0 from power-on, and from the last boss's fall on
 
 [ram.scene]
 memory = "system_ram"
@@ -110,14 +117,22 @@ offset = 0x15eb
 size = 1                  # 0 in a game, 1 in the ending, 2 after the intro without input
 encoding = "le"
 
-[ram.playing]
-sum = [{ when = "scene == 0 && demo == 0 && stage > 0" }]
+[ram.playing]             # in NORMAL GAME only
+sum = [{ when = "scene == 0 && demo == 0 && place > 0 && place <= 7" }]
 
 [ram.game_over]           # `lives` at 0 in a game: it is 0 on the way to the title too
-sum = [{ when = "scene == 0 && demo == 0 && stage > 0 && lives == 0" }]
+sum = [{ when = "scene == 0 && demo == 0 && place > 0 && place <= 7 && lives == 0" }]
 
 [ram.cleared]             # `scene` turns 8 about 150 frames before `story` turns 1
 sum = [{ when = "scene == 8 || story == 1" }]
+
+[ram.stage]               # the operation, 8 once the last one is cleared
+sum = [
+  { var = "area" },
+  # A game's first frames, and the last boss's explosions and the ending. The demos move `place`.
+  { var = "place", when = "area == 0 && place <= 7 && demo == 0 && (scene == 0 || scene == 8 || story == 1)" },
+  { when = "scene == 8 || story == 1" },
+]
 
 [episode]
 terminate = "game_over || cleared"
@@ -131,3 +146,11 @@ continue = [
   { press = ["start"], frames = 8 },     # Run: CONTINUE
   { press = [], frames = 250 },
 ]
+
+[reward]
+# Training weights (docs/games.md, "Reward"; README.md, "Reward"). An operation is +1 with its boss
+# beaten, each ship lost -1 (the last through `game_over`, once), and a point 0.000004, so a
+# typical operation's points (a median of 250300 over 21 operations of random play) come to about 1.
+stage_clear = 1.0
+life_loss = -1.0
+score = 0.000004

@@ -93,6 +93,10 @@
 # after how many frames on the title a `demo` has lost a ship; `round`, in a game with modes, the
 # presses that take the title's cursor round all of them.
 #
+# `timed`, by hand, is for a game with 2 and 5 minute modes: `menus`, each as [the presses from
+# power-on to its start, the frames to play it until the time is up, the presses from there to the
+# title with the cursor on the normal game].
+#
 # `unsearched`, by hand, names variables no search script can find, with the reason, and `copies` the
 # offsets that hold the same as a variable on every frame, so that its script leaves them too.
 #
@@ -116,9 +120,11 @@ demo = { frames = 20000, down = 1, falls = [8, 8] }
 
 [soldier-blade-pce]
 # No run scores ten million, so `score_e7` stays 0 (its README).
-# A continue goes through the title, where `stage` is 0.
-restaged = true
+title_demo = 4200
+copies = { area = [0x4] }
 unsearched = ["score_e7"]
+new_game = { leave = [["", 500]], pick = [["select", 4], ["", 30], ["start", 8], ["", 400]], round = [["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]], demo = 8000 }
+timed = { menus = [[[["", 300], ["start", 6], ["", 300], ["select", 4], ["", 30], ["start", 8], ["", 400], ["start", 8], ["", 300]], 8200, [["", 300], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["start", 8], ["", 400]]], [[["", 300], ["start", 6], ["", 300], ["select", 4], ["", 30], ["start", 8], ["", 400], ["select", 4], ["", 30], ["start", 8], ["", 300]], 19000, [["", 300], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["start", 8], ["", 400]]]] }
 games = [
   { seed = 1, losses = [[655, 2, 0], [1221, 1, 0], [1469, 0, 1]], score = 4600, stage = 1 },
   { seed = 2, losses = [[1134, 2, 0], [1653, 1, 0], [3208, 0, 1]], score = 17000, stage = 1 },
@@ -127,10 +133,11 @@ games = [
   { seed = 5, losses = [[282, 2, 0], [611, 1, 0], [810, 0, 1]], score = 1400, stage = 1 },
 ]
 continued = [{ lives = 3, score = 0, stage = 2 }, { lives = 3, score = 0, stage = 2 }, { lives = 3, score = 0, stage = 2 }]
-held = { seed = 1, hold = [[157, 90, 20]], stages = [26730, 50550, 69471, 100518, 129164, 182457], cleared = 214232, score = 1508700, lives = 10, lost = 0 }
-near = [[1881, 1544, 1097, 1652, 1531, 1380, 484, 351], [900, 1907, 1287, 2016, 1890, 953, 808, 452], [458, 2625, 2067, 1537, 1180, 1229, 1338, 1296], [442, 2183, 2365, 1466, 2292, 1674, 629, 1714], [224, 2856, 2716, 2424, 2297, 2505, 2088, 1199], [2937, 2009, 1674, 1548, 1571, 1220, 353, 399], [304, 0, 0]]
+held = { seed = 1, hold = [[157, 90, 20]], stages = [26848, 50668, 69589, 100636, 129282, 182575], cleared = 214232, score = 1508700, lives = 10, lost = 0 }
+near = [[543, 1259, 817, 1191, 606, 359, 1875, 322], [2126, 2743, 1363, 1584, 1147, 1603, 1283, 862], [2970, 3689, 1905, 1930, 799, 2863, 1191, 1223], [747, 1938, 1493, 1368, 1405, 1272, 1049, 898], [300, 3206, 2637, 2299, 2212, 2416, 2321, 1236], [3228, 1326, 1655, 1221, 752, 981, 942, 262], [304, 0, 0]]
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 15000, falls = [2, 2] }
+demo = { frames = 15000, still = ['score'], falls = [2, 2] }
+points = [[204300, 259100, 104500, 267300, 261400, 258900, 153200], [206600, 250300, 95600, 284800, 249200, 280600, 167800], [236400, 262000, 86900, 271300, 283300, 266700, 175300]]
 
 [final-soldier-pce]
 games = [

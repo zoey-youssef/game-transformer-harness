@@ -11,6 +11,6 @@ expect = "equals"
 value = 5
 
 [[step]]
-state = "states/play-700.state"
+state = "states/play-655.state"
 expect = "equals"
 value = 1
