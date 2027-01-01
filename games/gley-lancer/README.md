@@ -22,15 +22,17 @@ script in `searches/`.
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0xbe94 | the score in hundreds, eight BCD digits in a 68k long |
+| `points` | 0xbe94 | the score in hundreds, eight BCD digits in a 68k long |
+| `score` | | `points`, and 0 while `demo` is set, since the demos score too |
 | `reserve` | 0xbe9c | ships in reserve, the HUD's number: 4 at the start, 0 with the last ship out, 255 from GAME OVER to the next credit |
 | `lives` | | `reserve` plus the ship in play: 5 at the start, 0 at GAME OVER |
-| `stage` | 0xbe99 | stages passed (below): 0 in STAGE 1, 11 in the ending |
+| `place` | 0xbe99 | stages passed (below): 0 in STAGE 1, 11 in the ending. The demos move it |
+| `stage` | | `place`, and 0 while `demo` is set |
 | `scene` | 0x8110 | the low word of the address of the routine that runs the scene (below) |
-| `demo` | 0xbeb6 | the attract demo, 1 or 2; 0 in a game |
+| `demo` | 0xbeb6 | the attract demo, 1 to 4, then 1 again. It stays set on the title after one, until the next game starts; 0 in a game |
 | `playing` | | no `demo`, and a `scene` of a game |
 | `game_over` | | `reserve` 255 |
-| `cleared` | | `stage` 11 |
+| `cleared` | | `stage` at 11 |
 | `x`, `y` | 0xd684, 0xd688 | the ship, in pixels from the left and the top |
 
 The values of `scene` that were seen:

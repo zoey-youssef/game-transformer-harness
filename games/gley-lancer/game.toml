@@ -34,7 +34,7 @@ script = [
 # Offsets in the 64 KB work RAM (68k $FF0000-$FFFFFF). The core keeps it as host-endian 16-bit
 # words: a 68k word is `le` at its even offset, a long is read with `swap16`, a byte sits at its
 # address with the last bit flipped.
-[ram.score]
+[ram.points]
 memory = "system_ram"
 offset = 0xbe94
 size = 4                  # the HUD's number in hundreds: its last two digits are always 0
@@ -42,17 +42,23 @@ encoding = "bcd"
 swap16 = true
 scale = 100
 
+[ram.score]               # the same, 0 in the demos, which score too
+sum = [{ var = "points", when = "demo == 0" }]
+
 [ram.reserve]
 memory = "system_ram"
 offset = 0xbe9c
 size = 1                  # ships in reserve, the HUD's number: 4 at the start, 255 from GAME OVER to
 encoding = "le"           # the next credit
 
-[ram.stage]
+[ram.place]
 memory = "system_ram"
 offset = 0xbe99
 size = 1                  # stages passed: 0 in STAGE 1, 11 in the ending. STAGE 4 passes by time, and
 encoding = "le"           # STAGE 10 also when its boss flies off; the others when the boss is beaten
+
+[ram.stage]               # the same, 0 in the demos, which show other stages. `demo` stays set until
+sum = [{ var = "place", when = "demo == 0" }]  # the next game, after their stage is cleared
 
 [ram.scene]
 memory = "system_ram"
@@ -63,8 +69,8 @@ encoding = "le"
 [ram.demo]
 memory = "system_ram"
 offset = 0xbeb6
-size = 1                  # the attract demo, 1 or 2; 0 in a game
-encoding = "le"
+size = 1                  # the attract demo, 1 to 4, then 1 again, until the next game starts;
+encoding = "le"           # 0 in a game
 
 [ram.lives]               # ships with the one in play: 5 at the start, 0 at GAME OVER
 sum = [
@@ -83,7 +89,7 @@ sum = [                   # a stage, and the talk between stages; a lost ship an
 sum = [{ when = "reserve == 255" }]
 
 [ram.cleared]             # the last boss is beaten: the ending
-sum = [{ when = "stage == 11" }]
+sum = [{ when = "place == 11 && demo == 0" }]
 
 # The ship's position, in pixels of the screen (320 wide, 224 tall), from the left and the top.
 # For evaluation readouts only: no observation ever includes RAM.

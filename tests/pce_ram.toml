@@ -6,8 +6,7 @@
 # long enough for the attract demo to lose a ship, and `demo.down`, where the menu after GAME OVER
 # waits for good: how many times down is pressed to leave it (`demo.seed`: the game before it, 1
 # without it), and `demo.still`, the variables that are 0 whenever `playing` is, and
-# `demo.pays`, true for a game whose demos still raise `stage`, which a recording of them is paid for
-# (a gap to close), and `demo.opening`, the points of the power-on test's
+# `demo.opening`, the points of the power-on test's
 # play in a battle before the first stage, whose score goes. The rest is
 # measured on the pinned core: `uv run python scripts/pce_ram.py pin GAME` writes it. `fire`, by hand, is how many frames random
 # play presses the shot and lets it go, for a game that fires once a press; without it the shot is
@@ -293,6 +292,7 @@ points = [[1294050, 1458320, 1654520, 2170300, 2690470, 2186000, 16483580], [144
 [gley-lancer]
 # The screen goes dark after a lost ship, the HUD with it, until the stage starts from the checkpoint.
 hud = { digits = [16, 80, 8, 8], ships = [16, 288, 8, 16], after = 400 }
+new_game = { leave = [["", 330], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["", 200], ["down", 4], ["", 20], ["b", 4], ["", 600]], pick = [["start", 8], ["", 192]], demo = 24000 }
 games = [
   { seed = 1, losses = [[2013, 4, 0], [3175, 3, 0], [4848, 2, 0], [6683, 1, 0], [7672, 0, 1]], score = 16100, stage = 0 },
   { seed = 2, losses = [[1668, 4, 0], [3181, 3, 0], [5294, 2, 0], [7440, 1, 0], [8433, 0, 1]], score = 13300, stage = 0 },
@@ -305,7 +305,7 @@ screen = { digits = 99658, unread = 0, ends = 26056, ships = 20 }
 held = { seed = 1, hold = [[49904, 100, 20]], tap = 0.1, stages = [10023, 20193, 35895, 54493, 74598, 84548, 103702, 118941, 138892, 148528], cleared = 177885, score = 1197900, lives = 11, lost = 0 }
 near = [[169, 1927, 1154, 994, 1202, 466, 1865, 1193], [487, 1308, 1132, 763, 1062, 483, 274, 98], [181, 3052, 2428, 2900, 2029, 1865, 1439, 1042], [74, 1869, 2071, 1423, 1938, 1194, 900, 127], [71, 1468, 1851, 1726, 1756, 1604, 1404, 228], [71, 3536, 2832, 2754, 3133, 3532, 1846, 1180], [193, 1177, 873, 844, 841, 853, 130, 71], [77, 1579, 1159, 997, 2027, 950, 430, 165], [128, 2542, 2469, 1971, 2378, 1486, 1087, 375], [2536, 1861, 1174, 1209, 1140, 689, 677, 108], [125, 0, 0]]
 near_continued = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 'ending', 'ending']]
-demo = { frames = 24000, down = 1, seed = 3, pays = true, falls = [0, 0], opening = 200 }
+demo = { frames = 24000, down = 1, seed = 3, still = ['score', 'stage'], falls = [0, 0], opening = 200 }
 
 [sonicwi2]
 fire = [2, 6]
