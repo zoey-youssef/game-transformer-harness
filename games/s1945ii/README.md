@@ -34,7 +34,7 @@ plain variable has a search script in `searches/`.
 | `points` | 0x405c4 | the first player's score, a long. A continue starts it from 0 again, plus 1 for each continue so far |
 | `score` | | `points` in a game, 0 outside one |
 | `ships` | 0x405c2 | the game's own count, with the ship in play: 3 at the start. A lost ship that isn't the last comes off 91 frames after the hit, as the next one arrives |
-| `respawn` | 0x406ea | a word that counts down from 90 to 0 over those frames, 65535 otherwise |
+| `respawn` | 0x406ea | a word that counts down from 90 to 0 over those frames, and starts from 90 as the last ship is lost too; 65535 otherwise |
 | `lives` | | `ships`, less one while `respawn` runs: it falls on the hit itself. The HUD draws one icon fewer |
 | `bombs` | 0x405c0 | 2 for a new ship |
 | `power` | 0x405e4 | the shot's level, 0 to 3. It also drops by one now and then with no ship lost |
@@ -58,8 +58,10 @@ plain variable has a search script in `searches/`.
   setting `ships` to 3.
 - **An episode goes through both loops**, 16 stages, about 145,000 frames of random play with the
   ships filled up.
-- **`boss` follows the music**: in a whole game a boss's tune came on once in each of the 16 stages,
-  as the boss arrives, and stayed until its fall.
+- **`boss` follows the music**: in a whole game a boss's tune came on once in each of the 16 stages
+  and stayed until the boss's fall. It starts with the tune, not with the boss, which mostly shows
+  within 300 frames. In the 6th and 14th stages its bow comes some 540 to 600 frames after the tune,
+  and in the 6th all of it only after some 840.
 
 **What `game.toml` can't hold: `scroll`.** From 0x3c5c0 to 0x42000, where the variables are, the
 only word that goes steadily one way through the first four stages counts frames, and goes on in the

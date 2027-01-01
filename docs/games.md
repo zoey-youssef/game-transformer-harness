@@ -311,7 +311,11 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
 - **Scroll and bosses**: a stage may scroll on, in a loop, in some of its boss fights and stand in
   others, so look at every stage's before calling a scroll progress. Name `boss` (1 in a fight) and
   `scroll` (0 in it). `pin` and the test then compare both with the pictures of the whole game
-  (`scrolling` in the table) and lose a ship in every fight (`fight_lost`).
+  (`scrolling` in the table) and lose a ship in every fight (`fight_lost`). In a game with `boss`
+  alone they check one fight a stage, over before the stage is, at the pinned frames
+  (`held.fights`), and `demo.still` has to name `boss`. That doesn't show that a boss is on the
+  picture then: look at the start and the end of every fight by eye. A `tested` game's test sees
+  the first stages' fights only.
 - **What the picture check can't see**: a `boss` that starts late, where the background goes on in
   the fight. `scrolling.sign` is there for that: the pixels all fights share 36 frames after their
   start, which are the WARNING's. It fails once `boss` is later than the sign lasts (tried: 60

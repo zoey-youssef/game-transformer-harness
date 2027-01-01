@@ -328,29 +328,46 @@ def held_game(
     stop: int | None = None,
 ) -> dict:
     """A whole game with the ship kept alive (`armour`), to its ending. Fills in `save`
-    ({frame: savestate}). With `stop`, only up to that frame: returns the `stages` until then."""
+    ({frame: savestate}). With `stop`, only up to that frame: returns the `stages` until then. A
+    game with `boss` and no `scroll`, which `scrolling` leaves out, gets its `fights` too, as
+    [frame `boss` turns 1, frame it turns 0]: one a stage, over before the stage is."""
     machine.reset()
     game = Game(machine.ram)
+    fights = [] if "boss" in machine.ram and "scroll" not in machine.ram else None
     holds = [tuple(hold) for hold in entry["hold"]]
     for frame in play(machine, machine.random_play(entry["seed"], entry.get("tap", 0.0)), holds):
         ram = machine.ram
         if frame in save:
             save[frame] = machine.core.serialize()
+        if fights is not None and ram["boss"] != bool(fights and len(fights[-1]) == 1):
+            if ram["boss"]:
+                fights.append([frame])
+            else:
+                fights[-1].append(frame)
         if ram["cleared"]:
             break
         game.step(frame, ram)
         game.check(frame, not machine.config.terminated(ram) and frame < limit, ram)
+        if fights is not None and frame in game.stages[-1:]:
+            game.check(frame, fought(fights, len(game.stages)), ram | {"fights": fights})
         if frame == stop:
-            return {"stages": game.stages}
+            return {"stages": game.stages} | ({} if fights is None else {"fights": fights})
     ending = ram
     game.check(frame, machine.config.terminated(ending) and not ending["game_over"], ending)
-    return {
+    if fights is not None:
+        game.check(frame, fought(fights, len(game.stages) + 1), ending | {"fights": fights})
+    return ({} if fights is None else {"fights": fights}) | {
         "stages": game.stages,
         "cleared": frame,
         "score": ending["score"],
         "lives": ending["lives"],
         "lost": len(game.losses),
     }
+
+
+def fought(fights: list[list[int]], stages: int) -> bool:
+    """Whether each of the `stages` cleared so far had one fight, all of them over."""
+    return len(fights) == stages and all(len(fight) == 2 for fight in fights)
 
 
 # Frames from a boundary: in the boss fight, before the end of the stage and after it.

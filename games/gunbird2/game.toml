@@ -65,8 +65,8 @@ encoding = "le"           # ship that isn't the last comes off only 91 frames af
 [ram.respawn]
 memory = "system_ram"
 offset = 0x8537e
-size = 2                  # counts down from 90 to 0 between a lost ship and the next, 65535
-encoding = "le"           # otherwise
+size = 2                  # counts down from 90 to 0 between a lost ship and the next, also from
+encoding = "le"           # 90 as the last one is lost; 65535 otherwise
 
 [ram.lives]               # `ships`, but a lost one comes off on the frame it is hit
 sum = [{ var = "ships" }, { when = "ships > 0 && respawn < 65535", times = -1 }]
@@ -107,7 +107,7 @@ offset = 0x7c832
 size = 1                  # the tune: 4, 9 and 11 a boss's, 14 from its fall, 1 to 3, 5 to 8 and 10
 encoding = "le"           # a stage's, 16, 17 and 22 the first ending's, 255 none
 
-[ram.boss]                # 1 from the start of a boss's music to the boss's fall
+[ram.boss]                # 1 from the start of a boss's tune, before it shows, to its fall
 sum = [{ when = "demo == 0 && mode == 10 && (music == 4 || music == 9 || music == 11)" }]
 
 [ram.stage]               # stages cleared: 0 in the first, 7 as the second loop starts; 0 outside

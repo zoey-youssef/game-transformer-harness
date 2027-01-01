@@ -51,7 +51,8 @@ def scripts(game: str) -> list[Path]:
 @every_game
 def test_the_config_has_what_training_needs(game: str):
     """Needs no ROM: the variables, an episode that ends, a script per variable, a README, and the
-    picture check's numbers for a game with both `scroll` and `boss`."""
+    picture check's numbers for a game with both `scroll` and `boss`, or the fights for one with
+    `boss` alone."""
     config = _native.GameConfig.load(GAMES_DIR / game / "game.toml")
     needed = {"score", "lives", "game_over", "playing", "stage", "cleared"}
     assert needed <= set(config.ram_names)
@@ -63,6 +64,9 @@ def test_the_config_has_what_training_needs(game: str):
     assert (GAMES_DIR / game / "README.md").is_file()
     both = {"scroll", "boss"} <= set(config.ram_names)
     assert [name in GAMES[game] for name in ("scrolling", "fight_lost")] == [both, both]
+    alone = "boss" in config.ram_names and not both
+    assert ("fights" in GAMES[game]["held"]) == alone
+    assert not alone or "boss" in GAMES[game]["demo"]["still"]
 
 
 def test_every_hucard_with_ram_variables_is_in_the_table():
@@ -143,11 +147,12 @@ def test_the_attract_demo_is_not_play(machine, game: str):
 
 @every_game
 def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path):
-    """The ship kept alive through every stage to the ending; two ships lost from places before
-    and after the end of each stage, with `stage` never going back, and the last ship, with a
-    continue after it, late stages and high scores among them; then each search script on the
-    savestates of that run and of the others: it leaves its variable's bytes, and `copies`. A few
-    minutes a game; a slow one plays only its first stages (`tested`)."""
+    """The ship kept alive through every stage to the ending, with one boss fight a stage where the
+    game has `boss` and no `scroll`; two ships lost from places before and after the end of each
+    stage, with `stage` never going back, and the last ship, with a continue after it, late stages
+    and high scores among them; then each search script on the savestates of that run and of the
+    others: it leaves its variable's bytes, and `copies`. A few minutes a game; a slow one plays
+    only its first stages (`tested`)."""
     loaded, entry = machine(game), GAMES[game]
     wanted: dict[str, list[int]] = {"play": [], "held": [], "demo": []}
     for path in scripts(game):
@@ -159,7 +164,9 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
     ends, stop = entry.get("tested"), pce_ram.tested_until(entry)
     whole = pce_ram.held_game(loaded, settings, held, stop=stop)
     if ends:
-        assert whole == {"stages": entry["held"]["stages"][:ends]}
+        assert whole == {
+            key: entry["held"][key][:ends] for key in ("stages", "fights") if key in entry["held"]
+        }
     else:
         assert settings | whole == entry["held"]
     assert pce_ram.lose_near(loaded, entry, held) == entry["near"][:ends]
@@ -480,6 +487,20 @@ def test_a_slow_game_is_tested_up_to_some_stage_ends():
     entry["tested"] = 2
     assert [frames[3] for frames in pce_ram.boundary_frames(entry)] == [9020, 20020]
     assert pce_ram.tested_until(entry) == 21500
+
+
+@pytest.mark.parametrize(
+    ("fights", "right"),
+    [
+        ([[900, 1500], [2100, 2900]], True),
+        ([[900, 1500]], False),
+        ([[1, 900], [1500, 1600], [2100, 2900]], False),
+        ([[900, 1500], [2100]], False),
+    ],
+)
+def test_every_stage_cleared_had_one_fight_and_it_is_over(fights: list[list[int]], right: bool):
+    """Two stages cleared: a fight missing, one too many, or one still on is wrong."""
+    assert pce_ram.fought(fights, 2) is right
 
 
 def test_random_play_presses_the_shot_it_is_given():
