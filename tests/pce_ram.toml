@@ -94,6 +94,7 @@
 # presses that take the title's cursor round all of them; `ending`, how many frames after `cleared`,
 # without input, the title is there, for a new game from it too; `reset`, the presses of the game's
 # soft reset and the wait for the title, for a new game after one in a stage and at GAME OVER.
+# `began` is a variable that changes as a demo starts, where the demos lose no ship.
 #
 # `timed`, by hand, is for a game with 2 and 5 minute modes: `menus`, each as [the presses from
 # power-on to its start, the frames to play it until the time is up, the presses from there to the
@@ -377,6 +378,8 @@ fight_lost = [512, 143, 651, 1315, 695, 557, 794, 888, 847, 1068, 991, 817, 800,
 
 [samuraia]
 fire = [2, 6]
+# The demos rarely lose a ship, but `area` changes as the first one starts.
+new_game = { leave = [["", 1500]], pick = [["select", 8], ["", 30], ["start", 8], ["", 90], ["b", 8], ["", 400]], demo = 12000, ending = 700, began = "area" }
 # `boss_down` is a word of 0 or 65535, and either byte does.
 copies = { boss_down = [0x7b71] }
 hud = { digits = [3, 88, 10, 8], ships = [17, 16, 14, 32] }

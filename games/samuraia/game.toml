@@ -107,6 +107,24 @@ offset = 0x7b70
 size = 1                  # 255 from the frame a stage's boss blows up until `area` goes up
 encoding = "le"
 
+# How far the two layers of the background have scrolled, in pixels, from about 0 at a stage's start.
+# They are the raw layers: at least one goes on, over the same ground, in every boss fight and at
+# three places before one; `scroll` jumps to 0 in three fights and runs back in some; and both hold
+# the old stage's end for 1 to 2 frames after `stage` goes up. So a reward must not pay for their
+# changes there. Whether a boss is there is in no single place of the RAM: README.md, "The stage's
+# script and the bosses".
+[ram.scroll]
+memory = "system_ram"
+offset = 0x220
+size = 2                  # the front layer, a 68k word
+encoding = "sle"          # signed: the last boss's fight takes it a few pixels below 0
+
+[ram.scroll_back]
+memory = "system_ram"
+offset = 0x21c
+size = 2                  # the back layer, the same way
+encoding = "sle"
+
 [ram.playing]             # 1 from the launch to the end of the continue screen or of the ending
 sum = [{ when = "attract == 0 && area > 0 && mode < 4" }]
 

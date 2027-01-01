@@ -411,8 +411,9 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   fight: one of Batsugun's two positions goes back to 0 there. For the flag, compare the bytes in
   the middle of every fight with those before it, over the whole game.
 - **Which `scroll` a reward may pay for**: only one that is 0 in a fight, so far `games/batsugun`,
-  `games/batsugunsp` and `games/ddonpach`. In `games/s1945` it is the raw layer, which runs on at
-  the bosses, and in `games/samesame` the raw position in the course, which has no `boss` beside it.
+  `games/batsugunsp` and `games/ddonpach`. In `games/s1945` and `games/samuraia` it is the raw layer,
+  which runs on at the bosses, and in `games/samesame` the raw position in the course, which has no
+  `boss` beside it.
 - `pin` can't tell whether `held.hold` protects the ship or stops its explosion. Look at the
   pictures of a hit: Same! Same! Same! has the second.
 

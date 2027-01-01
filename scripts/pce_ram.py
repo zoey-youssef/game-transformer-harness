@@ -1076,7 +1076,9 @@ def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list
     `leave` ("start+select" is both at once), to the title and there, then `pick` until a game
     starts (in a demo the first ones only end it), and 300 frames of the game. The reward's terms
     count nothing on the way, whatever the last game and the demos left. Returns how many ships the
-    demos on the title lost and, in a game with `demo`, how often one began."""
+    demos on the title lost and, in a game with `demo`, how often one began, or how often
+    `new_game.began` changed out of play."""
+    began = entry["new_game"].get("began")
     first, ships = entry["games"][0]["stage"], entry["continued"][0]["lives"]
     machine.core.unserialize(over)
     was, falls = machine.ram, 0
@@ -1091,6 +1093,8 @@ def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list
                 now = machine.ram
                 falls += now["lives"] + 1 == was["lives"] and not was["playing"]
                 falls += now.get("demo", 0) > was.get("demo", 0)
+                out = not was["playing"] and not now["playing"]
+                falls += bool(began) and out and now[began] != was[began]
                 started = now["playing"] and not was["playing"]
                 # A few hundred points: enemies that run into the idle ship.
                 # The `first` stage may count as one, as in `Start`.

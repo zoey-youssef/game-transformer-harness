@@ -11,7 +11,7 @@ expect = "equals"
 value = 2
 
 [[step]]
-state = "states/held-27725.state"
+state = "states/held-7341.state"
 expect = "equals"
 value = 0
 
