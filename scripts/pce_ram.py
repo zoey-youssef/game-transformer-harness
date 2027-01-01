@@ -1070,10 +1070,10 @@ def idle(
 
 def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list) -> int:
     """From `over`, a savestate at the end of a game, to a new one and not a continue: the presses
-    `leave`, to the title and there, then `pick` until a game starts (in a demo the first ones only
-    end it), and 300 frames of the game. The reward's terms count nothing on the way, whatever the
-    last game and the demos left. Returns how many ships the demos on the title lost and, in a game
-    with `demo`, how often one began."""
+    `leave` ("start+select" is both at once), to the title and there, then `pick` until a game
+    starts (in a demo the first ones only end it), and 300 frames of the game. The reward's terms
+    count nothing on the way, whatever the last game and the demos left. Returns how many ships the
+    demos on the title lost and, in a game with `demo`, how often one began."""
     first, ships = entry["games"][0]["stage"], entry["continued"][0]["lives"]
     machine.core.unserialize(over)
     was, falls = machine.ram, 0
@@ -1081,9 +1081,10 @@ def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list
     def run(steps: list[list], start: bool) -> bool:
         """Runs them, with `start` only until `playing` turns 1. Returns whether it did."""
         nonlocal was, falls
-        for name, frames in steps:
+        for names, frames in steps:
+            buttons = sum(MENU[name] for name in names.split("+"))
             for _ in range(frames):
-                machine.run(MENU[name])
+                machine.run(buttons)
                 now = machine.ram
                 falls += now["lives"] + 1 == was["lives"] and not was["playing"]
                 falls += now.get("demo", 0) > was.get("demo", 0)
@@ -1093,7 +1094,7 @@ def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list
                 cleared = stages_cleared(was, now) and now["stage"] > first
                 paid = points_gained(was, now) > 1000 or cleared
                 if paid or lost_a_life(was, now):
-                    raise HarnessError(f"a new game after GAME OVER pays: {was}, then {now}")
+                    raise HarnessError(f"a new game pays: {was}, then {now}")
                 was = now
                 if start and started:
                     return True
@@ -1105,7 +1106,7 @@ def new_game(machine: Machine, over: bytes, entry: dict, leave: list, pick: list
     run([["", 300]], start=False)
     begun = was["playing"] and not was["game_over"]
     if not (started and begun and (was["stage"], was["lives"]) == (first, ships)):
-        raise HarnessError(f"no new game after GAME OVER: {was}")
+        raise HarnessError(f"no new game: {was}")
     return demos
 
 

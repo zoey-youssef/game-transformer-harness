@@ -43,11 +43,15 @@ offset = 0x1f03
 size = 1
 encoding = "bcd"
 
-[ram.score]               # 0 outside a game: the demo scores too
+# 0 outside a game: the demo scores too. The game's own reset (after the ending, or Run with Select at
+# any time) keeps the last game's score, and the next game shows it for 51 frames, with `set_up` 0.
+# `ship` and `area` are 0 then, and `set_up` counts only while they are, which in play is as the
+# ships of stage 1 appear.
+[ram.score]
 sum = [
-  { var = "score_hundreds", times = 100, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1)" },
-  { var = "score_ten_thousands", times = 10000, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1)" },
-  { var = "score_millions", times = 1000000, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1)" },
+  { var = "score_hundreds", times = 100, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1) && (ship != 0 || area != 0 || set_up != 0)" },
+  { var = "score_ten_thousands", times = 10000, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1) && (ship != 0 || area != 0 || set_up != 0)" },
+  { var = "score_millions", times = 1000000, when = "started == 1 && mode == 0 && (ship != 255 || game_over == 1) && (ship != 0 || area != 0 || set_up != 0)" },
 ]
 
 [ram.lives]
@@ -102,6 +106,12 @@ memory = "system_ram"
 offset = 0x63
 size = 1                  # what the ship does: 5 and more from a hit until the next ship, 0 to 4
 encoding = "le"           # otherwise
+
+[ram.set_up]
+memory = "system_ram"
+offset = 0x54
+size = 1                  # the high byte of the pointer to the stage's data, 96 to 100; 0 from the
+encoding = "le"           # game's reset until a stage is set up
 
 [ram.cleared]             # from the last boss's fall, unless the ship goes down with it. The game's
 sum = [                   # own clear, `area` 8, comes 523 frames later, or never (README.md)

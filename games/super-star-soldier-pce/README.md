@@ -27,7 +27,7 @@ Offsets in the 8 KB work RAM. Each byte has a search script in `searches/`.
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0x1f01 to 0x1f03 | BCD, in hundreds, least significant byte first. No encoding reads that, so `score_hundreds`, `score_ten_thousands` and `score_millions` read a byte each and `score` adds them up, in a game; 0 outside it. The HUD's last two digits are always 0 |
+| `score` | 0x1f01 to 0x1f03 | BCD, in hundreds, least significant byte first. No encoding reads that, so `score_hundreds`, `score_ten_thousands` and `score_millions` read a byte each and `score` adds them up, in a game; 0 outside it, and while `set_up` is 0 with `ship` and `area` 0. The HUD's last two digits are always 0 |
 | `lives` | 0x6f | the ships in reserve, the HUD's number: 2 at the start, 0 while the last ship plays |
 | `game_over` | 0x1f1b | 1 from the moment the last ship is gone, when GAME OVER comes up, until a continue |
 | `started` | 0xf0b | 1 from Run on the title. After a game it stays 1 on the title until the demo starts, with that game's `area` and score still in RAM |
@@ -37,6 +37,7 @@ Offsets in the 8 KB work RAM. Each byte has a search script in `searches/`.
 | `part` | 0x25, 0x26 | which part of the stage plays: 544 in the last boss's last one, in stage 8 |
 | `core` | 0x98 | the type of the object in slot 9: 156 is the boss's core, in that part |
 | `ship` | 0x63 | 5 and more from a hit until the next ship, 0 to 4 otherwise |
+| `set_up` | 0x54 | the high byte of the pointer to the stage's data (0x53 is the low one): 96 to 100 in every stage, from a table in the ROM by `area`. 0 from the game's reset until a stage is set up: the reset clears the RAM up to 0x1eff, so this, `started` and `ship` too, and keeps `score` and `area` |
 | `stage` | | `area` while `playing`, and 8 from `cleared` on; else 0 |
 | `cleared` | | `part` 544 without the core, in stage 8 with a ship in play, or `area` 8; only while `playing`, as the demo shows stage 8 too |
 | `shield` | 0x6a | hits the shield still takes: 3 from a new one, 0 without |
@@ -59,6 +60,11 @@ Offsets in the 8 KB work RAM. Each byte has a search script in `searches/`.
     stage 8 starts again, and the boss's next fall counts; on the last ship it is GAME OVER.
   - **Between the fall and STAGE 8 CLEAR** no ship was lost in 380 plays without the shield, so a
     recording that goes on pays nothing more.
+- **A new game after the game's own reset** keeps the last one's score for 51 frames after Run, when
+  `started` and `playing` are 1 already, so it would be paid again. `set_up` is 0 on them. The game
+  resets itself after the ending, and **Run held with Select added resets it at any time**, in a stage
+  or at GAME OVER. `ship` alone is no sign: it is 0 as each stage starts and as some new ships appear,
+  with the points on. By the menu after GAME OVER there is no reset, and `ship` is 255 until Run.
 - **Points add ships**: seven in the whole game of the test, up to 9 in reserve.
 - The shield keeps the ship alive for the test's whole game: 3 written into it every 20 frames.
 

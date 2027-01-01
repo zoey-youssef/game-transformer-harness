@@ -91,7 +91,9 @@
 # `new_game`, by hand, is how a person starts a new game after GAME OVER: the presses that `leave` for
 # the title and those that `pick` the game there, each as [button, frames] and repeated until it starts, and
 # after how many frames on the title a `demo` has lost a ship; `round`, in a game with modes, the
-# presses that take the title's cursor round all of them.
+# presses that take the title's cursor round all of them; `ending`, how many frames after `cleared`,
+# without input, the title is there, for a new game from it too; `reset`, the presses of the game's
+# soft reset and the wait for the title, for a new game after one in a stage and at GAME OVER.
 #
 # `timed`, by hand, is for a game with 2 and 5 minute modes: `menus`, each as [the presses from
 # power-on to its start, the frames to play it until the time is up, the presses from there to the
@@ -105,7 +107,7 @@
 # in, and the offsets of `hold` and the like count from its start; `copies` are addresses then.
 
 [super-star-soldier-pce]
-new_game = { leave = [["", 950], ["down", 4], ["", 20], ["start", 8]], pick = [["start", 8], ["", 100]], round = [["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]], demo = 7000 }
+new_game = { leave = [["", 950], ["down", 4], ["", 20], ["start", 8]], pick = [["start", 8], ["", 100]], round = [["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]], demo = 7000, ending = 73000, reset = [["start", 10], ["start+select", 10], ["", 300]] }
 timed = { menus = [[[["", 300], ["select", 4], ["", 30], ["start", 8], ["", 300]], 8200, [["", 950], ["down", 4], ["", 20], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]]], [[["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["start", 8], ["", 300]], 19000, [["", 950], ["down", 4], ["", 20], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30]]]] }
 unsearched = ["mode"]  # 0 in every game of the runs
 games = [

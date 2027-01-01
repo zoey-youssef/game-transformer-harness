@@ -415,6 +415,39 @@ def test_a_new_game_after_game_over_pays_nothing(machine, game: str):
     assert pce_ram.new_game(loaded, over, entry, [*title, ["", new["demo"]]], new["pick"])
 
 
+@pytest.mark.parametrize("game", [g for g in GAMES if "ending" in GAMES[g].get("new_game", {})])
+def test_a_new_game_after_the_ending_pays_nothing(machine, game: str):
+    """The whole game's ending, without input, and a new game from the title after it: at once, and
+    after a demo. Neither the last game's score and stage are paid nor the demo's."""
+    loaded, entry = machine(game), GAMES[game]
+    held, new = entry["held"], entry["new_game"]
+    loaded.reset()
+    inputs = loaded.random_play(held["seed"], held.get("tap", 0.0))
+    for frame in pce_ram.play(loaded, inputs, [tuple(hold) for hold in held["hold"]]):
+        if loaded.ram["cleared"]:
+            break
+        assert frame < held["cleared"]
+    assert loaded.ram["score"] == held["score"]
+    cleared = loaded.core.serialize()
+    for wait, demos in ((new["ending"], False), (new["ending"] + new["demo"], True)):
+        assert bool(pce_ram.new_game(loaded, cleared, entry, [["", wait]], new["pick"])) == demos
+
+
+@pytest.mark.parametrize("game", [g for g in GAMES if "reset" in GAMES[g].get("new_game", {})])
+def test_a_new_game_after_a_soft_reset_pays_nothing(machine, game: str):
+    """The game's own reset by its buttons (Run with Select), in the second stage and at GAME OVER,
+    and a new game from the title after it: the last game's score and stage aren't paid."""
+    loaded, entry = machine(game), GAMES[game]
+    held, new = entry["held"], entry["new_game"]
+    inputs = loaded.random_play(held["seed"], held.get("tap", 0.0))
+    played = pce_ram.second_stage(loaded, held, inputs)
+    in_play = loaded.core.serialize()
+    assert loaded.ram["playing"] and loaded.ram["score"] > 10000
+    pce_ram.to_game_over(loaded, played, inputs)
+    for state in (in_play, loaded.core.serialize()):
+        pce_ram.new_game(loaded, state, entry, new["reset"], new["pick"])
+
+
 @pytest.mark.parametrize("game", [game for game in GAMES if "timed" in GAMES[game]])
 def test_the_timed_modes_are_not_play(machine, game: str):
     """The 2 and 5 minute games, which only a person can choose: until their time is up they pay no
