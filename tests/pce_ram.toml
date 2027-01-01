@@ -92,9 +92,12 @@
 # the title and those that `pick` the game there, each as [button, frames] and repeated until it starts, and
 # after how many frames on the title a `demo` has lost a ship; `round`, in a game with modes, the
 # presses that take the title's cursor round all of them; `ending`, how many frames after `cleared`,
-# without input, the title is there, for a new game from it too; `reset`, the presses of the game's
-# soft reset and the wait for the title, for a new game after one in a stage and at GAME OVER.
+# without input, the title is there, for a new game from it too, or the presses that get there;
+# `reset`, the presses of the game's soft reset and the wait for the title, for a new game after one
+# in a stage and at GAME OVER.
 # `began` is a variable that changes as a demo starts, where the demos lose no ship.
+#
+# `pause`, by hand, is the button that pauses the game, as a person may.
 #
 # `timed`, by hand, is for a game with 2 and 5 minute modes: `menus`, each as [the presses from
 # power-on to its start, the frames to play it until the time is up, the presses from there to the
@@ -108,6 +111,7 @@
 # in, and the offsets of `hold` and the like count from its start; `copies` are addresses then.
 
 [super-star-soldier-pce]
+pause = "start"
 new_game = { leave = [["", 950], ["down", 4], ["", 20], ["start", 8]], pick = [["start", 8], ["", 100]], round = [["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]], demo = 7000, ending = 73000, reset = [["start", 10], ["start+select", 10], ["", 300]] }
 timed = { menus = [[[["", 300], ["select", 4], ["", 30], ["start", 8], ["", 300]], 8200, [["", 950], ["down", 4], ["", 20], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]]], [[["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["start", 8], ["", 300]], 19000, [["", 950], ["down", 4], ["", 20], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30]]]] }
 unsearched = ["mode"]  # 0 in every game of the runs
@@ -126,6 +130,7 @@ demo = { frames = 20000, down = 1, still = ['score', 'stage'], falls = [8, 8] }
 points = [[141900, 167600, 115300, 176800, 240200, 418400, 258400, 2570700], [131800, 151300, 124900, 190400, 255700, 431400, 252100, 2586100], [136900, 158700, 118300, 182800, 256000, 444000, 216400, 2603900]]
 
 [soldier-blade-pce]
+pause = "start"
 # No run scores ten million, so `score_e7` stays 0 (its README).
 title_demo = 4200
 copies = { area = [0x4] }
@@ -147,7 +152,8 @@ demo = { frames = 15000, still = ['score'], falls = [2, 2] }
 points = [[204300, 259100, 104500, 267300, 261400, 258900, 153200], [206600, 250300, 95600, 284800, 249200, 280600, 167800], [236400, 262000, 86900, 271300, 283300, 266700, 175300]]
 
 [final-soldier-pce]
-new_game = { leave = [["", 100], ["down", 4], ["", 20], ["down", 4], ["", 20], ["start", 8]], pick = [["start", 8], ["", 300]], round = [["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]], demo = 7000 }
+pause = "start"
+new_game = { leave = [["", 100], ["down", 4], ["", 20], ["down", 4], ["", 20], ["start", 8]], pick = [["start", 8], ["", 300]], round = [["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]], demo = 7000, ending = [["", 6000], ["start", 8], ["", 400]], reset = [["start", 10], ["start+select", 10], ["", 400]] }
 timed = { menus = [[[["", 300], ["start", 6], ["", 300], ["select", 4], ["", 30], ["start", 8], ["", 300]], 8200, [["", 300], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]]], [[["", 300], ["start", 6], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["start", 8], ["", 300]], 19000, [["", 300], ["start", 8], ["", 300], ["select", 4], ["", 30], ["select", 4], ["", 30], ["select", 4], ["", 30]]]] }
 unsearched = ["mode"]  # 0 in every game of the runs
 games = [
@@ -165,6 +171,7 @@ demo = { frames = 15000, down = 2, still = ['score'], falls = [3, 3] }
 points = [[255300, 241300, 190300, 375300, 358600, 457300, 1086100], [257100, 277100, 181000, 379700, 365700, 463700, 1165100], [211000, 253000, 187000, 356500, 373700, 446700, 1110900]]
 
 [tatsujin-pce]
+pause = "start"
 # A continue near the end of a stage goes on in the next one, or before the boss again (its README,
 # "Credits").
 odd = [-1, 1]
@@ -274,6 +281,7 @@ near_continued = [[0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 1, 
 demo = { frames = 12000, still = ["score", "stage"], falls = [9, 5] }
 
 [musha]
+pause = "start"
 title_demo = 13470
 hud = { digits = [8, 104, 8, 8], ships = [16, 288, 8, 16], zeros = 9 }
 games = [
@@ -293,6 +301,7 @@ new_game = { leave = [["", 920], ["start", 8], ["", 200]], pick = [["down", 4], 
 points = [[1294050, 1458320, 1654520, 2170300, 2690470, 2186000, 16483580], [1441890, 1725400, 1720950, 2279600, 3413890, 2496600, 16346430], [1384470, 1566750, 1685370, 1923300, 3024460, 2440890, 16458410]]
 
 [gley-lancer]
+pause = "start"
 # The screen goes dark after a lost ship, the HUD with it, until the stage starts from the checkpoint.
 hud = { digits = [16, 80, 8, 8], ships = [16, 288, 8, 16], after = 400 }
 new_game = { leave = [["", 330], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["b", 4], ["", 12], ["", 200], ["down", 4], ["", 20], ["b", 4], ["", 600]], pick = [["start", 8], ["", 192]], demo = 24000 }

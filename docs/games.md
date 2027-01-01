@@ -362,6 +362,8 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   after the ending, where GAME OVER never came: `new_game.ending`, how many frames after `cleared` the
   title waits, starts that one too, and `new_game.reset` one after the game's soft reset (Run with
   Select on the PC Engine), which a person can press in any stage (`games/super-star-soldier-pce`).
+- **A pause** may change the byte that says a game is on (`games/final-soldier-pce`), and with it the
+  score and the stage, which would then be paid again as it ends. `pause` in the table names the button.
 - **Timed modes** a person can choose on the title have stages and lost ships of their own. Keep them out
   of `playing`, `stage` and `cleared`; `timed` in the table plays them, and goes on to a normal game. A
   byte that says the mode may follow the title's cursor, with the last game still in RAM.

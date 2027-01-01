@@ -429,8 +429,9 @@ def test_a_new_game_after_the_ending_pays_nothing(machine, game: str):
         assert frame < held["cleared"]
     assert loaded.ram["score"] == held["score"]
     cleared = loaded.core.serialize()
-    for wait, demos in ((new["ending"], False), (new["ending"] + new["demo"], True)):
-        assert bool(pce_ram.new_game(loaded, cleared, entry, [["", wait]], new["pick"])) == demos
+    ending = new["ending"] if isinstance(new["ending"], list) else [["", new["ending"]]]
+    for leave, demos in ((ending, False), ([*ending, ["", new["demo"]]], True)):
+        assert bool(pce_ram.new_game(loaded, cleared, entry, leave, new["pick"])) == demos
 
 
 @pytest.mark.parametrize("game", [g for g in GAMES if "reset" in GAMES[g].get("new_game", {})])
@@ -446,6 +447,36 @@ def test_a_new_game_after_a_soft_reset_pays_nothing(machine, game: str):
     pce_ram.to_game_over(loaded, played, inputs)
     for state in (in_play, loaded.core.serialize()):
         pce_ram.new_game(loaded, state, entry, new["reset"], new["pick"])
+
+
+@pytest.mark.parametrize("game", [game for game in GAMES if "pause" in GAMES[game]])
+def test_a_pause_pays_nothing(machine, game: str):
+    """Only a person can press it. In the second stage: every variable of the reward stays as it is
+    through a pause, and the end of it pays no more than play does."""
+    loaded, entry = machine(game), GAMES[game]
+    held, button = entry["held"], pce_ram.MENU[entry["pause"]]
+    inputs = loaded.random_play(held["seed"], held.get("tap", 0.0))
+    pce_ram.second_stage(loaded, held, inputs)
+    was = loaded.ram
+    assert was["playing"] and was["score"] > 10000
+    loaded.run(button, 6)
+    loaded.run(0, 30)
+    paused, still = loaded.ram, loaded.picture
+    for _ in range(200):
+        loaded.run(0)
+        assert loaded.ram == paused
+    assert (loaded.picture == still).mean() > 0.95, "no pause"
+    for name in ("score", "stage", "lives", "playing"):
+        assert abs(paused[name] - was[name]) <= (2000 if name == "score" else 0), (was, paused)
+    was = paused
+    for buttons in (button, button, 0, 0, 0, 0):
+        loaded.run(buttons)
+        now = loaded.ram
+        assert points_gained(was, now) <= 2000 and not stages_cleared(was, now), (was, now)
+        assert not lost_a_life(was, now), (was, now)
+        was = now
+    loaded.run(0, 60)
+    assert loaded.ram != paused or (loaded.picture != still).mean() > 0.05, "still paused"
 
 
 @pytest.mark.parametrize("game", [game for game in GAMES if "timed" in GAMES[game]])

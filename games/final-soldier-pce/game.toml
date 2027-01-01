@@ -42,8 +42,8 @@ encoding = "bcd"
 [ram.score]               # the HUD's number in a game, whose last two digits are always 0. 0 outside it:
                           # the demos score too
 sum = [
-  { var = "score_hundreds", times = 100, when = "started == 1 && screen == 3 && mode == 0" },
-  { var = "score_millions", times = 1000000, when = "started == 1 && screen == 3 && mode == 0" },
+  { var = "score_hundreds", times = 100, when = "(started == 1 || started == 2) && screen == 3 && mode == 0" },
+  { var = "score_millions", times = 1000000, when = "(started == 1 || started == 2) && screen == 3 && mode == 0" },
 ]
 
 [ram.lives]
@@ -68,8 +68,8 @@ equals = 4
 [ram.started]
 memory = "system_ram"
 offset = 0xc5
-size = 1                  # 1 from Run on the title until the game is left; 0 in the demos, and
-encoding = "le"           # 255 as one ends
+size = 1                  # 1 from Run on the title until the game is left, and 2 while it is
+encoding = "le"           # paused, which is play too; 0 in the demos, and 255 as one ends
 
 [ram.screen]
 memory = "system_ram"
@@ -84,7 +84,7 @@ size = 1                  # 0 in NORMAL GAME, 1 and 2 in the 2 and 5 minute game
 encoding = "le"           # stage of their own (`area` 8 and 9) and no clear
 
 [ram.playing]             # in NORMAL GAME only
-sum = [{ when = "started == 1 && screen == 3 && mode == 0" }]
+sum = [{ when = "(started == 1 || started == 2) && screen == 3 && mode == 0" }]
 
 [ram.area]
 memory = "system_ram"
@@ -93,13 +93,13 @@ size = 1                  # the stage, 1 to 7; stays 7 in the ending
 encoding = "le"
 
 [ram.cleared]
-sum = [{ when = "scene == 5 && started == 1 && screen == 3 && mode == 0" }]
+sum = [{ when = "scene == 5 && (started == 1 || started == 2) && screen == 3 && mode == 0" }]
 
 [ram.stage]               # the stage, 8 once the last one is cleared; 1 outside a game, as a new one
 sum = [                   # starts with, since the demos show other stages
-  { when = "started != 1 || screen != 3 || mode != 0" },
-  { var = "area", when = "started == 1 && screen == 3 && mode == 0" },
-  { when = "scene == 5 && started == 1 && screen == 3 && mode == 0" },
+  { when = "(started != 1 && started != 2) || screen != 3 || mode != 0" },
+  { var = "area", when = "(started == 1 || started == 2) && screen == 3 && mode == 0" },
+  { when = "scene == 5 && (started == 1 || started == 2) && screen == 3 && mode == 0" },
 ]
 
 [episode]

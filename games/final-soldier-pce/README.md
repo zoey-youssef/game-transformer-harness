@@ -31,14 +31,16 @@ Offsets in the 8 KB work RAM. Each byte has a search script in `searches/`.
 | `lives` | 0xfc | ships in reserve, as the HUD shows them: 2 at the start |
 | `scene` | 0x1e | 3 in a stage, 2 while one is set up, 4 on the menu after GAME OVER, 5 in the ending, 0 and 1 in the intro and on the title |
 | `game_over` | 0x1e | `scene` 4. It comes about 65 frames after the last ship is hit, which `lives` doesn't count, much as `lives` falls about 40 frames after the others are |
-| `started` | 0xc5 | 1 from Run on the title until the game is left on the menu, so in the ending and at GAME OVER too. In the demos 0, and 255 as one fades out |
-| `screen` | 0x4c | 3 in a game, its menu and its ending, and in the demos. 1 on the title and in the first frames of a game |
+| `started` | 0xc5 | 1 from Run on the title until the game is left on the menu, so in the ending and at GAME OVER too, and 2 while it is paused. In the demos 0, and 255 as one fades out |
+| `screen` | 0x4c | 3 in a game, its menu, the first 3,660 frames or so of its ending (then 15, where `playing`, `cleared` and `score` go to 0 and `stage` to 1), and in the demos. 1 on the title and in the first frames of a game |
 | `mode` | 0x102 | 0 in NORMAL GAME, 1 and 2 in the 2 and 5 minute games |
-| `playing` | | `started` 1, `screen` 3 and `mode` 0 |
+| `playing` | | `started` 1 or 2, `screen` 3 and `mode` 0 |
 | `area` | 0xd0 | the stage, 1 to 7, up by one while the next one is set up. It stays 7 in the ending, and the demos move it too |
 | `stage` | | `area` while `playing`, and 8 from `cleared` on. Else 1, as a new game starts with that, and the demos show other stages |
 | `cleared` | | `scene` 5 with `playing` |
 
+- **A pause is play.** Run sets `started` to 2 until the next press. Without that value `score` and
+  `stage` would drop, and the end of a pause would pay every point and cleared stage again.
 - **A new game keeps the last one's score** for its first 17 frames, with `started` at 1 already, so the
   whole score would be paid again. `screen` turns 3 only after it is cleared. `lives` above 0 isn't
   enough to tell: it is 0 between two stages too, on the last ship.
