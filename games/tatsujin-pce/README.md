@@ -23,7 +23,7 @@ Offsets in the 8 KB work RAM. Each byte but `score_millions` has a search script
 
 | Variable | Offset | What it holds |
 |---|---|---|
-| `score` | 0x3b to 0x3e | BCD, low byte first, every digit of the HUD's number. No encoding reads that order, so `score_units` to `score_millions` read a byte each and `score` adds them up |
+| `score` | 0x3b to 0x3e | BCD, low byte first, every digit of the HUD's number. No encoding reads that order, so `score_units` to `score_millions` read a byte each, as plain numbers, and `score` adds them up, less six for every ten (below) |
 | `lives` | 0x54 | ships in reserve, the HUD's `A=`: 2 at the start. The HUD stops at 9, the byte doesn't. It falls as the next ship comes up, about 195 frames after a ship is hit |
 | `bombs` | 0x56 | the HUD's `B=`, 3 with each new ship. The HUD stops at 9, the byte doesn't |
 | `credits` | 0x50 | credits left: 4 in the first game, one less after each continue, 5 on the title and in the demos |
@@ -62,6 +62,10 @@ Offsets in the 8 KB work RAM. Each byte but `score_millions` has a search script
   moments all over the first pass, random play lost the last ship, and `tune` turned 2 six
   frames after the game counted it (0x43, the ships lost) each time, never before, and was 1
   again after a continue. 0x43 itself says nothing about GAME OVER once ships are won.
+- **The score may hold a digit above 9.** In the test's whole game, played on into the second pass, points
+  were once added in binary: 0x57 and 0x25 gave 0x7c in 0x3c, where 0x82 was right, for 59 frames until
+  the next points. Nothing is lost: `score` reads it as 82. It is the only time in 300,000 frames, and
+  none came in the first passes played, but read as `bcd` it would stop a recording's export.
 - **`score_millions`** counts up to 3 in a run of three passes, as the HUD does, but the first pass
   ends at 846,280 points, so no script finds it.
 - **The attract demos** set `lives` to 3 and take one off as the ship comes up, and lose no ship in

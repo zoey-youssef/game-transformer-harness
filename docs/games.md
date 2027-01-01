@@ -350,7 +350,8 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   outside a game, 1 in play, 2 at CONTINUE?, 3 at GAME OVER), byte 0xfdb7 of `system_ram`. It should
   serve other Neo Geo games too. Its RAM test leaves bytes that are no digits in the score. A `bcd`
   variable fails to read then, and a person's recording, which starts at power-on, can't be exported:
-  read the bytes as `le` and take off six for every ten in a `sum` (`games/sonicwi2`).
+  read the bytes as `le` and take off six for every ten in a `sum` (`games/sonicwi2`). A game may leave
+  such a byte in play as well, for a moment (`games/tatsujin-pce`).
 - **Outside a game**: rewards pay a rise of `stage` or `score` whatever `playing` says, and attract demos
   move both, as does the RAM test at power-on, which a person's recording has. Make them sums with
   the game's mode in `when`, and name them in `demo.still`. Keep them through all that belongs to a

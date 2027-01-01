@@ -24,37 +24,95 @@ script = [
 ]
 
 # Offsets in the 8 KB work RAM (CPU $2000-$3FFF); searches/ holds the scripts that find them.
-# The score is BCD, least significant byte first, which no encoding reads whole.
+# The score is packed BCD, low byte first, which no encoding reads whole. Seen once, in the second pass,
+# the game added points without putting the digits right: a byte held 0x7c for 82, until the next
+# points made it 0x83. A `bcd` variable can't be read then, and that stops a recording's export. So
+# `score` adds up the bytes read as plain ones, where every ten is 16, six too many each. The top
+# byte's terms stop at 144, nine tens: more would take a score of 100 million.
 [ram.score_units]
 memory = "system_ram"
 offset = 0x3b
-size = 1
-encoding = "bcd"
+size = 1                  # the last two digits, as a plain byte
+encoding = "le"
 
 [ram.score_hundreds]
 memory = "system_ram"
 offset = 0x3c
-size = 1
-encoding = "bcd"
+size = 1                  # the next two, as a plain byte
+encoding = "le"
 
 [ram.score_ten_thousands]
 memory = "system_ram"
 offset = 0x3d
-size = 1
-encoding = "bcd"
+size = 1                  # the next two, as a plain byte
+encoding = "le"
 
 [ram.score_millions]
 memory = "system_ram"
 offset = 0x3e
-size = 1
-encoding = "bcd"
+size = 1                  # the first two, as a plain byte
+encoding = "le"
 
 [ram.score]
 sum = [
   { var = "score_units" },
+  { times = -6, when = "score_units >= 16" },
+  { times = -6, when = "score_units >= 32" },
+  { times = -6, when = "score_units >= 48" },
+  { times = -6, when = "score_units >= 64" },
+  { times = -6, when = "score_units >= 80" },
+  { times = -6, when = "score_units >= 96" },
+  { times = -6, when = "score_units >= 112" },
+  { times = -6, when = "score_units >= 128" },
+  { times = -6, when = "score_units >= 144" },
+  { times = -6, when = "score_units >= 160" },
+  { times = -6, when = "score_units >= 176" },
+  { times = -6, when = "score_units >= 192" },
+  { times = -6, when = "score_units >= 208" },
+  { times = -6, when = "score_units >= 224" },
+  { times = -6, when = "score_units >= 240" },
   { var = "score_hundreds", times = 100 },
+  { times = -600, when = "score_hundreds >= 16" },
+  { times = -600, when = "score_hundreds >= 32" },
+  { times = -600, when = "score_hundreds >= 48" },
+  { times = -600, when = "score_hundreds >= 64" },
+  { times = -600, when = "score_hundreds >= 80" },
+  { times = -600, when = "score_hundreds >= 96" },
+  { times = -600, when = "score_hundreds >= 112" },
+  { times = -600, when = "score_hundreds >= 128" },
+  { times = -600, when = "score_hundreds >= 144" },
+  { times = -600, when = "score_hundreds >= 160" },
+  { times = -600, when = "score_hundreds >= 176" },
+  { times = -600, when = "score_hundreds >= 192" },
+  { times = -600, when = "score_hundreds >= 208" },
+  { times = -600, when = "score_hundreds >= 224" },
+  { times = -600, when = "score_hundreds >= 240" },
   { var = "score_ten_thousands", times = 10000 },
+  { times = -60000, when = "score_ten_thousands >= 16" },
+  { times = -60000, when = "score_ten_thousands >= 32" },
+  { times = -60000, when = "score_ten_thousands >= 48" },
+  { times = -60000, when = "score_ten_thousands >= 64" },
+  { times = -60000, when = "score_ten_thousands >= 80" },
+  { times = -60000, when = "score_ten_thousands >= 96" },
+  { times = -60000, when = "score_ten_thousands >= 112" },
+  { times = -60000, when = "score_ten_thousands >= 128" },
+  { times = -60000, when = "score_ten_thousands >= 144" },
+  { times = -60000, when = "score_ten_thousands >= 160" },
+  { times = -60000, when = "score_ten_thousands >= 176" },
+  { times = -60000, when = "score_ten_thousands >= 192" },
+  { times = -60000, when = "score_ten_thousands >= 208" },
+  { times = -60000, when = "score_ten_thousands >= 224" },
+  { times = -60000, when = "score_ten_thousands >= 240" },
   { var = "score_millions", times = 1000000 },
+  { times = -6000000, when = "score_millions >= 16" },
+  { times = -6000000, when = "score_millions >= 32" },
+  { times = -6000000, when = "score_millions >= 48" },
+  { times = -6000000, when = "score_millions >= 64" },
+  { times = -6000000, when = "score_millions >= 80" },
+  { times = -6000000, when = "score_millions >= 96" },
+  { times = -6000000, when = "score_millions >= 112" },
+  { times = -6000000, when = "score_millions >= 128" },
+  { times = -6000000, when = "score_millions >= 144" },
 ]
 
 [ram.lives]

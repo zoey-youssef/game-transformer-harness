@@ -3,12 +3,12 @@
 # alive, `demo-`: power-on without input; the number is the frame). Written by
 # scripts/pce_ram.py searches.
 space = "system_ram"
-views = ["bcd1"]
+views = ["le1"]
 
 [[step]]
 state = "states/held-85409.state"
 expect = "equals"
-value = 65
+value = 101
 
 [[step]]
 state = "states/play-100.state"
