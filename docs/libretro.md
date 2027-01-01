@@ -163,11 +163,12 @@ only for the cores and games in `gtharness.cores.HIDES_FRAMES`, and raises `Valu
 other. FBNeo is the only core there, with Gunbird, Strikers 1945, Ketsui, DoDonPachi Dai-Ou-Jou and
 its Black Label: over 542,843 recorded frames, showing the last one and the last two of every
 four, every shown picture and every frame's RAM and savestate were those of a run that drew
-everything. Battle Garegga isn't: RAM and savestates match, but the
-Toaplan driver computes the palette at the end of drawing, for the next frame to use, so about
-40% of the pictures shown had old colours. To add a game, add it to the list and run
-`tests/test_hidden_frames.py` with its ROM; then compare whole recordings the same way, since
-its scripted play sees only the first stage.
+everything. Samurai Aces is there too, compared over 64,000 frames of play, a whole loop of its
+stages: every step's picture and RAM, and a savestate every 200 steps. Battle Garegga isn't: RAM and
+savestates match, but the Toaplan driver computes the palette at the end of drawing, for the next frame to use,
+so about 40% of the pictures shown had old colours. To add a game, add it to the list and run
+`tests/test_hidden_frames.py` with its ROM; then compare whole recordings or a whole loop of play
+the same way, since its scripted play sees only the first stage.
 
 `Core::reset` restores a savestate taken right after loading, so every reset starts from the
 same state. `retro_reset` is the console's reset button, and many cores keep RAM or NVRAM

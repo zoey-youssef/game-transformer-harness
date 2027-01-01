@@ -37,7 +37,7 @@ ANDROID_TARGET = _native.ANDROID_TARGET
 releases")."""
 
 HIDES_FRAMES: dict[str, frozenset[str]] = {
-    "fbneo": frozenset({"ddp3", "ddpdojblk", "gunbird", "ket", "s1945"}),
+    "fbneo": frozenset({"ddp3", "ddpdojblk", "gunbird", "ket", "s1945", "samuraia"}),
 }
 """The cores that may be told not to draw the frames of a step nobody sees (`RetroEnv`'s
 ``hide_unseen_frames``), and for each the games shown to look and play the same that way. By

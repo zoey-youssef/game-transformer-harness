@@ -166,5 +166,5 @@ One training environment (160x112 in colour, 4 frames a step) on a Mac, in frame
 | Samurai Aces | 2,240 | 2,510 |
 | Strikers 1945 | 3,740 | 4,790 |
 
-The game isn't in `gtharness.cores.HIDES_FRAMES`, so `hide_unseen_frames` is refused for it, and
-FBNeo's skips of its wait loops (docs/cores.md, "Wait loops") have no entry for it.
+`hide_unseen_frames` may be used: the game is in `gtharness.cores.HIDES_FRAMES` (docs/libretro.md,
+"Hidden frames"). FBNeo's skips of its wait loops (docs/cores.md, "Wait loops") have no entry for it.
