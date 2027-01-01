@@ -83,6 +83,8 @@ class Machine:
         named = raw_config(game_id)["buttons"]
         self.shot = next((BUTTONS[key] for key in BUTTONS if named.get(key) == "shot"), II)
         self.other = ONE if self.shot == II else II
+        self.residue, self.ready = entry.get("residue", False), None
+        self.map = [tuple(region) for region in entry.get("map", [])]
         # What goes on after GAME OVER: the config's continue script from its first to its last
         # press, or Run.
         self.start = list(
@@ -115,17 +117,32 @@ class Machine:
         self.core.reset()
 
     def reset(self) -> None:
-        """Power-on, then the config's reset script: where an episode starts."""
+        """Power-on, then the config's reset script: where an episode starts. With `residue` only
+        the first time, and then a savestate of it."""
+        if self.ready is not None:
+            self.core.unserialize(self.ready)
+            return
         self.core.reset()
         self.core.run_inputs(self.config.reset_inputs)
+        if self.residue:
+            self.ready = self.core.serialize()
 
     def run(self, buttons: int, frames: int = 1) -> None:
         self.core.run_inputs([(buttons, frames)])
 
     @property
     def work(self) -> np.ndarray:
-        """The work RAM, `system_ram`, as game.toml's offsets count it."""
-        return np.frombuffer(self.core.memory(2), np.uint8)
+        """The work RAM, as game.toml's offsets count it: `system_ram`, or the first region of the
+        table's `map`."""
+        return np.frombuffer(self.work_bytes(), np.uint8)
+
+    def work_bytes(self) -> bytes:
+        return self.core.read_mapped(*self.map[0]) if self.map else self.core.memory(2)
+
+    def searched(self) -> np.ndarray:
+        """All a search script looks at: the work RAM, then the other regions of `map`."""
+        others = [self.core.read_mapped(*region) for region in self.map[1:]]
+        return np.frombuffer(b"".join([self.work_bytes(), *others]), np.uint8)
 
     @property
     def ram(self) -> dict[str, int]:
@@ -149,7 +166,7 @@ class Machine:
 
     def state(self) -> tuple[bytearray, int]:
         """A savestate and where the work RAM is in it."""
-        state, work = self.core.serialize(), self.core.memory(2)
+        state, work = self.core.serialize(), self.work_bytes()
         if state.count(work) != 1:
             raise HarnessError("the work RAM isn't in the savestate exactly once")
         return bytearray(state), state.find(work)
@@ -1365,7 +1382,22 @@ def takes_run(machine: Machine, state: bytes, wait: int, after: int = 400) -> bo
 
 
 def raw_config(game_id: str) -> dict:
-    return tomllib.loads((GAMES_DIR / game_id / "game.toml").read_text(encoding="utf-8"))
+    """The game's config. A variable with an `address` gets the `offset` it has in the work RAM,
+    the first region of the table's `map`."""
+    config = tomllib.loads((GAMES_DIR / game_id / "game.toml").read_text(encoding="utf-8"))
+    for variable in config.get("ram", {}).values():
+        if "address" in variable:
+            variable["offset"] = variable["address"] - table()[game_id]["map"][0][0]
+    return config
+
+
+def address(regions: list[tuple[int, int]], position: int) -> int:
+    """The address of a byte of `Machine.searched`, or its offset in `system_ram` without a map."""
+    for start, size in regions:
+        if position < size:
+            return start + position
+        position -= size
+    return position
 
 
 def raw_variables(game_id: str) -> dict[str, dict]:
@@ -1456,7 +1488,7 @@ def write_searches(machine: Machine, game_id: str, entry: dict) -> dict[str, lis
     works = {}
     for name, state in save_moments(machine, entry, moments(entry)).items():
         machine.core.unserialize(state)
-        works[name] = machine.work.copy()
+        works[name] = machine.searched()
     names = list(works)
     dump = np.array([works[name] for name in names])
     directory = GAMES_DIR / game_id / "searches"
@@ -1476,13 +1508,14 @@ def write_searches(machine: Machine, game_id: str, entry: dict) -> dict[str, lis
                 break
             alive &= same[best]
             chosen.append(best)
-        left[name] = [int(offset) for offset in np.flatnonzero(alive)]
+        left[name] = [address(machine.map, int(at)) for at in np.flatnonzero(alive)]
+        place = address(machine.map, variable["offset"])
         lines = [
-            f"# Finds `{name}` ({variable['offset']:#x}) again, by its value in savestates of the",
+            f"# Finds `{name}` ({place:#x}) again, by its value in savestates of the",
             "# runs tests/test_pce_ram.py makes (`play-`: random play, `held-`: the ship kept",
             "# alive, `demo-`: power-on without input; the number is the frame). Written by",
             "# scripts/pce_ram.py searches.",
-            'space = "system_ram"',
+            f'space = "{"memory_map" if machine.map else "system_ram"}"',
             f'views = ["{view(variable)}"]',
         ]
         for index in chosen:

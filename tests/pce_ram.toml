@@ -82,8 +82,18 @@
 # `torn`, by hand, is true where a frame may end in the middle of an addition to the score, which then
 # reads too low for that frame.
 #
+# `residue`, by hand, is true where the core's reset leaves something of the game before, so that the
+# next one comes out differently: every game then starts from a savestate of the first reset.
+#
+# `title_demo`, by hand, is for a game whose CONTINUE is on the title: how many frames after GAME OVER
+# a demo has come and gone there. A continue after it may pay nothing either.
+#
 # `unsearched`, by hand, names variables no search script can find, with the reason, and `copies` the
 # offsets that hold the same as a variable on every frame, so that its script leaves them too.
+#
+# `map`, by hand, is for a game whose variables are in the core's memory map and not in `system_ram`:
+# the regions a search looks at, each as [address, bytes]. The first is the one the variables are
+# in, and the offsets of `hold` and the like count from its start; `copies` are addresses then.
 
 [super-star-soldier-pce]
 games = [

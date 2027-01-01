@@ -248,8 +248,9 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
     copies = entry.get("copies", {})
     for name, variable in pce_ram.raw_variables(game).items():
         search, _ = _native.RamSearch.run_script(loaded.core, searches / f"{name}.toml")
-        found = [(c["offset"], pce_ram.view(c)) for c in search.candidates(10)]
-        offsets = sorted([variable["offset"], *copies.get(name, [])])
+        key = "address" if loaded.map else "offset"
+        found = [(c[key], pce_ram.view(c)) for c in search.candidates(10)]
+        offsets = sorted([variable[key], *copies.get(name, [])])
         assert found == [(offset, pce_ram.view(variable)) for offset in offsets], name
 
 
@@ -375,6 +376,28 @@ def test_a_continue_pays_for_nothing_but_play(machine, game: str):
         assert was["playing"] and not was["game_over"]
 
 
+@pytest.mark.parametrize("game", [game for game in GAMES if "title_demo" in GAMES[game]])
+def test_a_continue_after_a_demo_pays_for_nothing_either(machine, game: str):
+    """The last ship is lost in the second stage, and a demo runs on the title before CONTINUE. It
+    may not change the `stage`, which would rise again with the continue."""
+    loaded, entry = machine(game), GAMES[game]
+    held = entry["held"]
+    inputs = loaded.random_play(held["seed"], held.get("tap", 0.0))
+    pce_ram.to_game_over(loaded, pce_ram.second_stage(loaded, held, inputs), inputs)
+    was, demos = loaded.ram, 0
+    assert was["stage"] > entry["games"][0]["stage"]
+    _, *script = loaded.config.continue_inputs
+    for buttons, frames in [(0, entry["title_demo"]), *script]:
+        for _ in range(frames):
+            loaded.run(buttons)
+            now = loaded.ram
+            demos += now["demo"] > was["demo"]
+            assert points_gained(was, now) <= 2000 and not stages_cleared(was, now), (was, now)
+            assert not lost_a_life(was, now), (was, now)
+            was = now
+    assert demos and was["playing"] and not was["game_over"]
+
+
 def power_on_recording(loaded, game: str, tmp_path: Path) -> tuple[Path, int, dict[str, int]]:
     """A recording as a person makes it: from power-on, with the d-pad pressed on the title, which
     is an input to the "playing" filter, then the reset script's presses and 600 frames of random
@@ -495,6 +518,17 @@ def test_the_rules_count_ships_extends_and_stages():
     game.step(9, game.before | {"game_over": 1})
     assert game.losses == [[1, 1, 0], [4, 1, 0], [5, 0, 0], [9, 0, 1]]
     assert (game.extends, game.stages) == ([2], [3])
+
+
+def test_a_mapped_variable_has_an_offset_in_the_first_region(monkeypatch, tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "game.toml").write_text("[ram.lives]\naddress = 0x1014\n")
+    monkeypatch.setattr(pce_ram, "GAMES_DIR", tmp_path)
+    regions = [(0x1000, 0x20), (0x500, 0x10)]
+    monkeypatch.setattr(pce_ram, "table", lambda: {"a": {"map": regions}})
+    assert pce_ram.raw_config("a")["ram"]["lives"] == {"address": 0x1014, "offset": 0x14}
+    assert [pce_ram.address(regions, at) for at in (0x14, 0x20, 0x2F)] == [0x1014, 0x500, 0x50F]
+    assert pce_ram.address([], 0x14) == 0x14
 
 
 @pytest.mark.parametrize(
@@ -877,6 +911,26 @@ def test_the_last_ship_needs_a_count_it_knows(monkeypatch):
     monkeypatch.setattr(pce_ram, "raw_config", lambda game: {"ram": ram})
     with pytest.raises(HarnessError, match="no count of ships"):
         pce_ram.last_ship(SimpleNamespace(game_id="a"), entry)
+
+
+def test_every_game_starts_from_the_first_reset_where_the_core_leaves_something():
+    calls = []
+    machine = pce_ram.Machine.__new__(pce_ram.Machine)
+    machine.core = SimpleNamespace(
+        reset=lambda: calls.append("reset"),
+        run_inputs=calls.append,
+        serialize=lambda: "state",
+        unserialize=calls.append,
+    )
+    machine.config = SimpleNamespace(reset_inputs="script")
+    machine.residue, machine.ready = True, None
+    machine.reset()
+    machine.reset()
+    assert calls == ["reset", "script", "state"]
+    machine.residue, machine.ready = False, None
+    machine.reset()
+    machine.reset()
+    assert calls[3:] == ["reset", "script"] * 2
 
 
 def test_the_hold_ends_as_the_entry_says(monkeypatch):
