@@ -105,8 +105,8 @@ offset = 0xa4
 size = 1                  # 73 to 76 from the staff roll on, also in the pass that follows it
 encoding = "le"
 
-[ram.cleared]
-sum = [{ when = "ending > 0 && credits < 5" }]
+[ram.cleared]             # the ending, until the launch of the pass that follows it
+sum = [{ when = "ending > 0 && credits < 5 && (ending < 76 || tune == 2)" }]
 
 [ram.tune]
 memory = "system_ram"
@@ -114,8 +114,10 @@ offset = 0x16b4
 size = 1                  # the sound driver's: 1 in a game, 2 from GAME OVER to the next launch
 encoding = "le"           # and in the ending, 0 before the first game
 
-[ram.game_over]           # from about 50 frames after the last ship is hit, until a continue
-sum = [{ when = "tune == 2 && lives == 0 && ending == 0 && credits < 5" }]
+[ram.game_over]           # from about 50 frames after the last ship is hit, until a continue; in
+sum = [                   # the second pass too, and so late in an ending reached on the last ship
+  { when = "tune == 2 && lives == 0 && credits < 5 && (ending == 0 || ending == 76)" },
+]
 
 [episode]
 terminate = "game_over || cleared"

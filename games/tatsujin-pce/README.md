@@ -32,9 +32,9 @@ Offsets in the 8 KB work RAM. Each byte but `score_millions` has a search script
 | `area` | 0x92 | the part of the stage; 18 from before the stage 2 boss until the scroll has passed it, then 30 |
 | `stage` | | stages passed since the start, 0 to 4: `place`, less one while it is 2 with `area` 18 |
 | `ending` | 0xa4 | 73 as the staff roll starts, up to 76 later. It stays 76 in the pass after it |
-| `cleared` | | `ending` above 0, in a game |
+| `cleared` | | `ending` above 0, in a game, until the second pass is launched: there `ending` is 76 and `tune` 1 again |
 | `tune` | 0x16b4 | a byte of the sound driver: 1 in a game, 2 from GAME OVER to the next launch and in the ending, 0 before the first game |
-| `game_over` | | `tune` 2 with no ship left, in a game and before the ending. It turns 1 about 50 frames after the last ship is hit, which `lives` doesn't count |
+| `game_over` | | `tune` 2 with no ship in reserve, in a game, with `ending` 0 or, in the second pass, 76. It turns 1 about 50 frames after the last ship is hit, which `lives` doesn't count |
 
 - **The first launch isn't a lost ship.** A new game and a continue set `lives` to 3, and it falls
   to 2 as the first ship comes up, about 180 frames later. `playing` is 0 until then, or every start
@@ -54,8 +54,9 @@ Offsets in the 8 KB work RAM. Each byte but `score_millions` has a search script
   is then paid again ("Credits" below).
 - **The game starts over after the ending**, at stage 0 with the ships and the score kept, and
   `lives` goes up by one and down again there, which isn't a lost ship. An episode ends at
-  `cleared`, before that; `game_over` stays 0 in a second pass, since `ending` stays 76, which no
-  episode reaches.
+  `cleared`, before that. People play on, so `cleared` is 0 and `game_over` works in the second pass
+  too (`tests/test_tatsujin_pce.py`). In an ending reached on the last ship `game_over` also turns
+  1, 1380 frames after `cleared`.
 - **`tune` as the sign of GAME OVER** was checked further, since it is only the sound's: from 40
   moments all over the first pass, random play lost the last ship, and `tune` turned 2 six
   frames after the game counted it (0x43, the ships lost) each time, never before, and was 1
