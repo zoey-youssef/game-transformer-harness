@@ -222,8 +222,7 @@ def test_a_whole_game_and_the_search_scripts(machine, game: str, tmp_path: Path)
             run, frame = Path(step["state"]).stem.split("-")
             wanted[run].append(int(frame))
     held = dict.fromkeys(itertools.chain(wanted.pop("held"), *pce_ram.boundary_frames(entry)))
-    kept = ("seed", "hold", "tap", "pays")
-    settings = {key: entry["held"][key] for key in kept if key in entry["held"]}
+    settings = {key: entry["held"][key] for key in pce_ram.HELD if key in entry["held"]}
     ends, stop = entry.get("tested"), pce_ram.tested_until(entry)
     whole = pce_ram.held_game(loaded, settings, held, stop=stop)
     paid = whole.pop("points", None)
@@ -880,11 +879,24 @@ def test_the_last_ship_needs_a_count_it_knows(monkeypatch):
         pce_ram.last_ship(SimpleNamespace(game_id="a"), entry)
 
 
+def test_the_hold_ends_as_the_entry_says(monkeypatch):
+    """0 in its bytes, or `freed`; never in the count of ships."""
+    writes = []
+    machine = SimpleNamespace(game_id="a", write=lambda *put: writes.append(put))
+    monkeypatch.setattr(pce_ram, "raw_config", lambda game: {"ram": {"lives": {"offset": 3}}})
+    held = {"hold": [[3, 2, 20], [7, 0, 1]]}
+    pce_ram.let_go(machine, held)
+    pce_ram.let_go(machine, held | {"freed": 0x80})
+    assert writes == [(7, 0), (7, 0x80)]
+
+
 def test_a_score_is_written_as_the_68k_keeps_it():
     points = {"offset": 0x10, "size": 4, "encoding": "be", "swap16": True}
     written = pce_ram.encoded(points, 0x01020304)
     assert sorted(written) == [(0x10, 2), (0x11, 1), (0x12, 4), (0x13, 3)]
     assert pce_ram.encoded(points | {"scale": 10}, 0x0102030 * 10)[0] == (0x11, 0)
+    written = pce_ram.encoded(points | {"encoding": "bcd"}, 299990)
+    assert sorted(written) == [(0x10, 0x29), (0x11, 0), (0x12, 0x90), (0x13, 0x99)]
     with pytest.raises(HarnessError, match="can't write"):
         pce_ram.encoded(points | {"encoding": "bcd_le"}, 1)
 

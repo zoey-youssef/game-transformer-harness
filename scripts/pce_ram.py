@@ -671,13 +671,18 @@ def lives_offsets(ram: dict[str, dict]) -> set[int]:
     return {part["offset"] for part in (lives, *(ram[name] for name in names)) if "offset" in part}
 
 
+# The settings of a `held` run, written by hand.
+HELD = ("seed", "hold", "tap", "freed", "pays")
+
+
 def let_go(machine: Machine, held: dict) -> None:
-    """Takes the hold off: 0 in its bytes, since a flag, unlike a timer, doesn't run out. The
-    bytes of `lives`, which a hold may refill where nothing keeps every ship, stay as they are."""
+    """Takes the hold off: 0 in its bytes, since a flag, unlike a timer, doesn't run out, or
+    `freed` where 0 is what keeps the ship. The bytes of `lives`, which a hold may refill where
+    nothing keeps every ship, stay as they are."""
     kept = lives_offsets(raw_config(machine.game_id)["ram"])
     for offset, _, _ in held["hold"]:
         if offset not in kept:
-            machine.write(offset, 0)
+            machine.write(offset, held.get("freed", 0))
 
 
 def lose_near(machine: Machine, entry: dict, states: dict[int, bytes | None]) -> list[list[int]]:
@@ -1779,7 +1784,7 @@ def pin(machine: Machine, game_id: str, args: argparse.Namespace) -> None:
     the whole game even if the test doesn't (`tested`)."""
     entry = {key: value for key, value in table()[game_id].items() if key != "tested"}
     held, settings = entry["held"], entry["demo"]
-    kept = {key: held[key] for key in ("seed", "hold", "tap", "pays") if key in held}
+    kept = {key: held[key] for key in HELD if key in held}
     games = [random_game(machine, seed) for seed in range(1, args.games + 1)]
     measured = ["games = [", *(f"  {inline(game)}," for game in games), "]"]
     again = continued(machine, entry) if machine.config.continue_inputs else []
