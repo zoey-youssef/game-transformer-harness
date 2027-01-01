@@ -305,6 +305,15 @@ The same script, table and tests serve the arcade games on FBNeo (`games/batsugu
   a moment after the ship (`hud.start`), and Ketsui draws no score of 0 (`hud.blank`).
 - **Refilling `lives`**: where no byte keeps the ship through every hit (DoDonPachi), `held.hold`
   may hold `lives` too. The run then loses ships, which its `lost` counts.
+- **Losses that never happened**: a protected game may not lose a ship at all, or, with `lives`
+  refilled, only when the byte the game counts them in goes down too. A credit has to lose as many
+  ships as it had, none of them back within 30 frames. On the frame `cleared` turns 1 `lives` may
+  not fall: a condition that ends with the last stage makes it 0 there, which on the last ship
+  reads as a loss.
+- **After the episode** nothing is checked. In many games `lives` is 0 once `playing` is, so if the
+  ending starts on the last ship, that frame reads as a lost ship. `RetroEnv` has stopped by then,
+  but a player who goes on recording into the staff roll is rewound out of it (Batsugun, Aero
+  Fighters 2, Espgaluda, DonPachi and Final Soldier, among others).
 - **One plane with an energy bar** (1943 Kai): `lives` is 1 until it is lost, and `hud.bar` instead of
   `hud.ships` says where the bar is. The test counts its lit pixels on every frame against
   `energy`.

@@ -503,6 +503,67 @@ def test_the_rules_refuse_what_no_game_does(new: dict[str, int]):
         pce_ram.Game(START).step(1, START | new)
 
 
+def credit(*lives: int, over: int) -> pce_ram.Game:
+    """A credit from START with `lives` at these values, 100 frames apart, lost at `over`."""
+    game = pce_ram.Game(START)
+    for at, count in enumerate(lives, 1):
+        game.step(at * 100, game.before | {"lives": count})
+    game.step(over, game.before | {"game_over": 1})
+    return game
+
+
+def test_a_credit_loses_as_many_ships_as_it_had():
+    credit(1, 0, over=300).over(300, 2)
+    credit(1, 2, 1, 0, over=500).over(500, 2)
+    with pytest.raises(HarnessError, match="frame 200"):
+        credit(1, over=200).over(200, 2)
+
+
+def test_a_ship_back_at_once_was_never_lost():
+    game = pce_ram.Game(START)
+    for frame, lives in ((50, 1), (51, 2), (100, 1), (200, 0)):
+        game.step(frame, game.before | {"lives": lives})
+    game.step(300, game.before | {"game_over": 1})
+    with pytest.raises(HarnessError, match="frame 51"):
+        game.over(300, 2)
+
+
+@pytest.mark.parametrize("new", [{"lives": 1}, {"lives": 0}, {"game_over": 1}, {"score": -1}])
+def test_the_clear_loses_no_ship(new: dict[str, int]):
+    game = pce_ram.Game(START)
+    game.clear(7, START | {"cleared": 1, "stage": 1, "playing": 0})
+    with pytest.raises(HarnessError, match="frame 7"):
+        game.clear(7, START | {"cleared": 1, "stage": 1} | new)
+
+
+def protected_game(monkeypatch, counted: int, counts: list[int], lives: list[int]) -> None:
+    """A game held at byte 3, with `lives` read from the byte `counted`: what the byte 3 and
+    `lives` are on each frame."""
+    ram = {"ram": {"lives": {"offset": counted}}}
+    monkeypatch.setattr(pce_ram, "raw_config", lambda game: ram)
+    machine = SimpleNamespace(game_id="a", work=np.array([0, 0, 0, counts[0]]))
+    game = pce_ram.Game(START | {"lives": lives[0]})
+    protected = pce_ram.Protected(machine, game, [(3, counts[0], 20)])
+    for frame, (count, now) in enumerate(zip(counts[1:], lives[1:], strict=True), 1):
+        machine.work[3] = count
+        game.step(frame, game.before | {"lives": now})
+        protected.step(frame)
+
+
+def test_a_protected_game_loses_only_the_ships_it_counts(monkeypatch):
+    monkeypatch.setattr(pce_ram, "OWED", 2)
+    protected_game(monkeypatch, 7, [3] * 4, [3] * 4)
+    protected_game(monkeypatch, 3, [3, 2, 3, 4, 3], [3, 2, 3, 4, 3])
+    # A hit `lives` takes off two frames before the game does.
+    protected_game(monkeypatch, 3, [3, 3, 3, 2, 3], [3, 2, 2, 2, 3])
+    with pytest.raises(HarnessError, match="1 ships lost in a protected game, 0 by"):
+        protected_game(monkeypatch, 7, [3] * 4, [3, 3, 2, 3])
+    with pytest.raises(HarnessError, match="1 ships lost in a protected game, 0 by"):
+        protected_game(monkeypatch, 3, [3] * 6, [3, 2, 3, 3, 3, 3])
+    with pytest.raises(HarnessError, match="0 ships lost in a protected game, 1 by"):
+        protected_game(monkeypatch, 3, [3, 2, 2, 2, 2], [3] * 5)
+
+
 def test_a_score_may_read_low_for_one_frame_only_where_the_entry_says_so():
     def after(*scores: int) -> pce_ram.Game:
         game = pce_ram.Game(START | {"score": 900}, torn=True)

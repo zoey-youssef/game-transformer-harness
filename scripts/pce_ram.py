@@ -255,6 +255,9 @@ def changes(column: np.ndarray, limit: int) -> Changes:
 
 # The checks
 
+# Frames after a loss in which no extra ship comes.
+BLINK = 30
+
 
 class Game:
     """The rules every finished game keeps, checked frame by frame in play (docs/games.md, "RAM
@@ -272,7 +275,7 @@ class Game:
         self.scores: list[int] = [ram["score"]]  # at the start and as each stage ends
         self.check(0, ram["playing"] == 1 and not ram["game_over"] and not ram["cleared"], ram)
 
-    def check(self, frame: int, right: bool, ram: dict[str, int]) -> None:
+    def check(self, frame: int, right: bool, ram: dict) -> None:
         if not right:
             raise HarnessError(f"frame {frame}: {self.before} -> {ram}")
 
@@ -296,6 +299,56 @@ class Game:
             self.stages.append(frame)
             self.scores.append(ram["score"])
         self.before = ram
+
+    def over(self, frame: int, ships: int) -> None:
+        """A whole credit, started with `lives` at `ships`: it lost as many as that and the extra
+        ones, and none came back at once, as one only `lives` lost does. `lives` counts the spare
+        ships (its last loss is GAME OVER's) or the ship in play too."""
+        for back in self.extends:
+            soon = any(0 < back - lost <= BLINK for lost, *_ in self.losses)
+            self.check(back, not soon, {"losses": self.losses, "extends": self.extends})
+        had = ships + len(self.extends)
+        counts_all = self.losses[-1][1] == 0 and had == len(self.losses)
+        self.check(frame, counts_all or had + 1 == len(self.losses), self.before)
+
+    def clear(self, frame: int, ram: dict[str, int]) -> None:
+        """The frame `cleared` turns 1, the episode's last: nothing on it may read as a lost ship
+        either, as `lives` at 0 once the last stage is over would on the last ship."""
+        kept = ram["lives"] >= self.before["lives"] and not ram["game_over"]
+        self.check(frame, kept and ram["score"] >= self.before["score"], ram)
+
+
+# Frames between a ship `lives` takes off and the game's own count of it, at most.
+OWED = 300
+
+
+class Protected:
+    """The losses of a game whose ship a hold keeps alive, checked frame by frame. A shield lets
+    none happen, so any loss is one `lives` or `game_over` made up. A hold that refills the count
+    of ships instead lets them happen: then each loss has to be one the game counts too, its byte
+    going down, and no other."""
+
+    def __init__(self, machine: Machine, game: Game, holds: list[Hold]):
+        counts = lives_offsets(raw_config(machine.game_id)["ram"])
+        self.machine, self.game = machine, game
+        self.counted = [offset for offset, *_ in holds if offset in counts]
+        self.ships, self.taken, self.since = self.count(), 0, 0
+        self.before = len(game.losses)
+
+    def count(self) -> list[int]:
+        return [int(self.machine.work[offset]) for offset in self.counted]
+
+    def step(self, frame: int) -> None:
+        """After `Game.step`."""
+        losses, ships = len(self.game.losses) - self.before, self.count()
+        self.taken += any(now < was for now, was in zip(ships, self.ships, strict=True))
+        self.ships = ships
+        self.since = 0 if losses == self.taken else self.since + 1
+        if self.since > (OWED if self.counted else 0):
+            raise HarnessError(
+                f"frame {frame}: {losses} ships lost in a protected game, "
+                f"{self.taken} by the game's count: {self.game.losses[-3:]}"
+            )
 
 
 def scripted(machine: Machine, script: list[tuple[int, int]]) -> None:
@@ -326,10 +379,7 @@ def random_game(machine: Machine, seed: int, limit: int = 60000) -> dict:
         game.check(frame, frame < limit, game.before)
     end = game.before
     game.check(frame, end["game_over"] == 1 and end["cleared"] == 0, end)
-    # `lives` counts the spare ships (its last loss is GAME OVER's) or the ship in play too.
-    counts_all = game.losses[-1][1] == 0 and spare + len(game.extends) == len(game.losses)
-    counts_spare = spare + len(game.extends) + 1 == len(game.losses)
-    game.check(frame, counts_all or counts_spare, end)
+    game.over(frame, spare)
     return {"seed": seed, "losses": game.losses, "score": end["score"], "stage": end["stage"]}
 
 
@@ -353,6 +403,7 @@ def held_game(
     names = [] if fights is None else boss_inputs(raw_config(machine.game_id))
     seen: list[set[tuple[int, ...]]] = [set(), set()]
     holds = [tuple(hold) for hold in entry["hold"]]
+    protected = Protected(machine, game, holds)
     for frame in play(machine, machine.random_play(entry["seed"], entry.get("tap", 0.0)), holds):
         ram = machine.ram
         if frame in save:
@@ -365,8 +416,10 @@ def held_game(
             else:
                 fights[-1].append(frame)
         if ram["cleared"]:
+            game.clear(frame, ram)
             break
         game.step(frame, ram)
+        protected.step(frame)
         game.check(frame, not machine.config.terminated(ram) and frame < limit, ram)
         if fights is not None and frame in game.stages[-1:]:
             game.check(frame, fought(fights, len(game.stages)), ram | {"fights": fights})
@@ -883,10 +936,12 @@ def continue_near(
             last_ship(machine, entry)
             ram = machine.ram
             for _ in play(machine, itertools.islice(machine.random_play(start), 60000), []):
-                ram = machine.ram
+                was, ram = ram, machine.ram
                 if ram["game_over"] or ram["cleared"]:
                     break
             if ram["cleared"]:
+                if ram["lives"] < was["lives"] or ram["game_over"] > was["game_over"]:
+                    raise HarnessError(f"the clear loses the last ship: {was} -> {ram}")
                 found[-1].append("ending")
                 continue
             if not ram["game_over"]:
