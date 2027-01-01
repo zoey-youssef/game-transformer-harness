@@ -23,12 +23,13 @@
 #              game before the HUD is there; `blank`, true where a score of 0 isn't drawn;
 #              `pushed`, a byte that isn't 0 while a boss's bar is there, and how many rows lower
 #              the ships are then; `share`, how much of a digit's shape has to be there, 0.95 without
-#              it; `teal`, for teal icons that turn: how wide a ship's place is, and the least teal
-#              pixels in a full one; `lead`, how many frames before `lives` the picture loses a
-#              ship; `flicker`, true where the ships are at times drawn every other frame only;
-#              `mark`, a part that never changes, for a game that tints the whole picture now and
-#              then, or hides the HUD: the frames in which it looks otherwise, `hidden`, aren't
-#              read)
+#              it; `steady`, in how many of the frames a pixel of the shape has its color, 0.97
+#              without it, for digits that drop out at times; `teal`, for teal icons that turn: how
+#              wide a ship's place is, and the least teal pixels in a full one; `lead`, how many
+#              frames before `lives` the picture loses a ship; `flicker`, true where the ships are at
+#              times drawn every other frame only; `mark`, a part that never changes, for a game that
+#              tints the whole picture now and then, or hides the HUD: the frames in which it looks
+#              otherwise, `hidden`, aren't read)
 #   continued  the variables after three continues in a row, the first in the second stage
 #   held       a whole game: the frames `stage` goes up at and `cleared` turns 1 at; for a game with
 #              `boss` and no `scroll`, `fights` too, each as [frame `boss` turns 1, frame it turns 0],
@@ -70,6 +71,8 @@
 # `recorded`, by hand, is how many frames of play the recording test exports, for a game whose random
 # play scores nothing in the 600 it takes otherwise.
 #
+# `extend_every`, by hand, is the points between two extra ships of a game whose bonuses can pass two
+# marks in one frame, which then wins two ships.
 # `torn`, by hand, is true where a frame may end in the middle of an addition to the score, which then
 # reads too low for that frame.
 #

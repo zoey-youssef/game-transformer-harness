@@ -576,6 +576,17 @@ def test_a_protected_game_loses_only_the_ships_it_counts(monkeypatch):
         protected_game(monkeypatch, 3, [3, 2, 2, 2, 2], [3] * 5)
 
 
+def test_two_ships_in_a_frame_take_the_points_for_two():
+    game = pce_ram.Game(START, every=200)
+    game.step(1, START | {"score": START["score"] + 200, "lives": START["lives"] + 2})
+    assert game.extends == [1, 1]
+    for points, won in ((199, 2), (200, 3), (0, 2)):
+        with pytest.raises(HarnessError, match="frame 1"):
+            pce_ram.Game(START, every=200).step(
+                1, START | {"score": START["score"] + points, "lives": START["lives"] + won}
+            )
+
+
 def test_a_score_may_read_low_for_one_frame_only_where_the_entry_says_so():
     def after(*scores: int) -> pce_ram.Game:
         game = pce_ram.Game(START | {"score": 900}, torn=True)
