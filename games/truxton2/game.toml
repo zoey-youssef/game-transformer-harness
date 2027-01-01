@@ -5,7 +5,9 @@
 # Content: names, sizes and CRC-32s from FBNeo a836e52 (src/burn/drv/toaplan/d_truxton2.cpp,
 # truxton2RomDesc), SHA-1s from MAME 0.289 (src/mame/toaplan/truxton2.cpp), whose CRC-32 matches
 # for every member (docs/roms.md, "Content tables").
-# Play-only: no RAM variables yet, so [episode] is a stub; the rest is final.
+# Play-only: no RAM variables, so [episode] is a stub; the rest is final. The pinned core exposes no
+# memory for this game: its driver names the area "RAM" in DrvScan, where the other Toaplan drivers
+# have "All Ram". Mapping it needs that changed in the core first.
 
 title = "Truxton II"
 core = "fbneo"
